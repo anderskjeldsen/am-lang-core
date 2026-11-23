@@ -1,0 +1,73 @@
+namespace Tests {
+
+    // Redmine #643: an init block reads and writes primary-constructor
+    // properties by their bare names, as a method does. v2 rendered the
+    // names as C locals of __init_instance, where they don't exist (gcc:
+    // `var_name` undeclared).
+    class IbcCounter(var name: String, var n: Int) {
+        import Am.Lang
+        var log: String = ""
+        var twice: Int = 0
+        init {
+            log = "made " + name
+            twice = n * 2
+            n = n + 1
+        }
+    }
+
+    class IbcHolder<T>(var item: T) {
+        import Am.Lang
+        var seen: T? = null
+        var count: Int = 0
+        init {
+            seen = item
+            count = count + 1
+        }
+    }
+
+    class IbcBase(var tag: String) {
+        import Am.Lang
+        var baseLog: String = ""
+        init {
+            baseLog = "base " + tag
+        }
+    }
+
+    class IbcChild(var extra: String) : IbcBase("t") {
+        import Am.Lang
+        var childLog: String = ""
+        init {
+            childLog = extra + "/" + tag
+        }
+    }
+
+    class InitBlockCtorPropertyTests {
+        import Am.Lang
+        import Am.Tests
+
+        test bareStringPropertyIsRead() {
+            var c = new IbcCounter("c", 4)
+            Assert.assertEquals("made c", c.log)
+        }
+
+        test barePrimitivePropertyIsReadAndWritten() {
+            var c = new IbcCounter("c", 4)
+            Assert.assertEquals(8, c.twice)
+            Assert.assertEquals(5, c.n)
+        }
+
+        test genericVariantReadsItsProperty() {
+            var h = new IbcHolder<String>("x")
+            Assert.assertEquals("x", h.seen!!)
+            Assert.assertEquals(1, h.count)
+            var hi = new IbcHolder<Int>(7)
+            Assert.assertEquals(7, hi.seen!!)
+        }
+
+        test subclassReadsItsOwnAndInheritedProperties() {
+            var ch = new IbcChild("e")
+            Assert.assertEquals("base t", ch.baseLog)
+            Assert.assertEquals("e/t", ch.childLog)
+        }
+    }
+}
