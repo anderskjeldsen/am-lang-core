@@ -19,7 +19,7 @@ CFLAGS := -O2 -noixemul -Wall
 
 build:
 	mkdir -p $(APP_DIR)
-	docker run --rm -v $(CURDIR):/host -w /host amiga-gcc:latest bash -c \
+	docker run --rm -v $(CURDIR):/host -w /host amiga-gcc:13 bash -c \
 	    "/opt/amiga/bin/m68k-amigaos-gcc $(CFLAGS) -o builds/bin/amigaos/app    parent.c && \
 	     /opt/amiga/bin/m68k-amigaos-gcc $(CFLAGS) -o builds/bin/amigaos/child  child.c  && \
 	     /opt/amiga/bin/m68k-amigaos-gcc $(CFLAGS) -o builds/bin/amigaos/child2 child2.c && \

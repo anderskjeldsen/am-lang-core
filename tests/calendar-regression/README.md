@@ -8,7 +8,7 @@ MAKEFLAGS=-j4 java -Xmx768m -jar ../../../amlc.jar build . -bt macos-arm -lpp ..
 ```
 
 Targets: `macos-arm` exercises OS named zones; `calendar-utc` forces the portable
-UTC backend on macOS; `amigaos_docker` cross-compiles with `amiga-gcc:latest`.
+UTC backend on macOS; `amigaos_docker` cross-compiles with `amiga-gcc:13`.
 The two macOS targets enable address and undefined-behavior sanitizers.
 The Amiga executable needs a separate runtime test on hardware or an emulator.
 

@@ -489,7 +489,7 @@ buildTargets:
     platform: amigaos
     features: ["floatingPoint"]
     dockerBuild:
-      image: amiga-gcc:latest
+      image: amiga-gcc:13
       buildPath: /host
   - id: macos
     platform: macos
@@ -581,7 +581,7 @@ buildTargets:
     platform: aros-m68k
     features: ["floatingPoint"]
     dockerBuild:
-      image: amiga-gcc:latest
+      image: amiga-gcc:13
       buildPath: /host
     # Boots AROS m68k under Amiberry and runs the test binary there. Build the
     # image first with ../amiberry-aros-m68k/build.sh. The rig needs no

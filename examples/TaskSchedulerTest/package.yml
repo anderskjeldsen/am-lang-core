@@ -29,5 +29,5 @@ buildTargets:
   - id: "amigaos-docker"
     platform: "amigaos"
     dockerBuild:
-      image: amiga-gcc:latest
+      image: amiga-gcc:13
       buildPath: /host
