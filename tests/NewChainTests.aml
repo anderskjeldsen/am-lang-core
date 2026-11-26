@@ -1,0 +1,61 @@
+namespace Tests {
+
+    // #671: a chain that starts with `new` and makes more than one call has
+    // the LAST call's type. V2 typed it as the first call's result, so a
+    // later call dispatched on the wrong class -- silently when both classes
+    // have a method of that name.
+    class NchSource(var text: String) {
+        import Am.Lang
+    }
+
+    class NchValue(var text: String) {
+        import Am.Lang
+        fun name(): String {
+            return "value:" + this.text
+        }
+        fun asObject(): NchObject {
+            return new NchObject(this.text)
+        }
+    }
+
+    class NchObject(var text: String) {
+        import Am.Lang
+        fun name(): String {
+            return "object:" + this.text
+        }
+    }
+
+    class NchParser(var source: NchSource) {
+        import Am.Lang
+        fun parse(): NchValue {
+            return new NchValue(this.source.text)
+        }
+    }
+
+    class NchBox<T>(var item: T) {
+        import Am.Lang
+        fun get(): T {
+            return this.item
+        }
+    }
+
+    class NewChainTests {
+        import Am.Lang
+        import Am.Tests
+
+        test aDeclaredLocalFromANewChainHasTheLastCallsType() {
+            var a: NchObject = new NchParser(new NchSource("a")).parse().asObject()
+            Assert.assertEquals("object:a", a.name())
+        }
+
+        test anInferredLocalFromANewChainHasTheLastCallsType() {
+            var b = new NchParser(new NchSource("b")).parse().asObject()
+            Assert.assertEquals("object:b", b.name())
+        }
+
+        test aNewChainOnAGenericClassFollowsTheTypeArgument() {
+            var n = new NchBox<String>("abc").get().length()
+            Assert.assertEquals(3, n)
+        }
+    }
+}
