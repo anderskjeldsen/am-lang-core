@@ -1,0 +1,47 @@
+namespace Tests {
+
+    // #648: a nullable array property with an initializer. V2 left the `?`
+    // after `Int[]` unread, so `= new Int[n]` was a parse error and `= null`
+    // was dropped without notice.
+    class AtsHolder {
+        import Am.Lang
+        private var cube: Int[]? = new Int[8]
+        private var spare: Int[]? = null
+        fun cubeSize(): Int {
+            var c = this.cube!!
+            return c.length()
+        }
+        fun spareIsNull(): Bool {
+            return this.spare == null
+        }
+    }
+
+    class ArrayTypeSuffixTests {
+        import Am.Lang
+        import Am.Tests
+
+        test aNullableArrayPropertyKeepsItsInitializer() {
+            var h = new AtsHolder()
+            Assert.assertEquals(8, h.cubeSize())
+            Assert.assertTrue(h.spareIsNull())
+        }
+
+        // #646: `as UByte[]` was a parse error in V2.
+        test aCastToAnArrayTypeKeepsTheElements() {
+            var bytes = "AB".toBytes("UTF-8")
+            var o: Any = bytes
+            var back = o as UByte[]
+            Assert.assertEquals(2, (back.length() as Int))
+            Assert.assertEquals(66, back[1].toInt())
+        }
+
+        // #647: a call on a parenthesised cast lost the array's element type,
+        // so length() rendered a call to a nonexistent Am_Lang_Array_f_length_0.
+        test aCallOnAParenthesisedCastKeepsTheArrayType() {
+            var o: Any = "ABC"
+            var bytes = (o as String).toBytes("UTF-8")
+            Assert.assertEquals(3, (bytes.length() as Int))
+            Assert.assertEquals(65, bytes[0].toInt())
+        }
+    }
+}
