@@ -1,0 +1,62 @@
+namespace Tests {
+
+    class CovClip(var name: String) {
+        import Am.Lang
+        fun getSamples(): Short[] {
+            var s = new Short[2]
+            s[0] = -5S
+            s[1] = 7S
+            return s
+        }
+    }
+
+    class CovTemplate(var label: String) {
+        import Am.Lang
+        fun getSamples(): Int {
+            return 99
+        }
+    }
+
+    class CovInst(var name: String, var clip: CovClip) {
+        import Am.Lang
+    }
+
+    class CovScore {
+        import Am.Lang
+        import Am.Collections
+        var instruments: List<CovInst> = new List<CovInst>()
+    }
+
+    class CovMaker {
+        import Am.Lang
+        static fun guitar(): CovTemplate {
+            return new CovTemplate("t")
+        }
+        static fun guitar(rate: Int): CovClip {
+            return new CovClip("c")
+        }
+    }
+
+    class ChainOverloadTests {
+        import Am.Lang
+        import Am.Tests
+
+        // #677: the link after an overloaded call follows the overload the
+        // arguments pick. V2 took the first `guitar` (a CovTemplate).
+        test aChainAfterAnOverloadedCallUsesThatOverloadsReturnType() {
+            var g = CovMaker.guitar(8000).getSamples()
+            Assert.assertEquals(-5, g[0].toInt())
+            Assert.assertEquals(99, CovMaker.guitar().getSamples())
+        }
+
+        // #678: an index after a chain that went through a generic property
+        // uses the LAST link's element type. V2 kept the list's (CovInst).
+        test anIndexAfterAChainThroughAListPropertyUsesTheLastLinksElements() {
+            var score = new CovScore()
+            score.instruments.add(new CovInst("lead", new CovClip("x")))
+            var first = score.instruments.get(0).clip.getSamples()[0]
+            Assert.assertEquals(-5, first.toInt())
+            Assert.assertEquals(7, score.instruments.get(0).clip.getSamples()[1].toInt())
+        }
+    }
+}
