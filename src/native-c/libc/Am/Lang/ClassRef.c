@@ -98,8 +98,13 @@ nullable_value __amlc_coerce_primitive(nullable_value v, ctype const target)
 	ctype const source = __value_flags_to_ctype(v.flags);
 	if (source == target) return v;
 	long long l = 0;
+#ifdef FEATURE_FLOATING_POINT
+	// Only with floating point: a build without it (a 68000 with no FPU) must
+	// not pull in the soft-float helpers (__nedf2, __fixdfdi), which its link
+	// doesn't provide.
 	double d = 0;
 	bool floating = false;
+#endif
 	switch (source) {
 		case int_type: l = v.value.int_value; break;
 		case long_type: l = v.value.long_value; break;
@@ -116,7 +121,9 @@ nullable_value __amlc_coerce_primitive(nullable_value v, ctype const target)
 #endif
 		default: return v;
 	}
+#ifdef FEATURE_FLOATING_POINT
 	if (floating) l = (long long) d; else d = (double) l;
+#endif
 	nullable_value out = { .flags = __amlc_ctype_flags(target) };
 	switch (target) {
 		case int_type: out.value.int_value = (int) l; break;
@@ -127,7 +134,11 @@ nullable_value __amlc_coerce_primitive(nullable_value v, ctype const target)
 		case ulong_type: out.value.ulong_value = (unsigned long long) l; break;
 		case ushort_type: out.value.ushort_value = (unsigned short) l; break;
 		case uchar_type: out.value.uchar_value = (unsigned char) l; break;
+#ifdef FEATURE_FLOATING_POINT
 		case bool_type: out.value.bool_value = floating ? (d != 0) : (l != 0); break;
+#else
+		case bool_type: out.value.bool_value = (l != 0); break;
+#endif
 #ifdef FEATURE_FLOATING_POINT
 		case float_type: out.value.float_value = (float) d; break;
 		case double_type: out.value.double_value = d; break;
