@@ -1,0 +1,27 @@
+namespace Tests {
+
+    // #676: a cast right after a nested group's `)` decides the type. V2 took
+    // the group's first operand instead (a UInt), so the local was unsigned and
+    // later arithmetic on it wrapped: ((5 - r) * 100) / 100 gave 42949626.
+    class GroupedCastTypeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test aCastInsideANestedGroupIsTheLocalsType() {
+            var c: UInt = 0xFF336699
+            var r = (((c / 0x10000) & 0xFF) as Int)
+            Assert.assertEquals(51, r)
+            var err = ((5 - r) * 100) / 100
+            Assert.assertEquals(-46, err)
+        }
+
+        test aNestedGroupCastFollowedByAnOperatorIsTheCastsType() {
+            var c: UInt = 0xFF336699
+            var bias = -64
+            var g = (((c / 0x100) & 0xFF) as Int) + bias / 2
+            Assert.assertEquals(70, g)
+            var below = ((g - 200) * 50) / 100
+            Assert.assertEquals(-65, below)
+        }
+    }
+}
