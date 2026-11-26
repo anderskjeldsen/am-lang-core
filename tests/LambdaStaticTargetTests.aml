@@ -1,0 +1,58 @@
+namespace Tests {
+
+    // #675: an untyped lambda assigned to a static function-typed property
+    // takes its parameter types from the property. V2 left them as Any, so
+    // passing the parameter on as an object was a gcc error.
+    class LstReq(var name: String) {
+        import Am.Lang
+    }
+
+    class LstHooks {
+        import Am.Lang
+        static var hook: ((r: LstReq) => Bool)? = null
+        static var plain: (r: LstReq) => Bool = (r) => { return false }
+        static var seen: String = ""
+
+        static fun take(r: LstReq) {
+            LstHooks.seen = LstHooks.seen + r.name
+        }
+
+        // A bare static of the declaring class as the target.
+        static fun installBare() {
+            hook = (r) => {
+                LstHooks.take(r)
+                return true
+            }
+        }
+    }
+
+    class LambdaStaticTargetTests {
+        import Am.Lang
+        import Am.Tests
+
+        test aLambdaAssignedToAStaticHookThroughItsClassIsTyped() {
+            LstHooks.seen = ""
+            LstHooks.hook = (r) => {
+                LstHooks.take(r)
+                return true
+            }
+            LstHooks.plain = (r) => {
+                LstHooks.take(r)
+                return true
+            }
+            var h = LstHooks.hook!!
+            Assert.assertTrue(h(new LstReq("a")))
+            var p = LstHooks.plain
+            Assert.assertTrue(p(new LstReq("b")))
+            Assert.assertEquals("ab", LstHooks.seen)
+        }
+
+        test aLambdaAssignedToABareStaticIsTyped() {
+            LstHooks.seen = ""
+            LstHooks.installBare()
+            var h = LstHooks.hook!!
+            Assert.assertTrue(h(new LstReq("c")))
+            Assert.assertEquals("c", LstHooks.seen)
+        }
+    }
+}

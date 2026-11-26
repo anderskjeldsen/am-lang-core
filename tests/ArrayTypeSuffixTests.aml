@@ -16,6 +16,24 @@ namespace Tests {
         }
     }
 
+    // #673: a safe call on an array receiver.
+    class AtsBody(private var body: UByte[]) {
+        import Am.Lang
+        fun size(): Int {
+            var len: UInt = this.body?.length() ?? 0UI
+            return len as Int
+        }
+    }
+
+    class AtsMaybe {
+        import Am.Lang
+        var data: UByte[]? = null
+        fun size(): Int {
+            var len: UInt = this.data?.length() ?? 7UI
+            return len as Int
+        }
+    }
+
     class ArrayTypeSuffixTests {
         import Am.Lang
         import Am.Tests
@@ -42,6 +60,18 @@ namespace Tests {
             var bytes = (o as String).toBytes("UTF-8")
             Assert.assertEquals(3, (bytes.length() as Int))
             Assert.assertEquals(65, bytes[0].toInt())
+        }
+
+        // #673: `bytes?.length()` rendered a nonexistent Am_Lang_Array_f_length_0 in V2.
+        test aSafeCallOnAnArrayUsesTheArraysLength() {
+            Assert.assertEquals(4, new AtsBody("ABCD".toBytes("UTF-8")).size())
+            var m = new AtsMaybe()
+            Assert.assertEquals(7, m.size())
+            m.data = "XY".toBytes("UTF-8")
+            Assert.assertEquals(2, m.size())
+            var loc: UByte[]? = "Q".toBytes("UTF-8")
+            var n: UInt = loc?.length() ?? 0UI
+            Assert.assertEquals(1, n as Int)
         }
     }
 }
