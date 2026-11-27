@@ -226,6 +226,27 @@ namespace Tests {
             Assert.assertEquals(before, Arc.getAllocationCount())
         }
 
+        // `each` straight over a literal: it lowers to `[..].iterator()`, and
+        // v1 dropped that call, leaving an undeclared temp in the C (#683).
+        test eachOverALiteral() {
+            var joined = ""
+            each (w in ["a", "b", "c"]) {
+                joined = joined + w
+            }
+            Assert.assertEquals("abc", joined)
+            var total = 0
+            each (n in [3, 4, 5]) {
+                total += n
+            }
+            Assert.assertEquals(12, total)
+            var before = Arc.getAllocationCount()
+            each (b in [new AlBox(1), new AlBox(2)]) {
+                total += b.v
+            }
+            Assert.assertEquals(15, total)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
         test elementsOutliveTheirTemporaries() {
             var boxes = ArrayLiteralTests.makeBoxes(5)
             Assert.assertEquals(5, boxes[0]!!.v)
