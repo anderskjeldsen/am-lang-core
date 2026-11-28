@@ -1,0 +1,151 @@
+namespace Tests {
+
+    // Redmine #700: `??` with an Any left side, or with a cast to a nullable
+    // primitive on the left. The type of `x ?? y` is x's type without its `?`:
+    // an Any for an Any (the fallback is boxed into it, a primitive keeps its
+    // type), an Int for `Int?` (`(b as Int?) ?? 3`). v2 declared the temp as an
+    // object pointer and gave it the Any's nullable_value or the int fallback,
+    // which gcc rejected (am-script's AnyLanguageTest). The values here are
+    // v1's.
+
+    class AcThing(var n: Int) {
+        import Am.Lang
+    }
+
+    class AcHolder {
+        import Am.Lang
+        var item: Any = null
+
+        fun get(): Any {
+            return this.item
+        }
+    }
+
+    class AnyCoalesceTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun anyOf(x: Int): Any {
+            if (x > 0) { return x }
+            return null
+        }
+
+        static fun makeThing(n: Int): Any {
+            return new AcThing(n)
+        }
+
+        test anyLeftWithPrimitiveFallback() {
+            var a: Any = null
+            var v: Any = 7
+            Assert.assertEquals(7, (a ?? 7) as Int)
+            Assert.assertEquals(7, (v ?? 9) as Int)
+            var q = a ?? 5
+            Assert.assertTrue(q is Int)
+            Assert.assertEquals(5, q as Int)
+        }
+
+        test anyLeftWithObjectFallback() {
+            var a: Any = null
+            var s: Any = "hi"
+            Assert.assertEquals("x", (a ?? "x") as String)
+            Assert.assertEquals("hi", (s ?? "x") as String)
+            var q = s ?? 5
+            Assert.assertEquals("hi", q as String)
+        }
+
+        test anyLeftWithAnyAndNullableFallback() {
+            var a: Any = null
+            var n: Int? = null
+            var b: Any = n
+            var k: Int? = 5
+            var q = a ?? b
+            Assert.assertTrue(q == null)
+            Assert.assertEquals(5, (a ?? k) as Int)
+            Assert.assertTrue((a ?? n) == null)
+            Assert.assertEquals(8, (a ?? b ?? 8) as Int)
+            var s2: String? = null
+            Assert.assertTrue((a ?? s2) == null)
+        }
+
+        test anyLeftFromCallsAndProperties() {
+            Assert.assertEquals(9, (AnyCoalesceTests.anyOf(0) ?? 9) as Int)
+            Assert.assertEquals(4, (AnyCoalesceTests.anyOf(4) ?? 9) as Int)
+            var h = new AcHolder()
+            Assert.assertEquals(11, (h.item ?? 11) as Int)
+            h.item = 12
+            Assert.assertEquals(12, (h.get() ?? 13) as Int)
+            var l = new List<Any>()
+            l.add(null)
+            Assert.assertEquals(15, (l.get(0) ?? 15) as Int)
+        }
+
+        test anyLeftCastOfWrongTypeThrows() {
+            var w: Any = "s"
+            var rejected = false
+            try {
+                var x = (w ?? 1) as Int
+            } catch (e: Exception) {
+                rejected = true
+            }
+            Assert.assertTrue(rejected)
+        }
+
+        test castToNullablePrimitiveLeft() {
+            var n: Int? = null
+            var b: Any = n
+            var v: Any = 7
+            Assert.assertEquals(3, (b as Int?) ?? 3)
+            Assert.assertEquals(7, (v as Int?) ?? 3)
+            Assert.assertTrue((b as Int?) == null)
+            Assert.assertFalse((v as Int?) == null)
+            var a: Any = null
+            var expected = ((a ?? 7) as Int) + ((b as Int?) ?? 3)
+            Assert.assertEquals(10, expected)
+        }
+
+        // am-script's nullAnyCastCompilerParity.
+        test nullAnyCastsInASum() {
+            var a: Any = null
+            var n: Int? = null
+            var b: Any = n
+            var first = a as Int?
+            var second = a as String?
+            var third = b as String?
+            var v: Any = 7
+            var valid = v as Int?
+            Assert.assertEquals(16, (first ?? 2) + (second?.length() ?? 3) + (third?.length() ?? 4) + (valid ?? 0))
+        }
+
+        // Redmine #702: a safe call on an Any receiver (am-script's
+        // anySafeCallCompilerParity). v2 declared the receiver temp as an
+        // object pointer and gcc rejected it.
+        test safeCallsOnAnAnyReceiver() {
+            var absent: Any = null
+            var present: Any = 0
+            var yes: Any = true
+            Assert.assertEquals(12, (absent?.toString()?.length() ?? 7) + (present?.toString()?.length() ?? 9) + (yes?.toString()?.length() ?? 11))
+            var s = absent?.toString()
+            Assert.assertTrue(s == null)
+            var t = present?.toString()
+            Assert.assertEquals("0", t!!)
+        }
+
+        static fun coalesceObjects(): Int {
+            var a: Any = null
+            var t = new AcThing(1)
+            var r1 = ((a ?? t) as AcThing).n
+            var r2 = ((a ?? new AcThing(2)) as AcThing).n
+            var r3 = ((AnyCoalesceTests.makeThing(3) ?? t) as AcThing).n
+            var kept = a ?? AnyCoalesceTests.makeThing(4)
+            return r1 + r2 + r3 + (kept as AcThing).n
+        }
+
+        // The temp is borrowed: whoever stores the result retains it, and an
+        // object fallback or an Any call result is released with its scope.
+        test objectFallbacksAreReleased() {
+            Assert.assertEquals(10, AnyCoalesceTests.coalesceObjects())
+            Assert.assertEquals(0, instances(AcThing))
+        }
+    }
+}
