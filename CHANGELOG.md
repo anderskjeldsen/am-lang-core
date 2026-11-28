@@ -9,6 +9,10 @@ are issues in the private tracker.
 
 Changes since v0.16.0.
 
+### Added
+
+- **EnumBaseTypeTests** (2026-11-28, Redmine #692, #693, #694, #695). Enums with a declared backing type, as am-mui's `MuiAttribute<ULong>` uses them: members with the top bit set (`(0x80423661 as ULong)`, bare `0x8042654b`, `0xF000000000000001`) keep their unsigned value through `getValue()`, a parameter, a field, a static, a `List` and an `Any`; a UByte enum's bare `200` and `0xFF`, a Short enum's `-3` and `0xFFFF` (-1); and a hex literal cast or declared as a ULong or Long isn't sign-extended. Needs the compiler fixes of the same issues.
+
 ## [0.16.0] - 2026-11-22
 
 Changes since 0.15.0. Needs amlc 0.16.0.

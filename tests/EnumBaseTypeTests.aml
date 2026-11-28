@@ -1,0 +1,94 @@
+namespace Tests {
+
+    // Redmine #692, #693, #694: an enum's declared base type is the type of its
+    // values. am-mui's MUI tag IDs have the top bit set (0x8042XXXX), so a ULong
+    // enum must keep 2151822945, not -2143144351 or 0xFFFFFFFF80423661. A member's
+    // value is a bare literal at the base type, or a literal cast to it.
+    enum EbAttribute<ULong> {
+        import Am.Lang
+
+        disabled = (0x80423661 as ULong)
+        selected = 0x8042654b
+        huge = 0xF000000000000001
+        small = 5
+    }
+
+    enum EbTiny<UByte> {
+        import Am.Lang
+
+        low = 1
+        high = 200
+        top = 0xFF
+    }
+
+    enum EbLevel<Short> {
+        import Am.Lang
+
+        minus = -3
+        allOnes = 0xFFFF
+    }
+
+    class EbHolder {
+        import Am.Lang
+
+        var attribute: EbAttribute = EbAttribute.selected
+        static var shared: EbAttribute = EbAttribute.huge
+    }
+
+    class EnumBaseTypeTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun pass(a: EbAttribute): EbAttribute {
+            return a
+        }
+
+        test aULongEnumKeepsTheTopBit() {
+            Assert.assertEquals(2151822945UL, EbAttribute.disabled.getValue())
+            Assert.assertEquals(2151834955UL, EbAttribute.selected.getValue())
+            Assert.assertEquals(17293822569102704641UL, EbAttribute.huge.getValue())
+            Assert.assertEquals(5UL, EbAttribute.small.getValue())
+            Assert.assertEquals(2151822945UL, EnumBaseTypeTests.pass(EbAttribute.disabled).getValue())
+            Assert.assertEquals("2151822945", EbAttribute.disabled.getValue().toString())
+        }
+
+        test aULongEnumInFieldsListsAndAny() {
+            var h = new EbHolder()
+            Assert.assertEquals(2151834955UL, h.attribute.getValue())
+            Assert.assertEquals(17293822569102704641UL, EbHolder.shared.getValue())
+            var list = new List<EbAttribute>()
+            list.add(EbAttribute.disabled)
+            Assert.assertEquals(2151822945UL, list.get(0).getValue())
+            var a: Any = EbAttribute.selected
+            Assert.assertTrue(a is EbAttribute)
+            var back = a as EbAttribute
+            Assert.assertEquals(2151834955UL, back.getValue())
+            Assert.assertTrue(back == EbAttribute.selected)
+            Assert.assertFalse(back == EbAttribute.disabled)
+        }
+
+        test narrowAndSignedBaseTypes() {
+            Assert.assertEquals(200UB, EbTiny.high.getValue())
+            Assert.assertEquals(255UB, EbTiny.top.getValue())
+            Assert.assertEquals("200", EbTiny.high.toString())
+            Assert.assertEquals(-3S, EbLevel.minus.getValue())
+            Assert.assertEquals(-1S, EbLevel.allOnes.getValue())
+        }
+
+        // #695: a hex literal with bit 31 set that meets a ULong or a Long is its
+        // unsigned value; v1 sign-extended the Int it folded to.
+        test hexLiteralIntoULongIsNotSignExtended() {
+            var cast = (0x80423661 as ULong)
+            Assert.assertEquals(2151822945UL, cast)
+            var declared: ULong = 0x80000000
+            Assert.assertEquals(2147483648UL, declared)
+            var wide: Long = 0xFFFFFFFF
+            Assert.assertEquals(4294967295L, wide)
+            var asLong = (0x80000001 as Long)
+            Assert.assertEquals(2147483649L, asLong)
+            var i: Int = 0x80000000
+            Assert.assertEquals(Int.minValue, i)
+        }
+    }
+}
