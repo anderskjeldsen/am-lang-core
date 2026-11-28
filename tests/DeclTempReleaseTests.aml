@@ -1,0 +1,58 @@
+namespace Tests {
+
+    class DtrBox(var v: Int) {
+        import Am.Lang
+    }
+
+    // `var x = make()`: the call's own temp is released right after the
+    // declaration (the local keeps its own reference). It used to live to the
+    // function's exit, so reassigning the local left the old value alive (#686).
+    class DeclTempReleaseTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun make(): DtrBox[] {
+            var a = new DtrBox[2]
+            a[0] = new DtrBox(1)
+            a[1] = new DtrBox(2)
+            return a
+        }
+
+        static fun one(v: Int): DtrBox {
+            return new DtrBox(v)
+        }
+
+        test aReassignedLocalReleasesTheCallResult() {
+            var before = Arc.getAllocationCount()
+            var boxes = DeclTempReleaseTests.make()
+            Assert.assertEquals(before + 3, Arc.getAllocationCount())
+            boxes = new DtrBox[0]
+            Assert.assertEquals(before + 1, Arc.getAllocationCount())
+            Assert.assertEquals(0, boxes.length().toInt())
+        }
+
+        test anObjectCallResult() {
+            var before = Arc.getAllocationCount()
+            var b = DeclTempReleaseTests.one(7)
+            b = DeclTempReleaseTests.one(8)
+            Assert.assertEquals(before + 1, Arc.getAllocationCount())
+            Assert.assertEquals(8, b.v)
+        }
+
+        test aChainIntermediateGoesAfterTheDeclaration() {
+            var before = Arc.getAllocationCount()
+            var v = DeclTempReleaseTests.one(9).v
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(9, v)
+        }
+
+        test theLocalStillOwnsItsValue() {
+            var b = DeclTempReleaseTests.one(5)
+            var s = "x" + b.v.toString()
+            var t = s + "y"
+            Assert.assertEquals(5, b.v)
+            Assert.assertEquals("x5y", t)
+        }
+    }
+}

@@ -1,0 +1,105 @@
+namespace Tests {
+
+    class AasHolder {
+        import Am.Lang
+        var arr: Int[] = new Int[0]
+        var any: Any = null
+    }
+
+    // A fresh `new T[n]` stored anywhere hands its reference over once: V2
+    // retained it again on a local reassignment, a static, an element, a
+    // return, and boxed it as an Int into an Any (#685).
+    class ArrayAllocStoreTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static var sarr: Int[] = new Int[0]
+
+        static fun reassignLocal(): Int {
+            var b = new Int[1]
+            b = new Int[2]
+            return b.length().toInt()
+        }
+
+        static fun storeStatic() {
+            ArrayAllocStoreTests.sarr = new Int[2]
+        }
+
+        static fun storeElements(): Int {
+            var objs = new Object[2]
+            objs[0] = new Int[2]
+            var anys = new Any[2]
+            anys[0] = new Int[3]
+            var a = anys[0] as Int[]
+            return a.length().toInt()
+        }
+
+        static fun give(): Int[] {
+            return new Int[3]
+        }
+
+        static fun reassignFromCall(): Int {
+            var r = ArrayAllocStoreTests.give()
+            r = ArrayAllocStoreTests.give()
+            return r.length().toInt()
+        }
+
+        static fun intoAnyLocal(): Int {
+            var a: Any = null
+            a = new Int[4]
+            var back = a as Int[]
+            return back.length().toInt()
+        }
+
+        static fun takeAny(a: Any): Int {
+            var back = a as Int[]
+            return back.length().toInt()
+        }
+
+        test reassigningALocalDoesNotLeak() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(2, ArrayAllocStoreTests.reassignLocal())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test aStaticHoldsOnlyItsOwnReference() {
+            ArrayAllocStoreTests.storeStatic()
+            var before = Arc.getAllocationCount()
+            ArrayAllocStoreTests.storeStatic()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(2, ArrayAllocStoreTests.sarr.length().toInt())
+        }
+
+        test elementStoresDoNotLeak() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(3, ArrayAllocStoreTests.storeElements())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test returningAFreshArrayDoesNotLeak() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(3, ArrayAllocStoreTests.reassignFromCall())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test anAnyHoldsTheArray() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(4, ArrayAllocStoreTests.intoAnyLocal())
+            Assert.assertEquals(5, ArrayAllocStoreTests.takeAny(new Int[5]))
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test aPropertyHoldsOnlyItsOwnReference() {
+            var h = new AasHolder()
+            h.arr = new Int[2]
+            h.any = new Int[2]
+            var before = Arc.getAllocationCount()
+            h.arr = new Int[3]
+            h.any = new Int[3]
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(3, h.arr.length().toInt())
+            Assert.assertEquals(3, (h.any as Int[]).length().toInt())
+        }
+    }
+}
