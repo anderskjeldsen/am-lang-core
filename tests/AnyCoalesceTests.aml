@@ -131,6 +131,20 @@ namespace Tests {
             Assert.assertEquals("0", t!!)
         }
 
+        // Redmine #703: `default(Int?)` is a null Int?, not 0 (am-script's
+        // nativeDefaultNullable).
+        test defaultOfANullablePrimitiveIsNull() {
+            var n = default(Int?)
+            Assert.assertTrue(n == null)
+            Assert.assertEquals(7, n ?? 7)
+            Assert.assertEquals(9, default(Int?) ?? 9)
+            var e: Long? = default(Long?)
+            Assert.assertTrue(e == null)
+            var s = default(String?)
+            Assert.assertTrue(s == null)
+            Assert.assertEquals(0, default(Int))
+        }
+
         static fun coalesceObjects(): Int {
             var a: Any = null
             var t = new AcThing(1)
