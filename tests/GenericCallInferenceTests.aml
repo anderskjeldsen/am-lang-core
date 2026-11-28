@@ -1,0 +1,48 @@
+namespace Tests {
+
+    // Redmine #705: a generic function's type argument from a function-typed
+    // value (`invoke(fn)`, `fn: () => U`) and from a class that implements the
+    // generic interface (`read(new GciImpl())`, `value: GciIface<U>`), as
+    // am-script's GenericMethodsLanguageTest uses them. v2 inferred neither and
+    // the calls didn't compile. The values are v1's.
+
+    interface GciIface<T> {
+        import Am.Lang
+        fun n(): T
+    }
+
+    class GciImpl: GciIface<Int> {
+        import Am.Lang
+        override fun n(): Int { return 7 }
+    }
+
+    class GciNamed: GciIface<String> {
+        import Am.Lang
+        override fun n(): String { return "named" }
+    }
+
+    class GciSub: GciImpl {
+        import Am.Lang
+    }
+
+    class GenericCallInferenceTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun invoke<U>(fn: () => U): U { return fn() }
+        static fun read<U>(value: GciIface<U>): U { return value.n() }
+
+        test fromAFunctionTypedValue() {
+            var fn: () => Int = () => { return 5 }
+            Assert.assertEquals(5, GenericCallInferenceTests.invoke(fn))
+            var sfn: () => String = () => { return "s" }
+            Assert.assertEquals("s", GenericCallInferenceTests.invoke(sfn))
+        }
+
+        test fromAnImplementedInterface() {
+            Assert.assertEquals(7, GenericCallInferenceTests.read(new GciImpl()))
+            Assert.assertEquals("named", GenericCallInferenceTests.read(new GciNamed()))
+            Assert.assertEquals(7, GenericCallInferenceTests.read(new GciSub()))
+        }
+    }
+}

@@ -1,0 +1,28 @@
+namespace Tests {
+
+    // Redmine #706: `is` on a primitive tests its static type, and on an Int?
+    // also its null, as v1 does (am-script's CastArrayLanguageTest). v2 rendered
+    // `->class_ptr` on an int. The values are v1's.
+    class PrimitiveIsTests {
+        import Am.Lang
+        import Am.Tests
+
+        test literalsAndLocals() {
+            var k = 4
+            var b: Byte = 2 as Byte
+            Assert.assertTrue(1 is Int)
+            Assert.assertFalse(1 is Long)
+            Assert.assertTrue(k is Int)
+            Assert.assertFalse(b is Int)
+            Assert.assertTrue(k is Any)
+        }
+
+        test nullablePrimitiveLocals() {
+            var n: Int? = null
+            var m: Int? = 3
+            Assert.assertFalse(n is Int)
+            Assert.assertTrue(m is Int)
+            Assert.assertFalse(m is Long)
+        }
+    }
+}
