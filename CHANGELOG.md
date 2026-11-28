@@ -11,7 +11,7 @@ Changes since v0.16.0.
 
 ### Added
 
-- **AnyCoalesceTests** (2026-11-28, Redmine #700, #702, #703). `??` with an Any left side (`(a ?? 7) as Int`, `a ?? b`, `a ?? n` with a null `Int?`, an Any call result, property and list element) and with a cast to `Int?` (`(b as Int?) ?? 3`), with v1's values; an object fallback and an Any call result are released (`instances()` back to 0); safe calls on an Any receiver (`absent?.toString()?.length() ?? 7`); and `default(Int?)` is null. Needs the V2 fixes of the same issues; passes under v1.
+- **AnyCoalesceTests** (2026-11-28, Redmine #700, #702, #703, #704). `??` with an Any left side (`(a ?? 7) as Int`, `a ?? b`, `a ?? n` with a null `Int?`, an Any call result, property and list element) and with a cast to `Int?` (`(b as Int?) ?? 3`), with v1's values; an object fallback and an Any call result are released (`instances()` back to 0); safe calls on an Any receiver (`absent?.toString()?.length() ?? 7`); `default(Int?)` is null; and `either(n, 7)` with a null `Int?` n is null. Needs the V2 fixes of the same issues; passes under v1.
 
 - **EnumBaseTypeTests** (2026-11-28, Redmine #692, #693, #694, #695). Enums with a declared backing type, as am-mui's `MuiAttribute<ULong>` uses them: members with the top bit set (`(0x80423661 as ULong)`, bare `0x8042654b`, `0xF000000000000001`) keep their unsigned value through `getValue()`, a parameter, a field, a static, a `List` and an `Any`; a UByte enum's bare `200` and `0xFF`, a Short enum's `-3` and `0xFFFF` (-1); and a hex literal cast or declared as a ULong or Long isn't sign-extended. Needs the compiler fixes of the same issues.
 

@@ -145,6 +145,21 @@ namespace Tests {
             Assert.assertEquals(0, default(Int))
         }
 
+        // Redmine #704: `either(n, 7)` has n's type, Int?; a null n is null, not
+        // an exception that runs the fallback (am-script's eitherFallbackParity).
+        static fun eitherOf(n: Int?): Int {
+            var m: Int? = n
+            return either(m, 7) ?? 9
+        }
+
+        test eitherWithANullablePrimaryKeepsItsNull() {
+            Assert.assertEquals(9, AnyCoalesceTests.eitherOf(null))
+            Assert.assertEquals(4, AnyCoalesceTests.eitherOf(4))
+            var n: Int? = null
+            var e = either(n, 7)
+            Assert.assertTrue(e == null)
+        }
+
         static fun coalesceObjects(): Int {
             var a: Any = null
             var t = new AcThing(1)
