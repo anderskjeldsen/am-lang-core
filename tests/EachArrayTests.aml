@@ -1,0 +1,181 @@
+namespace Tests {
+
+    struct EaPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class EaBox(var v: Int) {
+        import Am.Lang
+    }
+
+    class EaGeneric<T>(var items: T[]) {
+        import Am.Lang
+
+        fun count(): Int {
+            var n = 0
+            each (x in this.items) {
+                n++
+            }
+            return n
+        }
+    }
+
+    // `each` over an Array iterates by index, without an ArrayIterator. These
+    // pin the behaviour the iterator form had.
+    class EachArrayTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun firstOver(xs: Int[], limit: Int): Int {
+            each (x in xs) {
+                if (x > limit) { return x }
+            }
+            return -1
+        }
+
+        static fun breakOnTwo(): Int {
+            var found = 0
+            each (b in EachArrayTests.makeBoxes()) {
+                if (b.v == 2) {
+                    found = b.v
+                    break
+                }
+            }
+            return found
+        }
+
+        static fun makeBoxes(): EaBox[] {
+            var a = new EaBox[3]
+            a[0] = new EaBox(1)
+            a[1] = new EaBox(2)
+            a[2] = new EaBox(3)
+            return a
+        }
+
+        var suspendedSum: Int = 0
+
+        suspend fun sumSuspended(xs: Int[]) {
+            var t = 0
+            each (x in xs) {
+                t += x
+            }
+            this.suspendedSum = t
+        }
+
+        test ints() {
+            var xs = new Int[4]
+            xs[0] = 5
+            xs[1] = 6
+            xs[2] = 7
+            xs[3] = 8
+            var t = 0
+            each (x in xs) {
+                t += x
+            }
+            Assert.assertEquals(26, t)
+        }
+
+        test emptyArray() {
+            var xs = new String[0]
+            var n = 0
+            each (s in xs) {
+                n++
+            }
+            Assert.assertEquals(0, n)
+        }
+
+        test breakAndContinue() {
+            var t = 0
+            each (x in [1, 2, 3, 4, 5, 6]) {
+                if (x == 2) { continue }
+                if (x == 5) { break }
+                t += x
+            }
+            Assert.assertEquals(8, t)
+        }
+
+        test labeledBreakOutOfNestedLoops() {
+            var pairs = ""
+            outer@ each (a in ["a", "b", "c"]) {
+                each (b in ["1", "2"]) {
+                    if (a == "b" && b == "2") { break@outer }
+                    pairs = pairs + a + b
+                }
+            }
+            Assert.assertEquals("a1a2b1", pairs)
+        }
+
+        test reassigningTheSourceKeepsWalkingTheOriginal() {
+            var xs = [1, 2, 3]
+            var t = 0
+            each (x in xs) {
+                xs = [100]
+                t += x
+            }
+            Assert.assertEquals(6, t)
+            Assert.assertEquals(100, xs[0])
+        }
+
+        test sourceIsEvaluatedOnce() {
+            var calls = 0
+            var t = 0
+            var before = Arc.getAllocationCount()
+            each (b in EachArrayTests.makeBoxes()) {
+                t += b.v
+                calls++
+            }
+            Assert.assertEquals(6, t)
+            Assert.assertEquals(3, calls)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test returnFromInsideTheLoop() {
+            var xs = [1, 5, 9]
+            Assert.assertEquals(9, EachArrayTests.firstOver(xs, 6))
+            Assert.assertEquals(-1, EachArrayTests.firstOver(xs, 20))
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(2, EachArrayTests.breakOnTwo())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test nullableElements() {
+            var xs = new String?[3]
+            xs[1] = "x"
+            var nulls = 0
+            each (s in xs) {
+                if (s == null) { nulls++ }
+            }
+            Assert.assertEquals(2, nulls)
+        }
+
+        test structElements() {
+            var ps = new EaPoint[2]
+            var p: EaPoint
+            p.x = 1
+            p.y = 2
+            ps[0] = p
+            p.x = 3
+            p.y = 4
+            ps[1] = p
+            var t = 0
+            each (q in ps) {
+                t += q.x * 10 + q.y
+            }
+            Assert.assertEquals(46, t)
+        }
+
+        test genericArrayProperty() {
+            var g = new EaGeneric<String>(["a", "b", "c"])
+            Assert.assertEquals(3, g.count())
+        }
+
+        test suspendFunctionStillIterates() {
+            var t = new EachArrayTests()
+            t.sumSuspended([2, 3, 4])
+            Assert.assertEquals(9, t.suspendedSum)
+        }
+    }
+}
