@@ -1,0 +1,365 @@
+namespace Tests {
+
+    // #711: a class's struct property is held in a Struct<S> box owned by the
+    // slot; the box must be freed with its instance. v1 gave a class whose
+    // only object slots are struct boxes `.object_property_count = 0`, so the
+    // release never walked the slots, and a subclass boxed its base's struct
+    // slots a second time; V2 kept the allocation's reference on every box.
+
+    struct R1dPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R1dOnly {
+        import Am.Lang
+        var p: R1dPt
+    }
+
+    class R1dMixed {
+        import Am.Lang
+        var p: R1dPt
+        var s: String = "a"
+        var n: Int = 3
+    }
+
+    class R1dBox<T>(var v: T) {
+        import Am.Lang
+    }
+
+    class R1dBase {
+        import Am.Lang
+        var p: R1dPt
+    }
+
+    class R1dSub : R1dBase {
+        import Am.Lang
+        var q: R1dPt
+        var r: R1dPt
+    }
+
+    class R1dCtor(var v: R1dPt) {
+        import Am.Lang
+    }
+
+    class R1dSubCtor(var w: R1dPt) : R1dCtor(w) {
+        import Am.Lang
+    }
+
+    class R1dGenSub<T>(var w: T) : R1dBox<T>(w) {
+        import Am.Lang
+    }
+
+    class R1dNullable {
+        import Am.Lang
+        var a: R1dPt? = null
+        var b: R1dPt?
+    }
+
+    class R1dStatic {
+        import Am.Lang
+        static var origin: R1dPt = { x: 4, y: 5 }
+    }
+
+    class R1BothBStructBoxTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        private static fun make(k: Int): Int {
+            var p: R1dPt = { x: 1, y: 2 }
+            if (k == 0) {
+                var o = new R1dOnly()
+                o.p = p
+                o.p.y = 8
+                return o.p.x * 10 + o.p.y
+            }
+            if (k == 1) {
+                var o = new R1dMixed()
+                o.p = p
+                return o.p.x + o.n
+            }
+            if (k == 2) {
+                var o = new R1dBox<R1dPt>(p)
+                return o.v.x * 10 + o.v.y
+            }
+            if (k == 3) {
+                var o = new R1dSub()
+                o.p = p
+                o.q = p
+                o.r.x = 5
+                return o.p.x + o.q.y * 10 + o.r.x * 100
+            }
+            if (k == 4) {
+                var o = new R1dCtor(p)
+                return o.v.x * 10 + o.v.y
+            }
+            if (k == 5) {
+                var o = new R1dSubCtor(p)
+                o.v.x = 7
+                o.w.y = 9
+                return o.v.x * 100 + o.w.y * 10 + o.v.y
+            }
+            if (k == 6) {
+                var o = new R1dNullable()
+                o.a = p
+                o.b = p
+                var a = o.a
+                if (a != null) {
+                    return a.x
+                }
+                return 0
+            }
+            if (k == 7) {
+                var o = new R1dGenSub<R1dPt>(p)
+                return o.w.x * 10 + o.v.y
+            }
+            return 0
+        }
+
+        private static fun leaked(k: Int): Int {
+            R1BothBStructBoxTests.make(k)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                R1BothBStructBoxTests.make(k)
+            }
+            return Arc.getAllocationCount() - before
+        }
+
+        test structPropertyValues() {
+            Assert.assertEquals(18, R1BothBStructBoxTests.make(0))
+            Assert.assertEquals(4, R1BothBStructBoxTests.make(1))
+            Assert.assertEquals(12, R1BothBStructBoxTests.make(2))
+            Assert.assertEquals(521, R1BothBStructBoxTests.make(3))
+            Assert.assertEquals(12, R1BothBStructBoxTests.make(4))
+            Assert.assertEquals(792, R1BothBStructBoxTests.make(5))
+            Assert.assertEquals(1, R1BothBStructBoxTests.make(6))
+            Assert.assertEquals(12, R1BothBStructBoxTests.make(7))
+            Assert.assertEquals(9, R1dStatic.origin.x + R1dStatic.origin.y)
+        }
+
+        test onlyStructPropertiesFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(0))
+        }
+
+        test mixedStructPropertiesFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(1))
+        }
+
+        test genericStructPropertyFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(2))
+        }
+
+        test subclassStructPropertiesFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(3))
+        }
+
+        test constructorStructPropertyFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(4))
+        }
+
+        test subclassConstructorStructPropertyFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(5))
+        }
+
+        test nullableStructPropertiesFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(6))
+        }
+
+        test genericSubclassStructPropertyFreed() {
+            Assert.assertEquals(0, R1BothBStructBoxTests.leaked(7))
+        }
+    }
+
+    // #743: a suspend function taking or returning a struct. A struct
+    // parameter is the callee's own copy, kept in the suspend state across
+    // suspension points (as is every struct local), and a struct result
+    // comes back by value. v1 crashed rendering ("Can't create flags for
+    // structType type"); V2 rendered C gcc rejected, and a struct local
+    // held across a suspension read back zeroes.
+
+    class R1dGenSus<T>(var item: T) {
+        import Am.Lang
+        import Am.Async
+
+        suspend fun echo(u: T): T {
+            R1BothBSuspendStructTests.park()
+            return u
+        }
+    }
+
+    class R1BothBSuspendStructTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var log: String = ""
+        var finished: Bool = false
+        var held: R1dPt
+
+        static suspend fun park() {
+            suspend(cont) {
+                R1BothBSuspendStructTests.pending = cont
+            }
+        }
+
+        suspend fun sident(a: R1dPt): R1dPt {
+            R1BothBSuspendStructTests.park()
+            return a
+        }
+
+        // No suspension inside: the parameter still arrives and the result
+        // still comes back.
+        suspend fun quick(a: R1dPt): R1dPt {
+            a.y = a.y * 2
+            return a
+        }
+
+        suspend fun bump(a: R1dPt): R1dPt {
+            R1BothBSuspendStructTests.park()
+            a.x = a.x + 10
+            R1BothBSuspendStructTests.park()
+            a.y = a.y + 20
+            return a
+        }
+
+        suspend fun sum(a: R1dPt, n: Int, b: R1dPt): Int {
+            R1BothBSuspendStructTests.park()
+            return a.x + b.x * 10 + n * 100
+        }
+
+        suspend fun gident<T>(a: T): T {
+            R1BothBSuspendStructTests.park()
+            return a
+        }
+
+        suspend fun nident(a: R1dPt?): R1dPt? {
+            R1BothBSuspendStructTests.park()
+            return a
+        }
+
+        suspend fun make(x: Int): R1dPt {
+            var r: R1dPt = { x: x, y: x + 1 }
+            R1BothBSuspendStructTests.park()
+            r.y = r.y + 100
+            return r
+        }
+
+        fun plain(a: R1dPt, b: R1dPt): Int {
+            return a.x * 10 + b.x
+        }
+
+        suspend fun run() {
+            var p: R1dPt = { x: 1, y: 2 }
+            var q = this.sident(p)
+            this.log = this.log + q.x.toString() + "," + q.y.toString() + ";"
+            // the callee changes its copy only
+            var r = this.bump(p)
+            this.log = this.log + r.x.toString() + "," + r.y.toString() + "," + p.x.toString() + "," + p.y.toString() + ";"
+            var k = this.quick(p)
+            this.log = this.log + k.y.toString() + "," + p.y.toString() + ";"
+            // a local held across suspension points, changed in between
+            var loc: R1dPt = { x: 5, y: 6 }
+            R1BothBSuspendStructTests.park()
+            loc.y = loc.y + 1
+            R1BothBSuspendStructTests.park()
+            this.log = this.log + loc.x.toString() + "," + loc.y.toString() + ";"
+            // a local declared after a suspension point
+            var late: R1dPt = { x: 7, y: 8 }
+            late.x = late.x + 1
+            this.log = this.log + late.x.toString() + ";"
+            this.log = this.log + this.sum(p, 3, loc).toString() + ";"
+            this.log = this.log + this.make(4).y.toString() + ";"
+            // a struct argument evaluated before a suspending one
+            this.log = this.log + this.plain(p, this.sident(loc)).toString() + ";"
+            var g = this.gident<R1dPt>(loc)
+            this.log = this.log + g.y.toString() + ";"
+            var gb = new R1dGenSus<R1dPt>(p)
+            var ge = gb.echo(loc)
+            this.log = this.log + ge.x.toString() + ";"
+            var np: R1dPt? = p
+            var nq = this.nident(np)
+            if (nq != null) {
+                this.log = this.log + nq.x.toString() + ";"
+            }
+            var nn = this.nident(null)
+            if (nn == null) {
+                this.log = this.log + "null;"
+            }
+            for (i = 0 until 3) {
+                var w: R1dPt = { x: i, y: 0 }
+                var w2 = this.sident(w)
+                p.x = p.x + w2.x
+            }
+            this.log = this.log + p.x.toString() + ";"
+            // a store into a struct, or into a struct property, whose value
+            // suspends
+            var t: R1dPt = { x: 0, y: 0 }
+            t.x = this.sident(p).x + 40
+            t.y += this.sident(p).y
+            this.held.x = this.sident(p).y + 50
+            this.log = this.log + t.x.toString() + "," + t.y.toString() + "," + this.held.x.toString()
+            this.finished = true
+        }
+
+        private fun drive() {
+            var guard = 0
+            while (!this.finished && guard < 100) {
+                var c = R1BothBSuspendStructTests.pending
+                R1BothBSuspendStructTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        private static fun once(): R1BothBSuspendStructTests {
+            var t = new R1BothBSuspendStructTests()
+            t.run()
+            t.drive()
+            return t
+        }
+
+        private static fun onceDropped() {
+            var t = R1BothBSuspendStructTests.once()
+            Assert.assertTrue(t.finished)
+        }
+
+        test structsThroughSuspendFunctions() {
+            var t = R1BothBSuspendStructTests.once()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals("1,2;11,22,1,2;4,2;5,7;8;351;105;15;7;5;1;null;4;44,2,52", t.log)
+        }
+
+        // A plain caller starts the coroutine and drops its struct result.
+        test structSuspendCalledFromPlainCode() {
+            R1BothBSuspendStructTests.pending = null
+            var t = new R1BothBSuspendStructTests()
+            var p: R1dPt = { x: 3, y: 4 }
+            var before = Arc.getAllocationCount()
+            t.quick(p)
+            t.sident(p)
+            t.drive()
+            var c = R1BothBSuspendStructTests.pending
+            R1BothBSuspendStructTests.pending = null
+            if (c != null) {
+                c.resume()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(3, p.x)
+        }
+
+        test structsThroughSuspendFunctionsDontLeak() {
+            R1BothBSuspendStructTests.onceDropped()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                R1BothBSuspendStructTests.onceDropped()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
