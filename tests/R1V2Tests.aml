@@ -1,0 +1,704 @@
+namespace Tests {
+
+    // Redmine #746: an object returned through a call of a function type
+    // (`var t = h("a")`, `h: (s: String) => String`) is released (V2 never
+    // released the callee's +1). Each shape is run once, then in a loop, and
+    // the allocation count must come back to where it started.
+
+    struct R1bPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R1bHolder {
+        import Am.Lang
+        var f: (s: String) => String = (s) => { return s + "f" }
+
+        fun viaField(): Int {
+            var t = this.f("a")
+            return t.length()
+        }
+
+        fun viaBareField(): Int {
+            var t = f("ab")
+            return t.length()
+        }
+
+        fun stmtField(): Int {
+            this.f("a")
+            f("b")
+            return 0
+        }
+    }
+
+    class R1bFnCalls {
+        import Am.Lang
+
+        static fun local(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            var t = h("a")
+            return t.length()
+        }
+
+        static fun param(h: (s: String) => String): Int {
+            var t = h("a")
+            return t.length()
+        }
+
+        static fun stmt(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            h("a")
+            return 0
+        }
+
+        static fun inline(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            return h("abc").length()
+        }
+
+        static fun ret(h: (s: String) => String): String {
+            return h("b")
+        }
+
+        static fun captured(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            var g: () => Int = () => {
+                var t = h("c")
+                return t.length()
+            }
+            return g()
+        }
+
+        static fun nullableObj(): Int {
+            var h: (s: String) => String? = (s) => { return s + "x" }
+            var t = h("a")
+            if (t != null) { return t.length() }
+            return 0
+        }
+
+        static fun box(): Int {
+            var h: (z: R1bPt?) => R1bPt? = (z) => { return z }
+            var p: R1bPt? = { x: 7, y: 2 }
+            var q = h(p)
+            if (q != null) { return q.x }
+            return 0
+        }
+
+        static fun anyRet(): Int {
+            var h: (s: String) => Any = (s) => { return s + "x" }
+            var t = h("a")
+            if (t is String) { return 1 }
+            return 0
+        }
+
+        static fun len(s: String): Int {
+            return s.length()
+        }
+
+        static fun arg(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            return R1bFnCalls.len(h("abcd"))
+        }
+
+        static fun inLoop(): Int {
+            var h: (s: String) => String = (s) => { return s + "x" }
+            var n = 0
+            for (i = 0 until 4) {
+                var t = h("a")
+                n = n + t.length()
+            }
+            return n
+        }
+
+        // Runs `f` twice to warm up, then five times; returns the change in
+        // allocations over the five (0 when nothing leaks).
+        static fun leak(f: () => Int): Long {
+            f()
+            f()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (i = 0 until 5) {
+                f()
+            }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+    }
+
+    class R1bFnCallTests {
+        import Am.Lang
+        import Am.Tests
+
+        test fnTypeLocalResultReleased() {
+            Assert.assertEquals(2, R1bFnCalls.local())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.local() }))
+        }
+
+        test fnTypeParamResultReleased() {
+            var pp: (s: String) => String = (s) => { return s + "p" }
+            Assert.assertEquals(2, R1bFnCalls.param(pp))
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.param(pp) }))
+        }
+
+        test fnTypeDiscardedResultReleased() {
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.stmt() }))
+        }
+
+        test fnTypeInlineResultReleased() {
+            Assert.assertEquals(4, R1bFnCalls.inline())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.inline() }))
+        }
+
+        test fnTypeReturnedResultReleased() {
+            var pp: (s: String) => String = (s) => { return s + "p" }
+            Assert.assertEquals("bp", R1bFnCalls.ret(pp))
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => {
+                var s = R1bFnCalls.ret(pp)
+                return s.length()
+            }))
+        }
+
+        test fnTypeCapturedResultReleased() {
+            Assert.assertEquals(2, R1bFnCalls.captured())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.captured() }))
+        }
+
+        test fnTypeNullableResultReleased() {
+            Assert.assertEquals(2, R1bFnCalls.nullableObj())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.nullableObj() }))
+        }
+
+        test fnTypeStructBoxResultReleased() {
+            Assert.assertEquals(7, R1bFnCalls.box())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.box() }))
+        }
+
+        test fnTypeAnyResultReleased() {
+            Assert.assertEquals(1, R1bFnCalls.anyRet())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.anyRet() }))
+        }
+
+        test fnTypeArgumentResultReleased() {
+            Assert.assertEquals(5, R1bFnCalls.arg())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.arg() }))
+        }
+
+        test fnTypeLoopResultReleased() {
+            Assert.assertEquals(8, R1bFnCalls.inLoop())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return R1bFnCalls.inLoop() }))
+        }
+
+        test fnTypeFieldResultReleased() {
+            var hh = new R1bHolder()
+            Assert.assertEquals(2, hh.viaField())
+            Assert.assertEquals(3, hh.viaBareField())
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return hh.viaField() }))
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return hh.viaBareField() }))
+            Assert.assertEquals(0L, R1bFnCalls.leak(() => { return hh.stmtField() }))
+        }
+    }
+
+    // Redmine #737: `null == j` / `null != j` with a nullable primitive `j`
+    // are the same as `j == null` / `j != null` (V2 unboxed `j` and threw a
+    // NullArgumentError when it held null). Every primitive type, in
+    // conditions, stored values and returns.
+
+    class R1bNullCmp {
+        import Am.Lang
+        var f: Int? = null
+
+        static fun isNullInt(x: Int?): Bool {
+            return null == x
+        }
+
+        static fun notNullInt(x: Int?): Bool {
+            return null != x
+        }
+
+        static fun isNullUInt(x: UInt?): Bool {
+            return null == x
+        }
+
+        static fun notNullUInt(x: UInt?): Bool {
+            return null != x
+        }
+
+        static fun isNullLong(x: Long?): Bool {
+            return null == x
+        }
+
+        static fun notNullLong(x: Long?): Bool {
+            return null != x
+        }
+
+        static fun isNullULong(x: ULong?): Bool {
+            return null == x
+        }
+
+        static fun notNullULong(x: ULong?): Bool {
+            return null != x
+        }
+
+        static fun isNullShort(x: Short?): Bool {
+            return null == x
+        }
+
+        static fun notNullShort(x: Short?): Bool {
+            return null != x
+        }
+
+        static fun isNullUShort(x: UShort?): Bool {
+            return null == x
+        }
+
+        static fun notNullUShort(x: UShort?): Bool {
+            return null != x
+        }
+
+        static fun isNullByte(x: Byte?): Bool {
+            return null == x
+        }
+
+        static fun notNullByte(x: Byte?): Bool {
+            return null != x
+        }
+
+        static fun isNullUByte(x: UByte?): Bool {
+            return null == x
+        }
+
+        static fun notNullUByte(x: UByte?): Bool {
+            return null != x
+        }
+
+        static fun isNullBool(x: Bool?): Bool {
+            return null == x
+        }
+
+        static fun notNullBool(x: Bool?): Bool {
+            return null != x
+        }
+
+        static fun isNullFloat(x: Float?): Bool {
+            return null == x
+        }
+
+        static fun notNullFloat(x: Float?): Bool {
+            return null != x
+        }
+
+        static fun isNullDouble(x: Double?): Bool {
+            return null == x
+        }
+
+        static fun notNullDouble(x: Double?): Bool {
+            return null != x
+        }
+
+        fun maybe(b: Bool): Int? {
+            if (b) { return 4 }
+            return null
+        }
+    }
+
+    class R1bNullCmpTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullOnLeftInt() {
+            var j: Int? = null
+            var k: Int? = 3
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullInt(j))
+            Assert.assertFalse(R1bNullCmp.isNullInt(k))
+            Assert.assertTrue(R1bNullCmp.notNullInt(k))
+            Assert.assertFalse(R1bNullCmp.notNullInt(j))
+        }
+
+        test nullOnLeftUInt() {
+            var j: UInt? = null
+            var k: UInt? = 3UI
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullUInt(j))
+            Assert.assertFalse(R1bNullCmp.isNullUInt(k))
+            Assert.assertTrue(R1bNullCmp.notNullUInt(k))
+            Assert.assertFalse(R1bNullCmp.notNullUInt(j))
+        }
+
+        test nullOnLeftLong() {
+            var j: Long? = null
+            var k: Long? = 3L
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullLong(j))
+            Assert.assertFalse(R1bNullCmp.isNullLong(k))
+            Assert.assertTrue(R1bNullCmp.notNullLong(k))
+            Assert.assertFalse(R1bNullCmp.notNullLong(j))
+        }
+
+        test nullOnLeftULong() {
+            var j: ULong? = null
+            var k: ULong? = 3UL
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullULong(j))
+            Assert.assertFalse(R1bNullCmp.isNullULong(k))
+            Assert.assertTrue(R1bNullCmp.notNullULong(k))
+            Assert.assertFalse(R1bNullCmp.notNullULong(j))
+        }
+
+        test nullOnLeftShort() {
+            var j: Short? = null
+            var k: Short? = 3S
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullShort(j))
+            Assert.assertFalse(R1bNullCmp.isNullShort(k))
+            Assert.assertTrue(R1bNullCmp.notNullShort(k))
+            Assert.assertFalse(R1bNullCmp.notNullShort(j))
+        }
+
+        test nullOnLeftUShort() {
+            var j: UShort? = null
+            var k: UShort? = 3US
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullUShort(j))
+            Assert.assertFalse(R1bNullCmp.isNullUShort(k))
+            Assert.assertTrue(R1bNullCmp.notNullUShort(k))
+            Assert.assertFalse(R1bNullCmp.notNullUShort(j))
+        }
+
+        test nullOnLeftByte() {
+            var j: Byte? = null
+            var k: Byte? = 3B
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullByte(j))
+            Assert.assertFalse(R1bNullCmp.isNullByte(k))
+            Assert.assertTrue(R1bNullCmp.notNullByte(k))
+            Assert.assertFalse(R1bNullCmp.notNullByte(j))
+        }
+
+        test nullOnLeftUByte() {
+            var j: UByte? = null
+            var k: UByte? = 3UB
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullUByte(j))
+            Assert.assertFalse(R1bNullCmp.isNullUByte(k))
+            Assert.assertTrue(R1bNullCmp.notNullUByte(k))
+            Assert.assertFalse(R1bNullCmp.notNullUByte(j))
+        }
+
+        test nullOnLeftBool() {
+            var j: Bool? = null
+            var k: Bool? = true
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullBool(j))
+            Assert.assertFalse(R1bNullCmp.isNullBool(k))
+            Assert.assertTrue(R1bNullCmp.notNullBool(k))
+            Assert.assertFalse(R1bNullCmp.notNullBool(j))
+        }
+
+        test nullOnLeftFloat() {
+            var j: Float? = null
+            var k: Float? = 1.5F
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullFloat(j))
+            Assert.assertFalse(R1bNullCmp.isNullFloat(k))
+            Assert.assertTrue(R1bNullCmp.notNullFloat(k))
+            Assert.assertFalse(R1bNullCmp.notNullFloat(j))
+        }
+
+        test nullOnLeftDouble() {
+            var j: Double? = null
+            var k: Double? = 1.5
+            Assert.assertTrue(null == j)
+            Assert.assertFalse(null != j)
+            Assert.assertFalse(null == k)
+            Assert.assertTrue(null != k)
+            var b1 = null == j
+            var b2 = null != k
+            var b3 = null != j
+            Assert.assertTrue(b1)
+            Assert.assertTrue(b2)
+            Assert.assertFalse(b3)
+            var c = 0
+            if (null == j) { c = c + 1 }
+            if (null != k) { c = c + 2 }
+            if (null == j && null != k) { c = c + 4 }
+            if (null == k || null != j) { c = c + 8 }
+            Assert.assertEquals(7, c)
+            Assert.assertTrue(R1bNullCmp.isNullDouble(j))
+            Assert.assertFalse(R1bNullCmp.isNullDouble(k))
+            Assert.assertTrue(R1bNullCmp.notNullDouble(k))
+            Assert.assertFalse(R1bNullCmp.notNullDouble(j))
+        }
+
+        test nullOnLeftPropertyAndCall() {
+            var o = new R1bNullCmp()
+            Assert.assertTrue(null == o.f)
+            Assert.assertFalse(null != o.f)
+            o.f = 2
+            Assert.assertFalse(null == o.f)
+            Assert.assertTrue(null != o.maybe(true))
+            Assert.assertTrue(null == o.maybe(false))
+        }
+
+        test nullOnLeftWithArithmetic() {
+            var j: Int? = null
+            var k: Int? = 2
+            var n = 1
+            Assert.assertTrue(null == j && n + 1 == 2)
+            Assert.assertTrue(n + 1 == 2 && null != k)
+            Assert.assertFalse(null == k || n * 2 == 3)
+        }
+    }
+
+    // Redmine #712: in a lambda in a struct's or class's method a member is
+    // `this.x` (a bare `x` is v1's "not defined here", checked by V2's
+    // ProjectCompileTest); `this` of a struct is captured by value (#710).
+    struct R1bCapPt {
+        import Am.Lang
+        var x: Int
+
+        fun makeThis(): () => Int {
+            return () => { return this.x + 1 }
+        }
+    }
+
+    class R1bCapC {
+        import Am.Lang
+        var x: Int = 4
+
+        fun makeThis(): () => Int {
+            return () => {
+                this.x = this.x + 5
+                return this.x
+            }
+        }
+
+        fun makeLocal(): () => Int {
+            var x = 10
+            return () => { return x + 1 }
+        }
+    }
+
+    // Redmine #735: the if/when values v1 accepts (its error is for two
+    // classes that differ where one is a primitive) give the right value.
+    class R1bIfA {
+        import Am.Lang
+        open fun area(): Int { return 1 }
+    }
+
+    class R1bIfB : R1bIfA {
+        import Am.Lang
+        override fun area(): Int { return 2 }
+    }
+
+    class R1bIfC : R1bIfA {
+        import Am.Lang
+        override fun area(): Int { return 3 }
+    }
+
+    class R1bLambdaIfTests {
+        import Am.Lang
+        import Am.Tests
+
+        test structLambdaReadsThisMember() {
+            var p: R1bCapPt = { x: 1 }
+            var f = p.makeThis()
+            Assert.assertEquals(2, f())
+            p.x = 7
+            Assert.assertEquals(2, f())
+        }
+
+        test classLambdaWritesThisMember() {
+            var c = new R1bCapC()
+            var f = c.makeThis()
+            Assert.assertEquals(9, f())
+            Assert.assertEquals(14, f())
+            Assert.assertEquals(14, c.x)
+            var g = c.makeLocal()
+            Assert.assertEquals(11, g())
+        }
+
+        test ifValuesV1Accepts() {
+            var c = false
+            var j: Int? = 1
+            var s: String? = "q"
+            var n = 2
+            var f: Float = 1.5F
+            var v1 = if (c) null else "s"
+            Assert.assertEquals("s", v1!!)
+            var v2 = if (c) null else 1
+            Assert.assertEquals(1, v2!!)
+            var v3 = if (c) new R1bIfA() else new R1bIfB()
+            Assert.assertEquals(2, v3.area())
+            var v4 = if (c) new R1bIfB() else new R1bIfC()
+            Assert.assertEquals(3, v4.area())
+            var v5 = if (c) new R1bIfB() else new R1bIfA()
+            Assert.assertEquals(1, v5.area())
+            var v6 = if (c) j else 2
+            Assert.assertEquals(2, v6!!)
+            var v7 = if (c) s else "t"
+            Assert.assertEquals("t", v7!!)
+            var v8 = when (n) {
+                1 -> 1
+                2 -> 5
+                else -> 3
+            }
+            Assert.assertEquals(5, v8)
+            var v9 = if (c) f else 2.5F
+            Assert.assertTrue(v9 == 2.5F)
+            var v10 = if (c) "s" else null
+            Assert.assertTrue(v10 == null)
+            var v11: Any = if (c) (1 as Any) else ("s" as Any)
+            Assert.assertEquals("s", v11)
+        }
+    }
+}
