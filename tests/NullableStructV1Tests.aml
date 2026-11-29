@@ -424,6 +424,14 @@ namespace Tests {
             }
             Assert.assertEquals(33, f())
             Assert.assertEquals(1, q!!.x)
+            // Each call starts from the value the lambda was made with (#708/#720).
+            var inc = () => {
+                q!!.x++
+                return q!!.x
+            }
+            Assert.assertEquals(2, inc())
+            Assert.assertEquals(2, inc())
+            Assert.assertEquals(1, q!!.x)
             var n: NsvPt? = null
             var g = () => {
                 return n == null
