@@ -1,0 +1,239 @@
+namespace Tests {
+
+    // #731: a `T` property of a generic class instantiated with a struct
+    // (`Box<Pt>`) behaves as a property declared with that struct type: it
+    // holds its own copy, stored when the constructor, init or an assignment
+    // stores into it; member stores through it change that copy in place; a
+    // read is a copy. The same generic with Int or String args is untouched.
+
+    struct GspPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    struct GspSize {
+        import Am.Lang
+        var w: Long
+        var h: Long
+    }
+
+    class GspBox<T>(var v: T) {
+        import Am.Lang
+
+        fun get(): T {
+            return v
+        }
+
+        fun put(q: T) {
+            v = q
+        }
+
+        fun swap(q: T): T {
+            var old = this.v
+            this.v = q
+            return old
+        }
+    }
+
+    class GspPair<A, B>(var a: A, var b: B) {
+        import Am.Lang
+    }
+
+    class GspCell<T> {
+        import Am.Lang
+        var c: T
+        var p: GspPoint
+        var copied: T
+
+        init {
+            p = { x: 50, y: 51 }
+        }
+
+        fun store(q: T) {
+            c = q
+            copied = c
+        }
+    }
+
+    class GspSubBox<U>(v: U, var tag: String) : GspBox<U>(v) {
+        import Am.Lang
+
+        fun first(): U {
+            return this.get()
+        }
+    }
+
+    class GspPointBox(q: GspPoint) : GspBox<GspPoint>(q) {
+        import Am.Lang
+
+        fun doubleX(): Int {
+            return v.x * 2
+        }
+    }
+
+    // The non-generic form it must match.
+    class GspHolder(var v: GspPoint) {
+        import Am.Lang
+        var w: GspPoint
+
+        init {
+            w = v
+        }
+    }
+
+    class GenericStructPropertyTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun pass(q: GspPoint): GspPoint {
+            return q
+        }
+
+        test constructorArgumentIsCopied() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            var h = new GspHolder(p)
+            p.x = 9
+            Assert.assertEquals(1, bp.v.x)
+            Assert.assertEquals(2, bp.v.y)
+            Assert.assertEquals(1, h.v.x)
+            Assert.assertEquals(1, h.w.x)
+            Assert.assertEquals(9, p.x)
+        }
+
+        test memberStoresChangeTheStoredCopy() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            bp.v.x = 5
+            Assert.assertEquals(5, bp.v.x)
+            bp.v.x++
+            Assert.assertEquals(6, bp.v.x)
+            bp.v.y += 3
+            Assert.assertEquals(5, bp.v.y)
+            Assert.assertEquals(1, p.x)
+        }
+
+        test readIsACopy() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            var q = bp.v
+            q.x = 7
+            Assert.assertEquals(1, bp.v.x)
+            Assert.assertEquals(7, q.x)
+            var r = pass(bp.v)
+            r.x = 77
+            Assert.assertEquals(1, bp.v.x)
+            Assert.assertEquals(1, bp.get().x)
+        }
+
+        test assignmentStoresACopy() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            var q: GspPoint = { x: 3, y: 4 }
+            bp.v = q
+            q.x = 8
+            Assert.assertEquals(3, bp.v.x)
+            bp.v = { x: 30, y: 31 }
+            Assert.assertEquals(30, bp.v.x)
+            Assert.assertEquals(31, bp.v.y)
+            var z: GspPoint = { x: 40, y: 41 }
+            bp.put(z)
+            z.x = 0
+            Assert.assertEquals(40, bp.v.x)
+            var old = bp.swap(p)
+            p.x = 0
+            Assert.assertEquals(40, old.x)
+            Assert.assertEquals(1, bp.v.x)
+        }
+
+        test equalityComparesTheStructs() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            var h = new GspHolder(p)
+            Assert.assertTrue(bp.v == p)
+            Assert.assertTrue(h.v == p)
+            Assert.assertFalse(bp.v != h.v)
+            p.x = 5
+            Assert.assertFalse(bp.v == p)
+            Assert.assertTrue(bp.v != p)
+        }
+
+        test severalStructArgumentsAndNonStructs() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var s: GspSize = { w: 10L, h: 20L }
+            var bp = new GspBox<GspPoint>(p)
+            var bs = new GspBox<GspSize>(s)
+            var bi = new GspBox<Int>(5)
+            var bstr = new GspBox<String>("hi")
+            s.w = 99L
+            bs.v.h++
+            Assert.assertEquals(10L, bs.v.w)
+            Assert.assertEquals(21L, bs.v.h)
+            Assert.assertEquals(5, bi.v)
+            Assert.assertEquals("hi", bstr.v)
+            bi.v = 8
+            bstr.put("yo")
+            Assert.assertEquals(8, bi.get())
+            Assert.assertEquals("yo", bstr.get())
+            Assert.assertEquals(1, bp.v.x)
+        }
+
+        test pairWithOneStruct() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var pi = new GspPair<GspPoint, Int>(p, 4)
+            var ps = new GspPair<String, GspPoint>("k", p)
+            pi.a.y = 12
+            ps.b.y = 13
+            Assert.assertEquals(1, pi.a.x)
+            Assert.assertEquals(12, pi.a.y)
+            Assert.assertEquals(4, pi.b)
+            Assert.assertEquals("k", ps.a)
+            Assert.assertEquals(13, ps.b.y)
+            Assert.assertEquals(2, p.y)
+        }
+
+        test bodyPropertyAndDeclaredStructInGeneric() {
+            var p: GspPoint = { x: 1, y: 2 }
+            var cell = new GspCell<GspPoint>()
+            cell.store(p)
+            cell.c.x = 4
+            Assert.assertEquals(4, cell.c.x)
+            Assert.assertEquals(1, cell.copied.x)
+            Assert.assertEquals(50, cell.p.x)
+            Assert.assertEquals(1, p.x)
+            var ci = new GspCell<Int>()
+            ci.store(6)
+            Assert.assertEquals(6, ci.c)
+            Assert.assertEquals(51, ci.p.y)
+        }
+
+        test genericAndNonGenericSubclasses() {
+            var p: GspPoint = { x: 3, y: 4 }
+            var sb = new GspSubBox<GspPoint>(p, "t")
+            var pb = new GspPointBox(p)
+            p.x = 0
+            sb.v.y = 21
+            pb.v.y++
+            Assert.assertEquals(3, sb.v.x)
+            Assert.assertEquals(21, sb.first().y)
+            Assert.assertEquals("t", sb.tag)
+            Assert.assertEquals(5, pb.v.y)
+            Assert.assertEquals(6, pb.doubleX())
+        }
+
+        test listOfStructsAndNestedBox() {
+            var p: GspPoint = { x: 9, y: 2 }
+            var bp = new GspBox<GspPoint>(p)
+            var lst = new List<GspPoint>()
+            lst.add(bp.v)
+            bp.v.x = 55
+            Assert.assertEquals(9, lst.get(0).x)
+            Assert.assertEquals(55, bp.v.x)
+            var nested = new GspBox<GspBox<GspPoint>>(bp)
+            nested.v.v.x = 66
+            Assert.assertEquals(66, bp.v.x)
+        }
+    }
+}
