@@ -1,0 +1,125 @@
+namespace Tests {
+
+    // Redmine #729 (v2): a struct written `p as Any` in an Any array literal,
+    // an if/when value, a generic call that infers T from it, and a string
+    // template. v2 stored the struct pointer where the Any wanted its
+    // Struct<T> box (a gcc error), inferred T as the struct, and rendered the
+    // template's toString on the struct pointer. Each boxes a copy now, as
+    // v1 does, and drops the box with the value.
+
+    struct SafPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class SafBox<T>(var v: T) {
+        import Am.Lang
+        fun put(a: T) {
+            this.v = a
+        }
+    }
+
+    class StructAnyFormsTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun xOf(a: Any): Int {
+            var s = a as Struct<SafPoint>
+            var g = s.get()
+            return g.x
+        }
+
+        static fun ident<T>(a: T): T {
+            return a
+        }
+
+        static fun second<T>(a: T, b: T): T {
+            return b
+        }
+
+        static fun count(xs: Any[]): UInt {
+            return xs.length()
+        }
+
+        static fun pick(c: Bool, p: SafPoint, q: SafPoint): Any {
+            return if (c) (p as Any) else (q as Any)
+        }
+
+        static fun forms(c: Bool, k: Int) {
+            var p: SafPoint = { x: 1, y: 2 }
+            var q: SafPoint = { x: 7, y: 8 }
+            var arr: Any[] = [p as Any, 3, q as Any]
+            var a: Any = if (c) (p as Any) else (q as Any)
+            var w: Any = when (k) {
+                1 -> p as Any
+                else -> q as Any
+            }
+            var i: Any = StructAnyFormsTests.ident(p as Any)
+            var s = "${(p as Any)}"
+        }
+
+        test arrayLiteralBoxesEachStruct() {
+            var p: SafPoint = { x: 1, y: 2 }
+            var q: SafPoint = { x: 7, y: 8 }
+            var arr: Any[] = [(p as Any), 3, q as Any, "s"]
+            p.x = 9
+            Assert.assertEquals(4UI, arr.length())
+            Assert.assertEquals(1, StructAnyFormsTests.xOf(arr[0]))
+            Assert.assertEquals(3, arr[1] as Int)
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(arr[2]))
+            Assert.assertEquals("s", arr[3] as String)
+            Assert.assertEquals(2UI, StructAnyFormsTests.count([p as Any, 2]))
+        }
+
+        test ifAndWhenValuesBoxEachBranch() {
+            var p: SafPoint = { x: 1, y: 2 }
+            var q: SafPoint = { x: 7, y: 8 }
+            var c = p.x == 1
+            var a: Any = if (c) (p as Any) else (q as Any)
+            var b: Any = if (!c) (p as Any) else (q as Any)
+            var n: Any = if (c) (if (!c) (p as Any) else (q as Any)) else (p as Any)
+            var k = 2
+            var w: Any = when (k) {
+                1 -> p as Any
+                2 -> q as Any
+                else -> p as Any
+            }
+            p.x = 9
+            Assert.assertEquals(1, StructAnyFormsTests.xOf(a))
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(b))
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(n))
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(w))
+            Assert.assertEquals(9, StructAnyFormsTests.xOf(StructAnyFormsTests.pick(true, p, q)))
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(StructAnyFormsTests.pick(false, p, q)))
+        }
+
+        test genericCallInfersAny() {
+            var p: SafPoint = { x: 1, y: 2 }
+            var q: SafPoint = { x: 7, y: 8 }
+            var a: Any = StructAnyFormsTests.ident((p as Any))
+            var b: Any = StructAnyFormsTests.second(p as Any, q as Any)
+            var bx = new SafBox<Any>(0)
+            bx.put(p as Any)
+            p.x = 9
+            Assert.assertEquals(1, StructAnyFormsTests.xOf(a))
+            Assert.assertEquals(7, StructAnyFormsTests.xOf(b))
+            Assert.assertEquals(1, StructAnyFormsTests.xOf(bx.v))
+            Assert.assertTrue(a is Struct<SafPoint>)
+        }
+
+        test templateOfStructAsAny() {
+            var p: SafPoint = { x: 1, y: 2 }
+            var s = "v=${(p as Any)}!"
+            Assert.assertEquals("v=Object!", s)
+        }
+
+        test boxesAreReleased() {
+            var before = Arc.getAllocationCount()
+            StructAnyFormsTests.forms(true, 1)
+            StructAnyFormsTests.forms(false, 2)
+            Assert.assertEquals(0L, Arc.getAllocationCount() - before)
+        }
+    }
+}
