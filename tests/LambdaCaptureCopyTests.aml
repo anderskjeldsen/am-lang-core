@@ -1,0 +1,116 @@
+namespace Tests {
+
+    // Redmine #720: a lambda works on its own copy of a capture it writes,
+    // taken from the value captured at creation at the start of each call, as
+    // v1 does. V2 wrote the capture slot, so a change in one call was seen by
+    // the next (`n++ return n` gave 3, then 4). A reassigned object capture
+    // is not counted here: v1 borrows the slot's reference into its copy and
+    // the reassignment releases it (#726); V2's copy owns one (V2 suite
+    // aLambdaWritesItsOwnCopyOfACapture checks the C).
+
+    enum LccColor {
+        import Am.Lang
+        red = 0
+        green = 1
+    }
+
+    class LccBox {
+        import Am.Lang
+        var v: Int = 0
+    }
+
+    class LambdaCaptureCopyTests {
+        import Am.Lang
+        import Am.Tests
+
+        test eachCallStartsFromTheCapturedValue() {
+            var n = 2
+            var f: () => Int = () => { n++ return n }
+            n = 9
+            Assert.assertEquals(339, f() * 100 + f() * 10 + n)
+        }
+
+        test assignmentCompoundAndIncrementForms() {
+            var a = 1
+            var b: Long = 10L
+            var c: Int? = 5
+            var f: () => Int = () => {
+                a += 2
+                b = b + 1L
+                c = c!! + 1
+                ++a
+                return a * 1000 + b.toInt() * 10 + c!!
+            }
+            Assert.assertEquals(4116, f())
+            Assert.assertEquals(4116, f())
+            Assert.assertEquals(1, a)
+            Assert.assertEquals(10L, b)
+            Assert.assertEquals(5, c!!)
+        }
+
+        test aNestedLambdaCapturesTheCurrentValue() {
+            var n = 1
+            var f: () => Int = () => {
+                n = 5
+                var g: () => Int = () => { return n }
+                n = 6
+                return g()
+            }
+            Assert.assertEquals(5, f())
+            Assert.assertEquals(5, f())
+        }
+
+        test aWriteInALoopStaysInTheCall() {
+            var total = 0
+            var f: (Int) => Int = (k: Int) => {
+                for (i = 0 until k) { total += i }
+                return total
+            }
+            Assert.assertEquals(3, f(3))
+            Assert.assertEquals(6, f(4))
+            Assert.assertEquals(0, total)
+        }
+
+        test aReadOnlyCaptureStillReadsTheSlot() {
+            var n = 7
+            var f: () => Int = () => { return n + 1 }
+            n = 100
+            Assert.assertEquals(8, f())
+            Assert.assertEquals(8, f())
+        }
+
+        test anEnumCaptureIsCopied() {
+            var c = LccColor.red
+            var f: () => Int = () => {
+                if (c == LccColor.red) {
+                    c = LccColor.green
+                    return 1
+                }
+                return 2
+            }
+            Assert.assertEquals(11, f() * 10 + f())
+        }
+
+        test aReassignedObjectCaptureIsCopied() {
+            var s = "a"
+            var f: () => String = () => {
+                s = s + "b"
+                return s
+            }
+            Assert.assertEquals("ab", f())
+            Assert.assertEquals("ab", f())
+            Assert.assertEquals("a", s)
+        }
+
+        test aMemberChangeThroughAnObjectCaptureIsShared() {
+            var b = new LccBox()
+            var f: () => Int = () => {
+                b.v = b.v + 1
+                return b.v
+            }
+            Assert.assertEquals(1, f())
+            Assert.assertEquals(2, f())
+            Assert.assertEquals(2, b.v)
+        }
+    }
+}

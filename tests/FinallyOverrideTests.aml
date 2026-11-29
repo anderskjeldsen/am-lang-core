@@ -1,0 +1,116 @@
+namespace Tests {
+
+    // Redmine #719: a finally's own return, throw, break or continue replaces
+    // what the try (or a catch) left pending, a return or an exception, and
+    // the replaced value or exception is released. V2 ran the finally with the
+    // pending return and exception still set: `try { throw e } finally
+    // { return 6 }` still threw, and `loop { try { return 9 } finally
+    // { break } }` returned 9.
+
+    class FoBox {
+        import Am.Lang
+        var v: Int = 0
+
+        static fun made(v: Int): FoBox {
+            var b = new FoBox()
+            b.v = v
+            return b
+        }
+    }
+
+    class FinallyOverrideTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        private static fun returnReplacesException(): Int {
+            try { throw new Exception("bad") } finally { return 6 }
+        }
+
+        private static fun breakReplacesReturn(): Int {
+            loop { try { return 9 } finally { break } }
+            return 3
+        }
+
+        private static fun continueReplacesException(): Int {
+            var n = 0
+            for (i = 0 until 3) { try { n += 1 throw new Exception("x") } finally { continue } }
+            return n
+        }
+
+        private static fun throwReplacesException(): String {
+            try { try { throw new Exception("first") } finally { throw new Exception("second") } } catch (e: Exception) { return e.message }
+            return "none"
+        }
+
+        private static fun returnReplacesReturn(): FoBox {
+            try { return FoBox.made(1) } finally { return FoBox.made(2) }
+        }
+
+        private static fun returnInIfReplacesReturn(flag: Bool): FoBox {
+            try { return FoBox.made(1) } finally { if (flag) { return FoBox.made(2) } }
+        }
+
+        private static fun catchInFinallyDoesNotSeePending(): Int {
+            var r = 0
+            try {
+                try { throw new Exception("outer") } finally {
+                    try { r = 1 } catch (e: Exception) { r = 100 }
+                }
+            } catch (e2: Exception) { r += 10 }
+            return r
+        }
+
+        private static fun plainFinallyKeepsReturn(): FoBox {
+            var n = 0
+            try { return FoBox.made(5) } finally { n = 1 }
+        }
+
+        private static fun plainFinallyKeepsException(): Int {
+            try { try { throw new Exception("k") } finally { var z = 1 } } catch (e: Exception) { return 4 }
+            return 0
+        }
+
+        test aReturnInAFinallyReplacesTheException() {
+            Assert.assertEquals(6, FinallyOverrideTests.returnReplacesException())
+        }
+
+        test aBreakInAFinallyReplacesTheReturn() {
+            Assert.assertEquals(3, FinallyOverrideTests.breakReplacesReturn())
+        }
+
+        test aContinueInAFinallyReplacesTheException() {
+            Assert.assertEquals(3, FinallyOverrideTests.continueReplacesException())
+        }
+
+        test aThrowInAFinallyReplacesTheException() {
+            Assert.assertEquals("second", FinallyOverrideTests.throwReplacesException())
+        }
+
+        test theReplacedReturnValueIsReleased() {
+            var before = Arc.getAllocationCount()
+            var r = FinallyOverrideTests.returnReplacesReturn()
+            Assert.assertEquals(2, r.v)
+            Assert.assertEquals(1L, Arc.getAllocationCount() - before)
+        }
+
+        test aReturnInABlockOfTheFinallyReplacesTheReturn() {
+            var before = Arc.getAllocationCount()
+            var r = FinallyOverrideTests.returnInIfReplacesReturn(true)
+            Assert.assertEquals(2, r.v)
+            Assert.assertEquals(1L, Arc.getAllocationCount() - before)
+            var r2 = FinallyOverrideTests.returnInIfReplacesReturn(false)
+            Assert.assertEquals(1, r2.v)
+            Assert.assertEquals(2L, Arc.getAllocationCount() - before)
+        }
+
+        test aCatchInAFinallyDoesNotCatchThePendingException() {
+            Assert.assertEquals(11, FinallyOverrideTests.catchInFinallyDoesNotSeePending())
+        }
+
+        test aFinallyWithoutItsOwnExitKeepsThePendingReturnAndException() {
+            Assert.assertEquals(5, FinallyOverrideTests.plainFinallyKeepsReturn().v)
+            Assert.assertEquals(4, FinallyOverrideTests.plainFinallyKeepsException())
+        }
+    }
+}
