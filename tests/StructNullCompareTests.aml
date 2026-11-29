@@ -1,0 +1,75 @@
+namespace Tests {
+
+    // #730: a struct is a value, never null. `p == null` is false and
+    // `p != null` true, with the null on either side, through a local, a
+    // field, a parameter, an array element and a call (which still runs).
+    // v1 used to call the struct's equality with a NULL pointer and segfault.
+
+    struct SncPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class SncHolder {
+        import Am.Lang
+        var p: SncPoint = { x: 5, y: 6 }
+        var arr: SncPoint[] = new SncPoint[2]
+        static var calls: Int = 0
+
+        static fun make(): SncPoint {
+            SncHolder.calls = SncHolder.calls + 1
+            var r: SncPoint = { x: 7, y: 8 }
+            return r
+        }
+
+        static fun isNull(q: SncPoint): Bool {
+            return q == null
+        }
+
+        static fun isNotNull(q: SncPoint): Bool {
+            return null != q
+        }
+    }
+
+    class StructNullCompareTests {
+        import Am.Lang
+        import Am.Tests
+
+        test aStructLocalIsNeverNull() {
+            var p: SncPoint = { x: 1, y: 2 }
+            Assert.assertFalse(p == null)
+            Assert.assertTrue(p != null)
+            Assert.assertFalse(null == p)
+            Assert.assertTrue(null != p)
+            var seen = 0
+            if (p != null) {
+                seen = seen + 1
+            }
+            if (p == null) {
+                seen = seen + 10
+            }
+            Assert.assertEquals(1, seen)
+        }
+
+        test aStructFieldParameterOrElementIsNeverNull() {
+            var h = new SncHolder()
+            Assert.assertFalse(h.p == null)
+            Assert.assertTrue(h.p != null)
+            var p: SncPoint = { x: 1, y: 2 }
+            Assert.assertFalse(SncHolder.isNull(p))
+            Assert.assertTrue(SncHolder.isNotNull(h.p))
+            h.arr[1] = p
+            Assert.assertFalse(h.arr[1] == null)
+            Assert.assertTrue(h.arr[1] != null)
+            Assert.assertTrue(h.p != null && h.p.x == 5)
+        }
+
+        test aCallComparedWithNullStillRuns() {
+            SncHolder.calls = 0
+            Assert.assertFalse(SncHolder.make() == null)
+            Assert.assertTrue(SncHolder.make() != null)
+            Assert.assertEquals(2, SncHolder.calls)
+        }
+    }
+}
