@@ -1,0 +1,80 @@
+namespace Tests {
+
+    // Redmine #722: an explicit `x!!` on null throws v1's NullAssertionError,
+    // `NullAssertionError: value at line N is null during non-null conversion`.
+    // V2 threw the implicit conversion's `NullArgumentError: null value in
+    // non-null conversion`, so code telling the two apart (am-script) went wrong.
+
+    class NullAssertionHolder {
+        import Am.Lang
+        var n: Int? = null
+        var s: String? = null
+
+        fun readN(): Int {
+            return this.n!!
+        }
+
+        fun maybe(): String? {
+            return this.s
+        }
+    }
+
+    class NullAssertionMessageTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun messageOf(e: Exception): String {
+            return e.message
+        }
+
+        test nullableIntLocal() {
+            var n: Int? = null
+            var message = ""
+            try {
+                var v = n!!
+            } catch (e: Exception) {
+                message = NullAssertionMessageTests.messageOf(e)
+            }
+            Assert.assertEquals(0, message.indexOf("NullAssertionError: value at line "))
+            Assert.assertTrue(message.indexOf(" is null during non-null conversion") > 0)
+        }
+
+        test nullableIntProperty() {
+            var h = new NullAssertionHolder()
+            var message = ""
+            try {
+                var v = h.readN()
+            } catch (e: Exception) {
+                message = NullAssertionMessageTests.messageOf(e)
+            }
+            Assert.assertEquals(0, message.indexOf("NullAssertionError:"))
+        }
+
+        test objectLocal() {
+            var s: String? = null
+            var message = ""
+            try {
+                var v = s!!
+            } catch (e: Exception) {
+                message = NullAssertionMessageTests.messageOf(e)
+            }
+            Assert.assertEquals(0, message.indexOf("NullAssertionError:"))
+        }
+
+        test callResult() {
+            var h = new NullAssertionHolder()
+            var message = ""
+            try {
+                var v = h.maybe()!!.length()
+            } catch (e: Exception) {
+                message = NullAssertionMessageTests.messageOf(e)
+            }
+            Assert.assertEquals(0, message.indexOf("NullAssertionError:"))
+        }
+
+        test valueStillPasses() {
+            var n: Int? = 7
+            Assert.assertEquals(7, n!!)
+        }
+    }
+}

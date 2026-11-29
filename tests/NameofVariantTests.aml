@@ -1,0 +1,42 @@
+namespace Tests {
+
+    // Redmine #721: `nameof` of a generic type is the class variant's name, the
+    // aclass `.name` (v1's classVariantName): `Am.Collections.List_ta_Am.Lang.Int`.
+    // V2 dropped the type arguments (`Am.Collections.List`) and cut a qualified
+    // name at its first part (`nameof(Am.Lang.Int)` was `Am`).
+
+    class NameofBox<T> {
+        import Am.Lang
+        var v: T? = null
+    }
+
+    class NameofVariantTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun nameOfT<T>(): String {
+            var s = nameof(T)
+            return s
+        }
+
+        test genericVariantName() {
+            Assert.assertEquals("Am.Collections.List_ta_Am.Lang.Int", nameof(List<Int>))
+            Assert.assertEquals("Am.Collections.HashMap_ta_Am.Lang.String_x_Am.Lang.Int", nameof(HashMap<String, Int>))
+            Assert.assertEquals("Tests.NameofBox_ta_Am.Lang.Int?", nameof(NameofBox<Int?>))
+            Assert.assertEquals("Am.Collections.List_ta_Am.Collections.List<Am.Lang.Int>", nameof(List<List<Int>>))
+            Assert.assertEquals("Am.Collections.List_ta_Am.Lang.String", nameof(Am.Collections.List<String>))
+        }
+
+        test qualifiedAndPlainNames() {
+            Assert.assertEquals("Am.Lang.Int", nameof(Am.Lang.Int))
+            Assert.assertEquals("Am.Lang.Int", nameof(Int))
+            Assert.assertEquals("Am.Lang.String", nameof(String))
+        }
+
+        test typeParameterBoundToGeneric() {
+            Assert.assertEquals("Am.Collections.List_ta_Am.Lang.Int", NameofVariantTests.nameOfT<List<Int>>())
+            Assert.assertEquals("Am.Lang.Int", NameofVariantTests.nameOfT<Int>())
+        }
+    }
+}

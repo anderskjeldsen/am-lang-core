@@ -1,0 +1,65 @@
+namespace Tests {
+
+    // Redmine #723: an instance property of an enum type with no initializer
+    // starts as the enum's first member, as in v1 (`var e: E` is
+    // `var e: E = E.<first>`). V2 left the slot zeroed: 0, not a member of an
+    // enum whose first value isn't 0. A `E?` property starts as null.
+
+    enum EpdShade {
+        import Am.Lang
+        dark = 3
+        light = 7
+    }
+
+    class EpdHolder {
+        import Am.Lang
+        var e: EpdShade
+        var optional: EpdShade?
+        var given: EpdShade = EpdShade.light
+    }
+
+    class EpdSub : EpdHolder {
+        import Am.Lang
+        var own: EpdShade
+    }
+
+    class EpdGeneric<T> {
+        import Am.Lang
+        var e: EpdShade
+        var v: T? = null
+    }
+
+    class EpdCtor(var e: EpdShade) {
+        import Am.Lang
+    }
+
+    class EnumPropertyDefaultTests {
+        import Am.Lang
+        import Am.Tests
+
+        test firstMember() {
+            var h = new EpdHolder()
+            Assert.assertEquals(3, h.e.getValue())
+            Assert.assertTrue(h.e == EpdShade.dark)
+            Assert.assertEquals(7, h.given.getValue())
+            Assert.assertTrue(h.optional == null)
+            Assert.assertEquals(10, h.e.getValue() + (h.optional ?? EpdShade.light).getValue())
+        }
+
+        test inheritedAndOwn() {
+            var s = new EpdSub()
+            Assert.assertEquals(3, s.e.getValue())
+            Assert.assertEquals(3, s.own.getValue())
+        }
+
+        test genericClass() {
+            var g = new EpdGeneric<Int>()
+            Assert.assertEquals(3, g.e.getValue())
+        }
+
+        test constructorParameterKeepsArgument() {
+            var c = new EpdCtor(EpdShade.light)
+            Assert.assertEquals(7, c.e.getValue())
+        }
+    }
+}
