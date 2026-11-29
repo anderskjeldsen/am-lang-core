@@ -1,0 +1,96 @@
+namespace Tests {
+
+    // Redmine #709 (v2): a struct stored in an Any (`var a: Any = p as Any`)
+    // stored the struct pointer itself, a gcc error, and so did an Any `==`
+    // operand, a reassigned Any local, an Any field, static or array element,
+    // an Any return and an Any argument written `p as Any`. Each boxes the struct into a
+    // Struct<T> object now, a copy taken at the store, as v1 does. v2's
+    // Struct<T>.get() and set() had empty bodies; they copy the value out
+    // and in now.
+
+    struct SabPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    struct SabPair {
+        import Am.Lang
+        var p: SabPoint
+    }
+
+    class SabHolder {
+        import Am.Lang
+        var v: Any = 0
+        static var sv: Any = 0
+    }
+
+    class StructAnyBoxTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun xOf(a: Any): Int {
+            var s = a as Struct<SabPoint>
+            var g = s.get()
+            return g.x
+        }
+
+        static fun toAny(p: SabPoint): Any {
+            return p as Any
+        }
+
+        test anyLocalHoldsACopy() {
+            var p: SabPoint = { x: 1, y: 2 }
+            var a: Any = p as Any
+            p.x = 9
+            Assert.assertEquals(1, StructAnyBoxTests.xOf(a))
+            Assert.assertTrue(a == a)
+            Assert.assertTrue(a != null)
+            Assert.assertTrue(a is Struct<SabPoint>)
+        }
+
+        test reassignedAnyLocal() {
+            var p: SabPoint = { x: 1, y: 2 }
+            var a: Any = 0
+            a = p as Any
+            p.x = 9
+            Assert.assertEquals(1, StructAnyBoxTests.xOf(a))
+            a = p as Any
+            Assert.assertEquals(9, StructAnyBoxTests.xOf(a))
+        }
+
+        test anyFieldStaticAndReturn() {
+            var p: SabPoint = { x: 3, y: 4 }
+            var h = new SabHolder()
+            h.v = p as Any
+            SabHolder.sv = p as Any
+            var r = StructAnyBoxTests.toAny(p)
+            var arr: Any[] = new Any[2]
+            arr[1] = p as Any
+            p.x = 9
+            Assert.assertEquals(3, StructAnyBoxTests.xOf(arr[1]))
+            Assert.assertEquals(3, StructAnyBoxTests.xOf(h.v))
+            Assert.assertEquals(3, StructAnyBoxTests.xOf(SabHolder.sv))
+            Assert.assertEquals(3, StructAnyBoxTests.xOf(r))
+            Assert.assertEquals(9, StructAnyBoxTests.xOf(p as Any))
+        }
+
+        test structFieldIntoAny() {
+            var pair: SabPair = { p: { x: 5, y: 6 } }
+            var a: Any = pair.p as Any
+            pair.p.x = 9
+            Assert.assertEquals(5, StructAnyBoxTests.xOf(a))
+            Assert.assertEquals(9, StructAnyBoxTests.xOf(pair.p as Any))
+        }
+
+        test setReplacesTheBoxedValue() {
+            var p: SabPoint = { x: 1, y: 2 }
+            var a: Any = p as Any
+            var s = a as Struct<SabPoint>
+            var n: SabPoint = { x: 7, y: 8 }
+            s.set(n)
+            Assert.assertEquals(7, StructAnyBoxTests.xOf(a))
+            Assert.assertEquals(1, p.x)
+        }
+    }
+}
