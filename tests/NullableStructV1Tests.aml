@@ -1,0 +1,556 @@
+namespace Tests {
+
+    // #738: a nullable struct `Pt?` is a pointer to a Struct<Pt> box, NULL for
+    // null; a plain `Pt` stays an unboxed value. Storing a value into a `Pt?`
+    // slot (local, field, static, element, argument, return, capture, a
+    // generic T = Pt?) copies it into a box of its own, so two slots never
+    // share one: value semantics as for `Pt`. `q!!`, `q ?? d` give the struct,
+    // `q!!.x = 5` changes the boxed value in place, `q?.x` reads through the
+    // box. `==` compares values (null equals only null). Every box is
+    // released: the counts below come back to where they started.
+    // v1 used to segfault on `var q: NsvPt? = null` (`*var_q = *NULL`).
+
+    struct NsvIn {
+        import Am.Lang
+        var v: Int
+    }
+
+    struct NsvPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+        var inner: NsvIn
+
+        fun len(): Int {
+            return this.x + this.y
+        }
+
+        fun bump() {
+            this.x = this.x + 100
+        }
+    }
+
+    class NsvHolder(var q: NsvPt? = null) {
+        import Am.Lang
+        var r: NsvPt? = null
+        var n: Int = 0
+        static var sq: NsvPt? = null
+    }
+
+    // A class with a plain struct property next to an object slot (a class
+    // whose only non-primitive slots are struct boxes keeps them, #711).
+    class NsvPlain {
+        import Am.Lang
+        var s: NsvPt
+        var name: String = "plain"
+    }
+
+    class NsvBox<T>(var v: T) {
+        import Am.Lang
+
+        fun get(): T {
+            return this.v
+        }
+
+        fun put(n: T) {
+            this.v = n
+        }
+    }
+
+    class NsvHelpers {
+        import Am.Lang
+
+        static fun pt(x: Int, y: Int): NsvPt {
+            var p: NsvPt = { x: x, y: y, inner: { v: 0 } }
+            return p
+        }
+
+        static fun maybe(x: Int): NsvPt? {
+            if (x < 0) {
+                return null
+            }
+            return NsvHelpers.pt(x, x * 2)
+        }
+
+        static fun pass(q: NsvPt?): NsvPt? {
+            return q
+        }
+
+        static fun mutate(q: NsvPt?) {
+            q!!.x = 999
+        }
+
+        static fun xOr(q: NsvPt?, d: Int): Int {
+            if (q == null) {
+                return d
+            }
+            return q!!.x
+        }
+
+        static fun takePt(p: NsvPt): Int {
+            return p.x
+        }
+
+        static fun throwing(q: NsvPt?) {
+            var local: NsvPt? = q
+            var other: NsvPt? = NsvHelpers.pt(1, 2)
+            throw new Exception("boom")
+        }
+
+        static fun inFinally(q: NsvPt?): Int {
+            try {
+                var local: NsvPt? = q
+                if (local != null) {
+                    return local!!.x
+                }
+            } finally {
+                var f: NsvPt? = q
+            }
+            return -1
+        }
+
+        static fun loopBreak(): Int {
+            var last = 0
+            for (i = 0 until 10) {
+                var q: NsvPt? = NsvHelpers.pt(i, 0)
+                last = q!!.x
+                if (i == 4) {
+                    break
+                }
+            }
+            return last
+        }
+
+        static fun loopReturn(k: Int): Int {
+            var keep: NsvPt? = NsvHelpers.pt(7, 7)
+            for (i = 0 until 10) {
+                var q: NsvPt? = keep
+                if (i == k) {
+                    return q!!.x + i
+                }
+            }
+            return -1
+        }
+    }
+
+    class NullableStructV1Tests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        test aNullLocalIsNullAndHoldsNoBox() {
+            var before = Arc.getAllocationCount()
+            var q: NsvPt? = null
+            Assert.assertTrue(q == null)
+            Assert.assertFalse(q != null)
+            Assert.assertTrue(null == q)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test storingAValueBoxesACopy() {
+            var p = NsvHelpers.pt(1, 2)
+            var before = Arc.getAllocationCount()
+            var q: NsvPt? = p
+            Assert.assertEquals(before + 1, Arc.getAllocationCount())
+            Assert.assertTrue(q != null)
+            p.x = 10
+            Assert.assertEquals(1, q!!.x)
+            q = null
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertTrue(q == null)
+        }
+
+        test unwrappingGivesACopy() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var r: NsvPt = q!!
+            r.x = 7
+            Assert.assertEquals(1, q!!.x)
+            Assert.assertEquals(7, r.x)
+        }
+
+        test fieldStoresThroughTheBoxChangeItInPlace() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            q!!.x = 5
+            Assert.assertEquals(5, q!!.x)
+            q!!.x++
+            q!!.y += 10
+            Assert.assertEquals(6, q!!.x)
+            Assert.assertEquals(12, q!!.y)
+            q!!.inner.v = 3
+            Assert.assertEquals(3, q!!.inner.v)
+        }
+
+        test structMethodsRunOnTheBoxedValue() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            Assert.assertEquals(3, q!!.len())
+            q!!.bump()
+            Assert.assertEquals(101, q!!.x)
+        }
+
+        test copyingANullableStructCopiesTheValue() {
+            var before = Arc.getAllocationCount()
+            var a: NsvPt? = NsvHelpers.pt(1, 2)
+            var b = a
+            Assert.assertEquals(before + 2, Arc.getAllocationCount())
+            b!!.x = 9
+            Assert.assertEquals(1, a!!.x)
+            Assert.assertEquals(9, b!!.x)
+            var n: NsvPt? = null
+            var m = n
+            Assert.assertTrue(m == null)
+            a = null
+            b = null
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test parametersAndReturnsCopy() {
+            var a: NsvPt? = NsvHelpers.pt(1, 2)
+            NsvHelpers.mutate(a)
+            Assert.assertEquals(1, a!!.x)
+            var d = NsvHelpers.pass(a)
+            d!!.x = 77
+            Assert.assertEquals(1, a!!.x)
+            Assert.assertEquals(77, d!!.x)
+            Assert.assertEquals(3, NsvHelpers.maybe(3)!!.x)
+            Assert.assertTrue(NsvHelpers.maybe(-1) == null)
+            Assert.assertEquals(4, NsvHelpers.xOr(null, 4))
+            Assert.assertEquals(1, NsvHelpers.xOr(a, 4))
+            Assert.assertEquals(1, NsvHelpers.xOr(NsvHelpers.pt(1, 0), 4))
+        }
+
+        test aNullableStructWhereAStructIsExpected() {
+            var a: NsvPt? = NsvHelpers.pt(6, 2)
+            Assert.assertEquals(6, NsvHelpers.takePt(a!!))
+            var n: NsvPt? = null
+            var threw = false
+            try {
+                n!!.x = 3
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test coalescingGivesTheValueOrTheFallback() {
+            var d = NsvHelpers.pt(100, 0)
+            var n: NsvPt? = null
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var r = n ?? d
+            Assert.assertEquals(100, r.x)
+            var r2 = q ?? d
+            r2.x = 50
+            Assert.assertEquals(1, q!!.x)
+        }
+
+        test safeCallsReadThroughTheBox() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var n: NsvPt? = null
+            var ix = q?.x
+            Assert.assertEquals(1, ix!!)
+            var nx = n?.x
+            Assert.assertTrue(nx == null)
+        }
+
+        test safeAssignmentChangesANonNullValue() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var n: NsvPt? = null
+            q?.x = 7
+            n?.x = 8
+            Assert.assertEquals(7, q!!.x)
+            Assert.assertTrue(n == null)
+        }
+
+        test equalityComparesValues() {
+            var p = NsvHelpers.pt(1, 2)
+            var q: NsvPt? = p
+            var o: NsvPt? = p
+            var n: NsvPt? = null
+            var n2: NsvPt? = null
+            Assert.assertTrue(q == o)
+            Assert.assertFalse(q != o)
+            o!!.x = 3
+            Assert.assertFalse(q == o)
+            Assert.assertTrue(q != o)
+            Assert.assertFalse(q == n)
+            Assert.assertFalse(n == q)
+            Assert.assertTrue(n == n2)
+            Assert.assertTrue(q == p)
+            Assert.assertFalse(o == p)
+            Assert.assertFalse(n == p)
+            Assert.assertTrue(n != p)
+        }
+
+        test fieldsAndConstructorParametersHoldBoxes() {
+            var p = NsvHelpers.pt(1, 2)
+            var h = new NsvHolder(p)
+            p.x = 50
+            Assert.assertEquals(1, h.q!!.x)
+            h.q!!.x = 5
+            h.q!!.inner.v = 3
+            Assert.assertEquals(5, h.q!!.x)
+            Assert.assertEquals(3, h.q!!.inner.v)
+            h.r = h.q
+            h.r!!.x = 6
+            Assert.assertEquals(5, h.q!!.x)
+            Assert.assertEquals(6, h.r!!.x)
+            h.q = null
+            Assert.assertTrue(h.q == null)
+            var e = new NsvHolder()
+            Assert.assertTrue(e.q == null)
+            Assert.assertTrue(e.r == null)
+        }
+
+        test aHolderReleasesItsBoxes() {
+            var before = Arc.getAllocationCount()
+            NullableStructV1Tests.makeHolders()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        static fun makeHolders() {
+            var h = new NsvHolder(NsvHelpers.pt(1, 2))
+            h.r = h.q
+            h = new NsvHolder(null)
+            h.r = NsvHelpers.pt(3, 4)
+        }
+
+        test staticsHoldBoxes() {
+            var before = Arc.getAllocationCount()
+            NsvHolder.sq = NsvHelpers.pt(1, 44)
+            NsvHolder.sq!!.y = 45
+            Assert.assertEquals(45, NsvHolder.sq!!.y)
+            var t = NsvHolder.sq
+            t!!.y = 46
+            Assert.assertEquals(45, NsvHolder.sq!!.y)
+            t = null
+            NsvHolder.sq = null
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test structPropertiesOfAClassCopyIntoAndOutOfABox() {
+            var h = new NsvPlain()
+            var q: NsvPt? = NsvHelpers.pt(42, 0)
+            h.s = q!!
+            q!!.x = 43
+            Assert.assertEquals(42, h.s.x)
+            var fromProp: NsvPt? = h.s
+            fromProp!!.x = 44
+            Assert.assertEquals(42, h.s.x)
+            Assert.assertEquals(44, fromProp!!.x)
+        }
+
+        test arraysOfNullableStructs() {
+            var before = Arc.getAllocationCount()
+            NullableStructV1Tests.useArrays()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        static fun useArrays() {
+            var p = NsvHelpers.pt(1, 2)
+            var arr = new NsvPt?[3]
+            Assert.assertTrue(arr[0] == null)
+            arr[1] = p
+            arr[1]!!.x = 7
+            Assert.assertEquals(7, arr[1]!!.x)
+            var e = arr[1]
+            e!!.y = 8
+            Assert.assertEquals(2, arr[1]!!.y)
+            Assert.assertEquals(8, e!!.y)
+            var lit: NsvPt?[] = [p, null]
+            Assert.assertEquals(1, lit[0]!!.x)
+            Assert.assertTrue(lit[1] == null)
+            p.x = 9
+            Assert.assertEquals(1, lit[0]!!.x)
+        }
+
+        test listsAndMapsOfNullableStructs() {
+            var before = Arc.getAllocationCount()
+            NullableStructV1Tests.useCollections()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        static fun useCollections() {
+            var p = NsvHelpers.pt(1, 2)
+            var list = new List<NsvPt?>()
+            list.add(p)
+            list.add(null)
+            p.x = 5
+            Assert.assertEquals(1, list.get(0)!!.x)
+            Assert.assertTrue(list.get(1) == null)
+            var g = list.get(0)
+            g!!.x = 56
+            Assert.assertEquals(1, list.get(0)!!.x)
+            var seen = 0
+            each(list, it) {
+                if (it != null) {
+                    seen = seen + it!!.x
+                }
+            }
+            Assert.assertEquals(1, seen)
+            var map = new HashMap<String, NsvPt?>()
+            map.set("a", p)
+            map.set("b", null)
+            Assert.assertEquals(5, map.get("a")!!.x)
+            Assert.assertTrue(map.get("b") == null)
+        }
+
+        test aGenericTypeArgumentThatIsANullableStruct() {
+            var before = Arc.getAllocationCount()
+            NullableStructV1Tests.useBox()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        static fun useBox() {
+            var p = NsvHelpers.pt(1, 2)
+            var bx = new NsvBox<NsvPt?>(p)
+            p.x = 9
+            Assert.assertEquals(1, bx.v!!.x)
+            bx.v!!.x = 3
+            Assert.assertEquals(3, bx.v!!.x)
+            bx.put(p)
+            p.x = 10
+            Assert.assertEquals(9, bx.get()!!.x)
+            bx.v = null
+            Assert.assertTrue(bx.get() == null)
+            var empty = new NsvBox<NsvPt?>(null)
+            Assert.assertTrue(empty.v == null)
+        }
+
+        test aLambdaCapturesACopy() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var f = () => {
+                q!!.x = 33
+                return q!!.x
+            }
+            Assert.assertEquals(33, f())
+            Assert.assertEquals(1, q!!.x)
+            var n: NsvPt? = null
+            var g = () => {
+                return n == null
+            }
+            Assert.assertTrue(g())
+        }
+
+        test safeCallChainsReadAndWriteTheBoxedValue() {
+            var h = new NsvHolder(NsvHelpers.pt(1, 2))
+            var hn: NsvHolder? = h
+            hn?.q!!.x = 8
+            Assert.assertEquals(8, h.q!!.x)
+            hn?.q!!.bump()
+            Assert.assertEquals(108, h.q!!.x)
+            var r = hn?.q
+            r!!.x = 3
+            Assert.assertEquals(108, h.q!!.x)
+            h.q!!.inner.v = 5
+            var i = h.q?.inner
+            i!!.v = 6
+            Assert.assertEquals(5, h.q!!.inner.v)
+            Assert.assertEquals(6, i!!.v)
+            var n: NsvPt? = null
+            Assert.assertTrue(n?.inner == null)
+        }
+
+        test coalescingTwoNullableStructs() {
+            var n: NsvPt? = null
+            var n2: NsvPt? = null
+            var c = n ?? n2
+            Assert.assertTrue(c == null)
+            var q: NsvPt? = NsvHelpers.pt(4, 0)
+            var c2: NsvPt? = n ?? q
+            c2!!.x = 5
+            Assert.assertEquals(4, q!!.x)
+            Assert.assertEquals(5, c2!!.x)
+            var c3: NsvPt? = n ?? NsvHelpers.pt(3, 0)
+            Assert.assertEquals(3, c3!!.x)
+        }
+
+        static fun asPt(q: NsvPt?): NsvPt {
+            return q
+        }
+
+        test returningANullableStructAsAStruct() {
+            var q: NsvPt? = NsvHelpers.pt(9, 0)
+            var p = NullableStructV1Tests.asPt(q)
+            p.x = 1
+            Assert.assertEquals(9, q!!.x)
+            var threw = false
+            try {
+                var z = NullableStructV1Tests.asPt(null)
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test aFunctionValueGetsACopy() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var f: (NsvPt?) => Int = (a: NsvPt?) => {
+                a!!.x = 40
+                return a!!.x
+            }
+            Assert.assertEquals(40, f(q))
+            Assert.assertEquals(1, q!!.x)
+            var mk: () => NsvPt? = () => {
+                var r: NsvPt? = NsvHelpers.pt(3, 4)
+                return r
+            }
+            Assert.assertEquals(3, mk()!!.x)
+        }
+
+        test ifAndWhenValues() {
+            var p = NsvHelpers.pt(1, 2)
+            var c = true
+            var w: NsvPt? = if (c) p else null
+            Assert.assertEquals(1, w!!.x)
+            var w2: NsvPt? = if (!c) p else null
+            Assert.assertTrue(w2 == null)
+            var k = 2
+            var w3: NsvPt? = when (k) {
+                1 -> null
+                2 -> p
+                else -> null
+            }
+            p.x = 8
+            Assert.assertEquals(1, w3!!.x)
+        }
+
+        test asAnyBoxesACopy() {
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var a = q as Any
+            q!!.x = 42
+            var s = a as Struct<NsvPt>
+            Assert.assertEquals(1, s.get().x)
+            var n: NsvPt? = null
+            var an = n as Any
+            Assert.assertTrue(an == null)
+        }
+
+        test structLiteralsIntoNullableSlots() {
+            var q: NsvPt? = { x: 1, y: 2, inner: { v: 3 } }
+            Assert.assertEquals(3, q!!.inner.v)
+            var u: NsvPt?
+            Assert.assertTrue(u == null)
+            u = q
+            u!!.x = 4
+            Assert.assertEquals(1, q!!.x)
+        }
+
+        test everyExitPathReleasesItsBoxes() {
+            var before = Arc.getAllocationCount()
+            var q: NsvPt? = NsvHelpers.pt(1, 2)
+            var threw = false
+            try {
+                NsvHelpers.throwing(q)
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+            Assert.assertEquals(1, NsvHelpers.inFinally(q))
+            Assert.assertEquals(-1, NsvHelpers.inFinally(null))
+            Assert.assertEquals(4, NsvHelpers.loopBreak())
+            Assert.assertEquals(10, NsvHelpers.loopReturn(3))
+            q = null
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
