@@ -1,0 +1,51 @@
+namespace TestsV1 {
+
+    // #744: `a ?? b` is nullable when b is: `Int? ?? Int?` with both null is a
+    // null Int?, not 0. V2 throws NullArgumentError on it (#755), so it
+    // isn't in tests/; the object and `Pt?` cases are in
+    // am-lang-core/tests/R1V1Tests.aml.
+
+    class R1aBox {
+        import Am.Lang
+        var n: Int? = null
+    }
+
+    class R1V1OnlyTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullablePrimitivesCoalesceToNull() {
+            var a: Int? = null
+            var b: Int? = null
+            var c = a ?? b
+            Assert.assertTrue(c == null)
+            var c2: Int? = a ?? b
+            Assert.assertTrue(c2 == null)
+            b = 4
+            var d = a ?? b
+            Assert.assertFalse(d == null)
+            Assert.assertEquals(4, d!!)
+            a = 0
+            var e = a ?? b
+            Assert.assertEquals(0, e!!)
+            var f: Int = a ?? 7
+            Assert.assertEquals(0, f)
+        }
+
+        test aSafeChainWithANullableFallbackIsNullable() {
+            var a: Int? = null
+            var k: R1aBox? = new R1aBox()
+            var kz: R1aBox? = null
+            var c = k?.n ?? a
+            Assert.assertTrue(c == null)
+            var c2 = kz?.n ?? a
+            Assert.assertTrue(c2 == null)
+            a = 3
+            var c3 = kz?.n ?? a
+            Assert.assertEquals(3, c3!!)
+            k!!.n = 8
+            var c4 = k?.n ?? a
+            Assert.assertEquals(8, c4!!)
+        }
+    }
+}

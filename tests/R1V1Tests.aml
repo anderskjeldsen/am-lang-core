@@ -1,0 +1,211 @@
+namespace Tests {
+
+    // #713: an Any holding a struct holds a copy in a Struct<T> box, and `==`
+    // on two such Anys is value equality (Struct<T>.equals); `!=` is its
+    // negation, and a box never equals a String, an Int or null. v1 filled
+    // Object.equals' nothrow vtable slot with a function_result-returning
+    // Struct<T>.equals, so a non-test build read garbage (or crashed).
+    // #744: `a ?? b` is nullable when b is. #745: `hn?.s ?? d` with a struct
+    // property s compiles, and gives s or d; the copy it makes is released.
+    // Int? ?? Int? is in tests-v1-only/tests/R1V1OnlyTests.aml (V2 throws, #755).
+
+    struct R1aIn {
+        import Am.Lang
+        var v: Int
+    }
+
+    struct R1aPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+        var inner: R1aIn
+    }
+
+    class R1aHolder {
+        import Am.Lang
+        var s: R1aPt = { x: 5, y: 6, inner: { v: 7 } }
+        var t: String? = null
+        var k: R1aHolder? = null
+
+        fun make(): R1aPt {
+            return { x: 9, y: 9, inner: { v: 9 } }
+        }
+    }
+
+    class R1aHelpers {
+        import Am.Lang
+
+        static fun pt(x: Int, y: Int, v: Int): R1aPt {
+            return { x: x, y: y, inner: { v: v } }
+        }
+
+        static fun same(a: Any, b: Any): Bool {
+            return a == b
+        }
+
+        static fun differ(a: Any, b: Any): Bool {
+            return a != b
+        }
+
+        static fun xOf(p: R1aPt): Int {
+            return p.x
+        }
+
+        static fun pick(h: R1aHolder?, d: R1aPt): R1aPt {
+            return h?.s ?? d
+        }
+    }
+
+    class R1V1Tests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        test anysHoldingEqualStructsAreEqual() {
+            var p = R1aHelpers.pt(1, 2, 3)
+            var q = R1aHelpers.pt(1, 2, 3)
+            var a: Any = p as Any
+            Assert.assertTrue(a == (q as Any))
+            Assert.assertFalse(a != (q as Any))
+            Assert.assertTrue(R1aHelpers.same(p as Any, q as Any))
+            Assert.assertFalse(R1aHelpers.differ(p as Any, q as Any))
+        }
+
+        test anysHoldingDifferentStructsAreNotEqual() {
+            var p = R1aHelpers.pt(1, 2, 3)
+            var r = R1aHelpers.pt(1, 2, 4)
+            var a: Any = p as Any
+            Assert.assertFalse(a == (r as Any))
+            Assert.assertTrue(a != (r as Any))
+            Assert.assertFalse(R1aHelpers.same(p as Any, r as Any))
+            Assert.assertTrue(R1aHelpers.differ(p as Any, r as Any))
+        }
+
+        test aBoxedStructIsACopy() {
+            var p = R1aHelpers.pt(1, 2, 3)
+            var a: Any = p as Any
+            p.x = 50
+            Assert.assertFalse(a == (p as Any))
+            p.x = 1
+            Assert.assertTrue(a == (p as Any))
+        }
+
+        test aBoxedStructNeverEqualsAStringAnIntOrNull() {
+            var a: Any = R1aHelpers.pt(1, 2, 3) as Any
+            var s: Any = "1"
+            var n: Any = 1
+            var z: Any = null
+            Assert.assertFalse(a == s)
+            Assert.assertFalse(s == a)
+            Assert.assertFalse(a == n)
+            Assert.assertFalse(n == a)
+            Assert.assertFalse(a == z)
+            Assert.assertFalse(z == a)
+            Assert.assertTrue(a != s)
+            Assert.assertTrue(a != z)
+            Assert.assertFalse(R1aHelpers.same(a, s))
+            Assert.assertFalse(R1aHelpers.same(n, a))
+            Assert.assertTrue(R1aHelpers.differ(a, z))
+        }
+
+        test manyComparisonsOfBoxedStructs() {
+            var p = R1aHelpers.pt(1, 2, 3)
+            var q = R1aHelpers.pt(1, 2, 3)
+            var r = R1aHelpers.pt(4, 2, 3)
+            var equal = 0
+            var i = 0
+            while (i < 200) {
+                if (R1aHelpers.same(p as Any, q as Any)) {
+                    equal++
+                }
+                if (R1aHelpers.same(p as Any, r as Any)) {
+                    equal = equal + 1000
+                }
+                i++
+            }
+            Assert.assertEquals(200, equal)
+        }
+
+        test nullableObjectsCoalesceToNull() {
+            var s1: String? = null
+            var s2: String? = null
+            var c = s1 ?? s2
+            Assert.assertTrue(c == null)
+            s2 = "b"
+            var d = s1 ?? s2
+            Assert.assertTrue(d == "b")
+            s1 = "a"
+            var e = s1 ?? s2
+            Assert.assertTrue(e == "a")
+            var h: R1aHolder? = null
+            var f = h?.t ?? s2
+            Assert.assertTrue(f == "b")
+            var s0: String? = null
+            var g = h?.t ?? s0
+            Assert.assertTrue(g == null)
+        }
+
+        test nullableStructsCoalesceToNull() {
+            var n: R1aPt? = null
+            var m: R1aPt? = null
+            var c = n ?? m
+            Assert.assertTrue(c == null)
+            m = R1aHelpers.pt(1, 2, 3)
+            var d = n ?? m
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(1, d!!.x)
+        }
+
+        test aSafeChainEndingInAStructCoalesces() {
+            var hn: R1aHolder? = new R1aHolder()
+            var hz: R1aHolder? = null
+            var d = R1aHelpers.pt(3, 4, 8)
+            var v: R1aPt = hn?.s ?? d
+            Assert.assertEquals(5, v.x)
+            Assert.assertEquals(7, v.inner.v)
+            var w: R1aPt = hz?.s ?? d
+            Assert.assertEquals(3, w.x)
+            Assert.assertEquals(8, w.inner.v)
+            w = hn?.s ?? d
+            Assert.assertEquals(6, w.y)
+            Assert.assertEquals(3, R1aHelpers.xOf(hz?.s ?? d))
+            Assert.assertEquals(9, R1aHelpers.xOf(hn?.make() ?? d))
+            Assert.assertEquals(3, R1aHelpers.xOf(hz?.make() ?? d))
+            Assert.assertEquals(5, R1aHelpers.pick(hn, d).x)
+            Assert.assertEquals(3, R1aHelpers.pick(hz, d).x)
+            Assert.assertEquals(3, R1aHelpers.xOf(hn?.k?.s ?? d))
+            hn!!.k = new R1aHolder()
+            Assert.assertEquals(5, R1aHelpers.xOf(hn?.k?.s ?? d))
+        }
+
+        test aCoalescedStructIsACopy() {
+            var h = new R1aHolder()
+            var hn: R1aHolder? = h
+            var hz: R1aHolder? = null
+            var d = R1aHelpers.pt(3, 4, 8)
+            var u = hz?.s ?? d
+            u.x = 44
+            Assert.assertEquals(3, d.x)
+            var t = hn?.s ?? d
+            t.x = 45
+            Assert.assertEquals(5, h.s.x)
+        }
+
+        test aCoalescedStructReleasesItsCopy() {
+            var hn: R1aHolder? = new R1aHolder()
+            var hz: R1aHolder? = null
+            var d = R1aHelpers.pt(3, 4, 8)
+            var before = Arc.getAllocationCount()
+            var total = 0
+            var i = 0
+            while (i < 100) {
+                total = total + (hz?.s ?? d).x + (hn?.s ?? d).x
+                var v: R1aPt = hn?.s ?? d
+                total = total + v.y
+                i++
+            }
+            Assert.assertEquals(1400, total)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
