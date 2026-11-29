@@ -1,0 +1,211 @@
+namespace Tests {
+
+    // #740: a struct has no class of its own; a struct in an Any is a
+    // Struct<Pt> box (`p as Any`), so `a is Pt` is true exactly when `a` holds
+    // a Struct<Pt> box: false for another struct's box, objects, primitives and
+    // null. `is Pt?` is the same test (as `is Int?`: false for null). On a
+    // plain struct value the answer is static, as for an Int. `a as Pt` from an
+    // Any is a copy of the boxed struct; a wrong box or null throws. Both
+    // compilers used to render the struct's undeclared aclass (`&Tests_R1cPt`).
+
+    struct R1cPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    // #741: a generic method of a struct. V2 declared and defined none of its
+    // instantiations (calls named an undeclared `..._f_same_0___static_fv_*`).
+    struct R1cGen {
+        import Am.Lang
+        var x: Int
+        var y: Int
+
+        fun same<T>(a: T): T {
+            return a
+        }
+
+        fun bumpBy<T>(a: T, n: Int): Int {
+            this.x = this.x + n
+            return this.x
+        }
+
+        fun pick<T>(a: T, b: T, first: Bool): T {
+            if (first) {
+                return a
+            }
+            return b
+        }
+
+        fun viaSelf<T>(a: T): T {
+            return this.same(a)
+        }
+
+        static fun make<T>(v: T, x: Int): R1cGen {
+            var g: R1cGen = { x: x, y: 0 }
+            return g
+        }
+    }
+
+    struct R1cOther {
+        import Am.Lang
+        var z: Int
+    }
+
+    interface R1cShape {
+        fun area(): Int
+    }
+
+    class R1cSq : R1cShape {
+        import Am.Lang
+        fun area(): Int {
+            return 4
+        }
+    }
+
+    class R1cHelpers {
+        import Am.Lang
+
+        static fun kind(a: Any): String {
+            return when (a) {
+                is R1cPt -> "pt"
+                is R1cOther -> "other"
+                else -> "else"
+            }
+        }
+    }
+
+    class R1cBoxes {
+        import Am.Lang
+
+        static fun unboxed(): Int {
+            var p: R1cPt = { x: 1, y: 2 }
+            var a: Any = p as Any
+            var a2 = a as R1cPt
+            a2.x = 9
+            return (a as R1cPt).x * 100 + a2.x * 10 + a2.y
+        }
+    }
+
+    class R1BothATests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        test isOnAnAnyTestsTheStructBox() {
+            var p: R1cPt = { x: 1, y: 2 }
+            var o: R1cOther = { z: 3 }
+            var a: Any = p as Any
+            var b: Any = o as Any
+            var c: Any = 5
+            var d: Any = "s"
+            var e: Any = null
+            Assert.assertTrue(a is R1cPt)
+            Assert.assertFalse(b is R1cPt)
+            Assert.assertTrue(b is R1cOther)
+            Assert.assertFalse(c is R1cPt)
+            Assert.assertFalse(d is R1cPt)
+            Assert.assertFalse(e is R1cPt)
+            Assert.assertTrue(a is R1cPt?)
+            Assert.assertFalse(e is R1cPt?)
+        }
+
+        test isOnAStructValueIsStatic() {
+            var p: R1cPt = { x: 1, y: 2 }
+            Assert.assertTrue(p is R1cPt)
+            Assert.assertFalse(p is R1cOther)
+            Assert.assertTrue(p is Any)
+            Assert.assertFalse(p is String)
+        }
+
+        test isOnANullableStructAndAnInterface() {
+            var p: R1cPt = { x: 1, y: 2 }
+            var q: R1cPt? = p
+            var r: R1cPt? = null
+            var sh: R1cShape = new R1cSq()
+            Assert.assertTrue(q is R1cPt)
+            Assert.assertFalse(r is R1cPt)
+            Assert.assertFalse(q is R1cOther)
+            Assert.assertFalse(sh is R1cPt)
+        }
+
+        test whenIsPicksTheStruct() {
+            var p: R1cPt = { x: 1, y: 2 }
+            var o: R1cOther = { z: 3 }
+            Assert.assertEquals("pt", R1cHelpers.kind(p as Any))
+            Assert.assertEquals("other", R1cHelpers.kind(o as Any))
+            Assert.assertEquals("else", R1cHelpers.kind(5))
+        }
+
+        test asFromAnAnyCopiesTheStruct() {
+            var p: R1cPt = { x: 1, y: 2 }
+            var a: Any = p as Any
+            var a2 = a as R1cPt
+            a2.x = 9
+            var ax = (a as R1cPt).x
+            Assert.assertEquals(1, ax)
+            Assert.assertEquals(9, a2.x)
+            Assert.assertEquals(2, a2.y)
+        }
+
+        test asFromAnAnyReleasesTheBox() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(192, R1cBoxes.unboxed())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test aStructsGenericMethodRuns() {
+            var g: R1cGen = { x: 1, y: 2 }
+            var o: R1cGen = { x: 7, y: 8 }
+            Assert.assertEquals(1, g.same(g).x)
+            Assert.assertEquals(5, g.same(5))
+            Assert.assertEquals("s", g.same("s"))
+            Assert.assertEquals(8, g.pick(g, o, false).y)
+            Assert.assertEquals(3, g.viaSelf(3))
+            Assert.assertEquals(4, R1cGen.make(3, 4).x)
+        }
+
+        test aStructsGenericMethodChangesThisAndCopiesStructs() {
+            var g: R1cGen = { x: 1, y: 2 }
+            var o: R1cGen = { x: 7, y: 8 }
+            Assert.assertEquals(11, g.bumpBy("z", 10))
+            Assert.assertEquals(11, g.x)
+            var q = g.same(o)
+            q.x = 99
+            Assert.assertEquals(7, o.x)
+            var before = Arc.getAllocationCount()
+            var s = g.same("abc")
+            s = ""
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test asFromAWrongAnyThrows() {
+            var c: Any = 5
+            var o: R1cOther = { z: 3 }
+            var b: Any = o as Any
+            var e: Any = null
+            var caught = 0
+            try {
+                var x = c as R1cPt
+            } catch (ex: Exception) {
+                caught = caught + 1
+            }
+            try {
+                var x = b as R1cPt
+            } catch (ex: Exception) {
+                caught = caught + 1
+            }
+            try {
+                var x = e as R1cPt
+            } catch (ex: Exception) {
+                caught = caught + 1
+            }
+            try {
+                var x = b as R1cPt?
+            } catch (ex: Exception) {
+                caught = caught + 1
+            }
+            Assert.assertEquals(4, caught)
+        }
+    }
+}
