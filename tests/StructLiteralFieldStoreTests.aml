@@ -1,0 +1,62 @@
+namespace Tests {
+
+    // Redmine #707 (v2): a struct literal stored into a struct-typed field of
+    // a struct (`pair.p = { x: 7, y: 8 }`) rendered as `(var_pair)->p = *0;`,
+    // a gcc error: the field store had no target type for the literal. The
+    // literal takes the field's type now, as a declaration's does; the copy
+    // taken before the store keeps its old value.
+
+    struct SlfPoint {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    struct SlfPair {
+        import Am.Lang
+        var p: SlfPoint
+        var q: SlfPoint
+    }
+
+    struct SlfNest {
+        import Am.Lang
+        var pair: SlfPair
+    }
+
+    class SlfHolder {
+        import Am.Lang
+        var pair: SlfPair
+    }
+
+    class StructLiteralFieldStoreTests {
+        import Am.Lang
+        import Am.Tests
+
+        test literalIntoAStructLocalsField() {
+            var pair: SlfPair = { p: { x: 1, y: 2 }, q: { x: 3, y: 4 } }
+            var before = pair.p
+            pair.p = { x: 7, y: 8 }
+            Assert.assertEquals(1, before.x)
+            Assert.assertEquals(7, pair.p.x)
+            Assert.assertEquals(8, pair.p.y)
+            Assert.assertEquals(3, pair.q.x)
+            Assert.assertEquals(4, pair.q.y)
+        }
+
+        test literalIntoANestedStructField() {
+            var n: SlfNest = { pair: { p: { x: 1, y: 2 }, q: { x: 3, y: 4 } } }
+            n.pair.q = { x: 5, y: 6 }
+            Assert.assertEquals(1, n.pair.p.x)
+            Assert.assertEquals(5, n.pair.q.x)
+            Assert.assertEquals(6, n.pair.q.y)
+        }
+
+        test literalIntoAStructFieldOfAnObject() {
+            var h = new SlfHolder()
+            h.pair.p = { x: 9, y: 10 }
+            Assert.assertEquals(9, h.pair.p.x)
+            Assert.assertEquals(10, h.pair.p.y)
+            Assert.assertEquals(0, h.pair.q.x)
+        }
+    }
+}

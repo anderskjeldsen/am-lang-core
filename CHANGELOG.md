@@ -11,6 +11,8 @@ Changes since v0.16.0.
 
 ### Added
 
+- **StructLiteralFieldStoreTests** (2026-11-29, Redmine #707). A struct literal stored into a struct-typed field: of a struct local (`pair.p = { x: 7, y: 8 }`, with a copy taken before the store keeping its value), of a nested struct (`n.pair.q = ...`) and of an object's struct field (`h.pair.p = ...`). V2 rendered the first two as `->p = *0;`, a gcc error.
+
 - **GenericCallInferenceTests and PrimitiveIsTests** (2026-11-28, Redmine #705, #706). A generic function's type argument from a function-typed value (`invoke(fn)`, `fn: () => U`) and from a class that implements the generic interface, directly or through its base class (`read(new Impl())`, `value: Iface<U>`); `is` on a primitive literal or local and on an `Int?` local (null is false). Need the V2 fixes of the same issues; pass under v1.
 
 - **AnyCoalesceTests** (2026-11-28, Redmine #700, #702, #703, #704). `??` with an Any left side (`(a ?? 7) as Int`, `a ?? b`, `a ?? n` with a null `Int?`, an Any call result, property and list element) and with a cast to `Int?` (`(b as Int?) ?? 3`), with v1's values; an object fallback and an Any call result are released (`instances()` back to 0); safe calls on an Any receiver (`absent?.toString()?.length() ?? 7`); `default(Int?)` is null; and `either(n, 7)` with a null `Int?` n is null. Needs the V2 fixes of the same issues; passes under v1.
