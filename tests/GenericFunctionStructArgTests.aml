@@ -1,0 +1,224 @@
+namespace Tests {
+
+    // #734: a generic function whose type argument is a struct
+    // (`fun ident<T>(a: T): T` called with a `GfsPt`) takes the struct by
+    // pointer and returns it through a struct-return slot, as a non-generic
+    // function declared with the struct does. V2 rendered the variant's
+    // signature as for an object T while its callers and its `return` used
+    // the struct ABI (gcc: `'__struct_return' undeclared`, too many
+    // arguments). Values are copies, as in v1.
+
+    struct GfsPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    struct GfsOther {
+        import Am.Lang
+        var a: Long
+        var b: Int
+    }
+
+    class GfsBox<T>(var v: T) {
+        import Am.Lang
+
+        fun pick<U>(u: U): U {
+            return u
+        }
+
+        fun keepV<U>(u: U): T {
+            return v
+        }
+
+        fun count<U>(u: U): Int {
+            return 3
+        }
+    }
+
+    class GfsHelper {
+        import Am.Lang
+
+        fun inst<T>(a: T): T {
+            var t = a
+            return t
+        }
+    }
+
+    class GfsFns {
+        import Am.Lang
+        import Am.Collections
+
+        static fun ident<T>(a: T): T {
+            return a
+        }
+
+        static fun size<T>(a: T): Int {
+            return 42
+        }
+
+        static fun second<A, B>(a: A, b: B): B {
+            return b
+        }
+
+        static fun pickSecond<T>(i: Int, b: T): T {
+            return b
+        }
+
+        static fun reassign<T>(a: T, b: T): T {
+            a = b
+            return a
+        }
+
+        static fun withPt<T>(a: T, p: GfsPt): Int {
+            p.x = 1000
+            return p.x
+        }
+
+        static fun twice<T>(a: T): T {
+            var t = GfsFns.ident(a)
+            return GfsFns.ident(t)
+        }
+
+        static fun cond<T>(c: Bool, a: T, b: T): T {
+            if (c) {
+                return a
+            }
+            return b
+        }
+
+        static fun first<T>(l: List<T>): T {
+            return l.get(0)
+        }
+
+        static fun wrap<T>(a: T): List<T> {
+            var l = new List<T>()
+            l.add(a)
+            l.add(a)
+            return l
+        }
+    }
+
+    class GenericFunctionStructArgTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        test inferredAndExplicitStructArgument() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var q: GfsPt = GfsFns.ident(p)
+            Assert.assertEquals(1, q.x)
+            Assert.assertEquals(2, q.y)
+            var e = GfsFns.ident<GfsPt>(p)
+            Assert.assertEquals(2, e.y)
+        }
+
+        test resultIsACopy() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var q = GfsFns.ident(p)
+            q.x = 9
+            Assert.assertEquals(9, q.x)
+            Assert.assertEquals(1, p.x)
+            var o: GfsOther = { a: 6L, b: 4 }
+            var o2 = GfsFns.ident(o)
+            o2.b = 5
+            Assert.assertEquals(6L, o2.a)
+            Assert.assertEquals(5, o2.b)
+            Assert.assertEquals(4, o.b)
+        }
+
+        test calleeChangesOnlyItsCopy() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var r: GfsPt = { x: 50, y: 60 }
+            var rr = GfsFns.reassign(p, r)
+            Assert.assertEquals(50, rr.x)
+            Assert.assertEquals(1, p.x)
+            Assert.assertEquals(50, r.x)
+            Assert.assertEquals(1000, GfsFns.withPt(3, p))
+            Assert.assertEquals(1, p.x)
+        }
+
+        test resultPassedStraightOn() {
+            var p: GfsPt = { x: 1, y: 2 }
+            Assert.assertEquals(1, GfsFns.ident(p).x)
+            Assert.assertEquals(2, GfsFns.ident(GfsFns.ident(p)).y)
+            Assert.assertEquals(1, GfsFns.twice(p).x)
+            var l = new List<GfsPt>()
+            l.add(GfsFns.ident(p))
+            Assert.assertEquals(1, l.get(0).x)
+        }
+
+        test structAndNonStructArgumentsInOneProgram() {
+            var p: GfsPt = { x: 1, y: 2 }
+            Assert.assertEquals(5, GfsFns.ident(5))
+            Assert.assertEquals("s", GfsFns.ident("s"))
+            Assert.assertEquals(42, GfsFns.size(p))
+            Assert.assertEquals(42, GfsFns.size(3))
+            Assert.assertEquals(1, GfsFns.second("a", p).x)
+            Assert.assertEquals(7, GfsFns.second(p, 7))
+            Assert.assertEquals(2, GfsFns.pickSecond(4, p).y)
+            var r: GfsPt = { x: 3, y: 4 }
+            Assert.assertEquals(1, GfsFns.cond(true, p, r).x)
+            Assert.assertEquals(3, GfsFns.cond(false, p, r).x)
+            Assert.assertEquals("b", GfsFns.cond(false, "a", "b"))
+        }
+
+        test structListThroughGenericFunctions() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var l = GfsFns.wrap(p)
+            var f = GfsFns.first(l)
+            f.x = 10
+            Assert.assertEquals(10, f.x)
+            Assert.assertEquals(1, l.get(0).x)
+            Assert.assertEquals(2, l.getSize())
+        }
+
+        test genericMethodsOfGenericClass() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var bi = new GfsBox<Int>(3)
+            var bp = new GfsBox<GfsPt>(p)
+            Assert.assertEquals(1, bi.pick<GfsPt>(p).x)
+            Assert.assertEquals(1, bi.pick(p).x)
+            Assert.assertEquals(2, bp.pick<GfsPt>(bp.v).y)
+            Assert.assertEquals(8, bp.pick<Int>(8))
+            Assert.assertEquals(1, bp.keepV(5).x)
+            Assert.assertEquals(3, bi.keepV(p))
+            Assert.assertEquals(3, bp.count(p))
+            var g = bi.pick(p)
+            g.x = 70
+            Assert.assertEquals(1, p.x)
+        }
+
+        test genericInstanceMethod() {
+            var p: GfsPt = { x: 1, y: 2 }
+            var h = new GfsHelper()
+            var hq = h.inst(p)
+            hq.x = 77
+            Assert.assertEquals(77, hq.x)
+            Assert.assertEquals(1, p.x)
+            Assert.assertEquals("z", h.inst("z"))
+        }
+
+        private static fun work(): Int {
+            var p: GfsPt = { x: 1, y: 2 }
+            var r: GfsPt = { x: 3, y: 4 }
+            var sum = GfsFns.ident(p).x + GfsFns.twice(p).y + GfsFns.reassign(p, r).x
+            sum = sum + GfsFns.size(p) + GfsFns.second("a", p).x + GfsFns.pickSecond(4, p).y
+            var l = GfsFns.wrap(p)
+            sum = sum + GfsFns.first(l).x
+            var h = new GfsHelper()
+            sum = sum + h.inst(p).x + h.inst("zz").length()
+            return sum
+        }
+
+        test referencesBalanced() {
+            Assert.assertEquals(55, GenericFunctionStructArgTests.work())
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 5) {
+                GenericFunctionStructArgTests.work()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
