@@ -1,0 +1,105 @@
+namespace TestsV1 {
+
+    interface R2aShape {
+        fun area(): Int
+    }
+
+    class R2aSquare(var side: Int) : R2aShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.side * this.side
+        }
+    }
+
+    class R2aRect(var w: Int, var h: Int) : R2aShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.w * this.h
+        }
+    }
+
+    // An if value with an interface branch and a class branch is the
+    // interface, whichever branch comes first; the class branch is wrapped in
+    // the interface's object. v1 stored it bare and the call crashed (#760).
+    // Here, not in tests/, because V2 has the same bug (#765); move it into
+    // tests/ once V2 passes it.
+    class R2V1OnlyTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun ifaceFirst(c: Bool, sp: R2aShape): Int {
+            var v = if (c) sp else new R2aSquare(3)
+            return v.area()
+        }
+
+        static fun classFirst(c: Bool, sp: R2aShape): Int {
+            var v = if (c) new R2aSquare(3) else sp
+            return v.area()
+        }
+
+        static fun declared(c: Bool, sp: R2aShape): Int {
+            var v: R2aShape = if (c) sp else new R2aSquare(4)
+            return v.area()
+        }
+
+        static fun nested(k: Int, sp: R2aShape): Int {
+            var v = if (k == 0) new R2aSquare(5) else if (k == 1) sp else new R2aRect(2, 7)
+            return v.area()
+        }
+
+        static fun nullable(c: Bool, sp: R2aShape?): Int {
+            var v = if (c) new R2aSquare(6) else sp
+            if (v == null) {
+                return -1
+            }
+            return v!!.area()
+        }
+
+        test anInterfaceBranchThenAClassBranch() {
+            var sp: R2aShape = new R2aRect(2, 5)
+            Assert.assertEquals(9, R2V1OnlyTests.ifaceFirst(false, sp))
+            Assert.assertEquals(10, R2V1OnlyTests.ifaceFirst(true, sp))
+        }
+
+        test aClassBranchThenAnInterfaceBranch() {
+            var sp: R2aShape = new R2aRect(2, 5)
+            Assert.assertEquals(9, R2V1OnlyTests.classFirst(true, sp))
+            Assert.assertEquals(10, R2V1OnlyTests.classFirst(false, sp))
+        }
+
+        test aDeclaredInterfaceSlot() {
+            var sp: R2aShape = new R2aRect(3, 5)
+            Assert.assertEquals(16, R2V1OnlyTests.declared(false, sp))
+            Assert.assertEquals(15, R2V1OnlyTests.declared(true, sp))
+        }
+
+        test nestedIfValues() {
+            var sp: R2aShape = new R2aRect(1, 4)
+            Assert.assertEquals(25, R2V1OnlyTests.nested(0, sp))
+            Assert.assertEquals(4, R2V1OnlyTests.nested(1, sp))
+            Assert.assertEquals(14, R2V1OnlyTests.nested(2, sp))
+        }
+
+        test aNullableInterfaceBranch() {
+            Assert.assertEquals(36, R2V1OnlyTests.nullable(true, null))
+            Assert.assertEquals(-1, R2V1OnlyTests.nullable(false, null))
+            var sp: R2aShape = new R2aRect(2, 3)
+            Assert.assertEquals(6, R2V1OnlyTests.nullable(false, sp))
+        }
+
+        test nothingLeaks() {
+            var sp: R2aShape = new R2aRect(2, 5)
+            var before = Arc.getAllocationCount()
+            R2V1OnlyTests.ifaceFirst(false, sp)
+            R2V1OnlyTests.ifaceFirst(true, sp)
+            R2V1OnlyTests.classFirst(true, sp)
+            R2V1OnlyTests.classFirst(false, sp)
+            R2V1OnlyTests.declared(false, sp)
+            R2V1OnlyTests.nested(0, sp)
+            R2V1OnlyTests.nested(2, sp)
+            R2V1OnlyTests.nullable(true, sp)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
