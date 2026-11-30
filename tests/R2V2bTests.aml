@@ -273,6 +273,40 @@ namespace Tests {
             r = r + cap() * 100000000
             return r
         }
+
+        static fun takeAny(a: Any): Int {
+            return (a as R2cPt).x
+        }
+
+        // #750: the box `p as Any` makes is released when its statement ends,
+        // so overwriting the Any frees it inside the same function, as in v1.
+        static fun asAnyBoxDecl(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 1 }
+            var a: Any = p as Any
+            a = null
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun asAnyBoxField(): Long {
+            var h = new R2cBox()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 1 }
+            h.a = p as Any
+            p.x = 9
+            var r = R2cRun.takeAny(h.a)
+            h.a = null
+            if (r != 1) { return -1L }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun asAnyBoxArg(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 4 }
+            var r = R2cRun.takeAny(p as Any)
+            if (r != 4) { return -1L }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
     }
 
     class R2cTests {
@@ -307,6 +341,12 @@ namespace Tests {
         test fnTypeCallReturningStruct() {
             Assert.assertEquals(908130654, R2cRun.fnTypeStructReturn())
             Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.fnTypeStructReturn() }))
+        }
+
+        test asAnyBoxReleasedWithItsStatement() {
+            Assert.assertEquals(0L, R2cRun.asAnyBoxDecl())
+            Assert.assertEquals(0L, R2cRun.asAnyBoxField())
+            Assert.assertEquals(0L, R2cRun.asAnyBoxArg())
         }
     }
 }
