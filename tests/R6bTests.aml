@@ -1,0 +1,319 @@
+namespace Tests {
+
+    // Redmine #784: a nullable primitive or enum parameter of a suspend
+    // function (`a: Int?`). V2 declared it with the non-null C type, saved
+    // and restored only its payload (dropping the null flag) and unboxed an
+    // `Int?` result, so the C didn't compile (`var_a.flags` on an int) and a
+    // null came back as a present 0.
+
+    enum R6bColor {
+        red = 0
+        green = 1
+        blue = 2
+    }
+
+    // Redmine #787: a field typed by a type parameter in a variant whose
+    // argument is an interface (`Holder<Shape>`). A store from outside the
+    // class (`h.v = new Dog()`, `h.w = ...`, `b.h.v = ...`) checked the
+    // field's declared `T`, so V2 didn't wrap the object as a Shape and the
+    // interface call through the field crashed.
+
+    interface R6bShape {
+        fun area(): Int
+    }
+
+    class R6bDog : R6bShape {
+        var a: Int = 1
+        fun area(): Int { return this.a }
+    }
+
+    class R6bSq : R6bShape {
+        var b1: Int = 7
+        var b2: Int = 2
+        fun area(): Int { return this.b2 }
+    }
+
+    class R6bHolder<T>(var v: T) {
+        var w: T? = null
+
+        fun set(x: T) {
+            this.v = x
+        }
+
+        fun setBare(x: T) {
+            v = x
+        }
+
+        fun setW(x: T?) {
+            this.w = x
+        }
+
+        fun get(): T { return this.v }
+    }
+
+    class R6bHolderBox {
+        var h: R6bHolder<R6bShape> = new R6bHolder<R6bShape>(new R6bSq())
+    }
+
+    class R6bSuspend {
+        import Am.Lang
+        import Am.Async
+
+        static var pending: Continuation? = null
+        var log: String = ""
+        var held: Int? = null
+
+        suspend fun tick(): Int {
+            suspend(cont) {
+                R6bSuspend.pending = cont
+            }
+            return 1
+        }
+
+        static fun si(v: Int?): String {
+            if (v == null) { return "n" }
+            return v!!.toString()
+        }
+
+        static fun sc(v: R6bColor?): String {
+            if (v == null) { return "n" }
+            if (v == R6bColor.red) { return "r" }
+            if (v == R6bColor.green) { return "g" }
+            return "b"
+        }
+
+        // A parameter and a local, read before and after two suspensions,
+        // with `??` and `!!`, a null local assigned after a suspension, and
+        // the parameter itself reassigned.
+        suspend fun ints(a: Int?): Int? {
+            var l: Int? = a
+            var s = R6bSuspend.si(a) + R6bSuspend.si(l)
+            var k = this.tick()
+            var n: Int? = null
+            s = s + "/" + R6bSuspend.si(a) + R6bSuspend.si(l) + R6bSuspend.si(n) + (a ?? -1).toString()
+            if (l != null) {
+                s = s + "!" + (l!! + 1).toString()
+            }
+            k = this.tick()
+            n = a
+            s = s + "/" + R6bSuspend.si(n)
+            this.log = this.log + s + " "
+            return a
+        }
+
+        // An Int? argument handed on to another suspend function.
+        suspend fun relay(a: Int?): Int? {
+            var k = this.tick()
+            var r = this.ints(a)
+            this.log = this.log + "=" + R6bSuspend.si(r) + " "
+            return r
+        }
+
+        suspend fun reassign(a: Int?): Int? {
+            var k = this.tick()
+            if (a == null) {
+                a = 40
+            } else {
+                a = null
+            }
+            k = this.tick()
+            return a
+        }
+
+        suspend fun longs(a: Long?): Long? {
+            var l: Long? = a
+            var k = this.tick()
+            var t = "n"
+            if (a != null) { t = (a!! * 2L).toString() }
+            this.log = this.log + t + (l ?? 9L).toString() + " "
+            return l
+        }
+
+        suspend fun shorts(a: Short?, b: Byte?): Int {
+            var k = this.tick()
+            var r = 0
+            if (a != null) { r = r + a!!.toInt() }
+            if (b != null) { r = r + b!!.toInt() * 100 }
+            return r
+        }
+
+        suspend fun unsigned(a: UInt?, b: UByte?, c: UShort?, d: ULong?): String {
+            var k = this.tick()
+            var s = ""
+            if (a == null) { s = s + "n" } else { s = s + a!!.toString() }
+            if (b == null) { s = s + "n" } else { s = s + b!!.toString() }
+            if (c == null) { s = s + "n" } else { s = s + c!!.toString() }
+            if (d == null) { s = s + "n" } else { s = s + d!!.toString() }
+            return s
+        }
+
+        suspend fun bools(a: Bool?): Bool? {
+            var l: Bool? = a
+            var k = this.tick()
+            var s = "n"
+            if (a != null) {
+                if (a!!) { s = "t" } else { s = "f" }
+            }
+            if (a ?? true) { s = s + "T" } else { s = s + "F" }
+            this.log = this.log + s + " "
+            return l
+        }
+
+        suspend fun floats(a: Float?, b: Double?): String {
+            var k = this.tick()
+            var s = ""
+            if (a == null) { s = s + "n" } else { s = s + (a!! * 2.0F).toInt().toString() }
+            if (b == null) { s = s + "n" } else { s = s + (b!! * 2.0).toInt().toString() }
+            return s
+        }
+
+        suspend fun colors(a: R6bColor?): R6bColor? {
+            var l: R6bColor? = a
+            var s = R6bSuspend.sc(a)
+            var k = this.tick()
+            s = s + R6bSuspend.sc(a) + R6bSuspend.sc(l) + R6bSuspend.sc(a ?? R6bColor.blue)
+            this.log = this.log + s + " "
+            return l
+        }
+
+        static suspend fun twice(a: Int?): Int? {
+            var k = 0
+            if (a == null) { return null }
+            return a!! * 2
+        }
+
+        suspend fun drive() {
+            var r = this.relay(7)
+            this.log = this.log + "<" + R6bSuspend.si(r) + " "
+            r = this.relay(null)
+            this.log = this.log + "<" + R6bSuspend.si(r) + " "
+            var plain = 5
+            this.held = this.reassign(null)
+            this.log = this.log + R6bSuspend.si(this.held) + " "
+            this.held = this.reassign(plain)
+            this.log = this.log + R6bSuspend.si(this.held) + " "
+            var rl = this.longs(21L)
+            rl = this.longs(null)
+            this.log = this.log + "L" + (rl ?? 3L).toString() + " "
+            var sh = this.shorts(3 as Short, 2 as Byte)
+            this.log = this.log + sh.toString() + " "
+            sh = this.shorts(null, null)
+            this.log = this.log + sh.toString() + " "
+            this.log = this.log + this.unsigned(1UI, 2UB, 3US, 4UL) + " " + this.unsigned(null, null, null, null) + " "
+            var rb = this.bools(false)
+            rb = this.bools(null)
+            this.log = this.log + this.floats(1.5F, 2.5) + this.floats(null, null) + " "
+            var rc = this.colors(R6bColor.green)
+            this.log = this.log + "<" + R6bSuspend.sc(rc) + " "
+            rc = this.colors(null)
+            this.log = this.log + "<" + R6bSuspend.sc(rc) + " "
+            this.log = this.log + R6bSuspend.si(R6bSuspend.twice(4)) + R6bSuspend.si(R6bSuspend.twice(null))
+        }
+
+        // Root calls from a non-suspend function, a literal null among them.
+        suspend fun rootEntry(a: Int?, c: R6bColor?) {
+            var k = this.tick()
+            this.log = this.log + R6bSuspend.si(a) + R6bSuspend.sc(c)
+        }
+
+        static fun pump() {
+            var guard = 0
+            while (R6bSuspend.pending != null && guard < 200) {
+                var c = R6bSuspend.pending
+                R6bSuspend.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard++
+            }
+        }
+
+        static fun runDrive(): String {
+            var t = new R6bSuspend()
+            t.drive()
+            R6bSuspend.pump()
+            return t.log
+        }
+
+        static fun runRoot(): String {
+            var t = new R6bSuspend()
+            t.rootEntry(null, null)
+            R6bSuspend.pump()
+            var x: Int? = 6
+            t.rootEntry(x, R6bColor.blue)
+            R6bSuspend.pump()
+            return t.log
+        }
+    }
+
+    class R6bTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        private static fun checkDrive() {
+            Assert.assertEquals("77/77n7!8/7 =7 <7 nn/nnn-1/n =n <n 40 n 4221 n9 L3 203 0 1234 nnnn fF nT 35nn gggg <g nnnb <n 8n", R6bSuspend.runDrive())
+        }
+
+        test nullablePrimitiveAndEnumParametersOfSuspendFunctions() {
+            R6bTests.checkDrive()
+        }
+
+        test nullableParametersOfARootSuspendCall() {
+            Assert.assertEquals("nn6b", R6bSuspend.runRoot())
+        }
+
+        test nullableParametersOfSuspendFunctionsDoNotLeak() {
+            R6bTests.checkDrive()
+            var before = Arc.getAllocationCount()
+            var n = 0
+            while (n < 3) {
+                R6bSuspend.runDrive()
+                R6bSuspend.runRoot()
+                n++
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+        private static fun holderLog(): String {
+            var s = ""
+            var h = new R6bHolder<R6bShape>(new R6bSq())
+            s = s + h.v.area().toString() + h.get().area().toString()
+            h.set(new R6bDog())
+            s = s + h.v.area().toString()
+            h.setBare(new R6bSq())
+            s = s + h.v.area().toString()
+            h.v = new R6bDog()
+            s = s + h.v.area().toString() + h.get().area().toString()
+            h.w = new R6bSq()
+            s = s + h.w!!.area().toString()
+            var d = new R6bDog()
+            h.w = d
+            s = s + h.w!!.area().toString()
+            h.setW(new R6bSq())
+            s = s + h.w!!.area().toString()
+            var b = new R6bHolderBox()
+            s = s + b.h.v.area().toString()
+            b.h.v = new R6bDog()
+            s = s + b.h.v.area().toString()
+            var sh: R6bShape = h.get()
+            s = s + sh.area().toString()
+            var dh = new R6bHolder<R6bDog>(new R6bDog())
+            dh.v = new R6bDog()
+            dh.v.a = 5
+            s = s + dh.v.area().toString()
+            return s
+        }
+
+        test genericFieldOfAnInterfaceVariant() {
+            Assert.assertEquals("2212112122115", R6bTests.holderLog())
+        }
+
+        test genericFieldOfAnInterfaceVariantDoesNotLeak() {
+            R6bTests.holderLog()
+            var before = Arc.getAllocationCount()
+            R6bTests.holderLog()
+            R6bTests.holderLog()
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
