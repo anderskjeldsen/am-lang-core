@@ -1,0 +1,113 @@
+namespace R2dNames {
+
+    // Redmine #757: classes named like core type parameters (HashMap<K, V>,
+    // List<T>). In V2, `K` inside HashMap was looked up as this class, and
+    // HashMap and MapEntry were told to import R2dNames. A type parameter
+    // shadows every class name, as in v1.
+    class K {
+        import Am.Lang
+
+        var n: Int = 7
+    }
+
+    class V {
+        import Am.Lang
+
+        var m: Int = 8
+    }
+
+    class T {
+        import Am.Lang
+
+        var z: Int = 9
+    }
+
+    // A type parameter named like a class of the same namespace.
+    class R2dBox<K> {
+        import Am.Lang
+
+        var item: K? = null
+
+        fun put(k: K) {
+            this.item = k
+        }
+
+        fun get(): K {
+            return this.item!!
+        }
+
+        fun echo<T>(t: T): T {
+            var x: T = t
+            return x
+        }
+    }
+
+    class R2dTypeParamNameTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        test aClassNamedLikeACoreTypeParameterDoesNotBreakHashMap() {
+            var h = new HashMap<String, Int>()
+            h.set("a", 1)
+            h.set("b", 2)
+            Assert.assertEquals(1, h.get("a"))
+            Assert.assertEquals(2, h.get("b"))
+            var l = new List<String>()
+            l.add("x")
+            Assert.assertEquals("x", l.get(0))
+            Assert.assertEquals(7, new K().n)
+            Assert.assertEquals(8, new V().m)
+            Assert.assertEquals(9, new T().z)
+        }
+
+        test aTypeParameterShadowsAClassOfItsNamespace() {
+            var b = new R2dBox<String>()
+            b.put("hello")
+            Assert.assertEquals("hello", b.get())
+            Assert.assertEquals("tw", b.echo<String>("tw"))
+            // A variant whose argument is a class named like a core type
+            // parameter. (`R2dBox<K>`, K being both its parameter and a class
+            // of its namespace, is a NullPointerException in v1: #768.)
+            var vb = new R2dBox<V>()
+            var v = new V()
+            v.m = 3
+            vb.put(v)
+            Assert.assertEquals(3, vb.get().m)
+        }
+    }
+
+    // Redmine #696: V2's stack-trace frames had no line ("Exception thrown in
+    // class X"); v1's are "Exception thrown in class X on line N" for the throw
+    // and "... in class X on line N" for each call it passes through.
+    // THE LINE NUMBERS BELOW ARE THIS FILE'S: keep the functions where they are.
+    class R2dTraceThrower {
+        import Am.Lang
+
+        static fun fail(): Int {
+            throw new Exception("r2d trace")
+        }
+
+        static fun failVia(): Int {
+            var n = R2dTraceThrower.fail()
+            return n
+        }
+    }
+
+    class R2dTraceTests {
+        import Am.Lang
+        import Am.Tests
+
+        test stackTraceFramesCarryTheirLines() {
+            var trace: String[] = new String[0]
+            try {
+                R2dTraceThrower.failVia()
+            } catch (e: Exception) {
+                trace = e.getStackTrace()
+            }
+            Assert.assertTrue(trace.length() >= 2UI)
+            Assert.assertEquals("Exception thrown in class R2dNames.R2dTraceThrower on line 88", trace[0])
+            Assert.assertEquals("... in class R2dNames.R2dTraceThrower on line 92", trace[1])
+        }
+    }
+}
