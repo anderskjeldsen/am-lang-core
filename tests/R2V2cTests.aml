@@ -76,4 +76,38 @@ namespace R2dNames {
             Assert.assertEquals(3, vb.get().m)
         }
     }
+
+    // Redmine #696: V2's stack-trace frames had no line ("Exception thrown in
+    // class X"); v1's are "Exception thrown in class X on line N" for the throw
+    // and "... in class X on line N" for each call it passes through.
+    // THE LINE NUMBERS BELOW ARE THIS FILE'S: keep the functions where they are.
+    class R2dTraceThrower {
+        import Am.Lang
+
+        static fun fail(): Int {
+            throw new Exception("r2d trace")
+        }
+
+        static fun failVia(): Int {
+            var n = R2dTraceThrower.fail()
+            return n
+        }
+    }
+
+    class R2dTraceTests {
+        import Am.Lang
+        import Am.Tests
+
+        test stackTraceFramesCarryTheirLines() {
+            var trace: String[] = new String[0]
+            try {
+                R2dTraceThrower.failVia()
+            } catch (e: Exception) {
+                trace = e.getStackTrace()
+            }
+            Assert.assertTrue(trace.length() >= 2UI)
+            Assert.assertEquals("Exception thrown in class R2dNames.R2dTraceThrower on line 88", trace[0])
+            Assert.assertEquals("... in class R2dNames.R2dTraceThrower on line 92", trace[1])
+        }
+    }
 }
