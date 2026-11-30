@@ -1,4 +1,4 @@
-namespace TestsV1 {
+namespace Tests {
 
     interface R2aShape {
         fun area(): Int
@@ -20,10 +20,9 @@ namespace TestsV1 {
 
     // An if value with an interface branch and a class branch is the
     // interface, whichever branch comes first; the class branch is wrapped in
-    // the interface's object. v1 stored it bare and the call crashed (#760).
-    // Here, not in tests/, because V2 has the same bug (#765); move it into
-    // tests/ once V2 passes it.
-    class R2V1OnlyTests {
+    // the interface's object. v1 stored it bare and the call crashed (#760),
+    // V2 too (#765). Moved here from tests-v1-only once V2 passed it.
+    class R2aIfaceBranchTests {
         import Am.Lang
         import Am.Lang.Diagnostics
         import Am.Tests
@@ -58,47 +57,47 @@ namespace TestsV1 {
 
         test anInterfaceBranchThenAClassBranch() {
             var sp: R2aShape = new R2aRect(2, 5)
-            Assert.assertEquals(9, R2V1OnlyTests.ifaceFirst(false, sp))
-            Assert.assertEquals(10, R2V1OnlyTests.ifaceFirst(true, sp))
+            Assert.assertEquals(9, R2aIfaceBranchTests.ifaceFirst(false, sp))
+            Assert.assertEquals(10, R2aIfaceBranchTests.ifaceFirst(true, sp))
         }
 
         test aClassBranchThenAnInterfaceBranch() {
             var sp: R2aShape = new R2aRect(2, 5)
-            Assert.assertEquals(9, R2V1OnlyTests.classFirst(true, sp))
-            Assert.assertEquals(10, R2V1OnlyTests.classFirst(false, sp))
+            Assert.assertEquals(9, R2aIfaceBranchTests.classFirst(true, sp))
+            Assert.assertEquals(10, R2aIfaceBranchTests.classFirst(false, sp))
         }
 
         test aDeclaredInterfaceSlot() {
             var sp: R2aShape = new R2aRect(3, 5)
-            Assert.assertEquals(16, R2V1OnlyTests.declared(false, sp))
-            Assert.assertEquals(15, R2V1OnlyTests.declared(true, sp))
+            Assert.assertEquals(16, R2aIfaceBranchTests.declared(false, sp))
+            Assert.assertEquals(15, R2aIfaceBranchTests.declared(true, sp))
         }
 
         test nestedIfValues() {
             var sp: R2aShape = new R2aRect(1, 4)
-            Assert.assertEquals(25, R2V1OnlyTests.nested(0, sp))
-            Assert.assertEquals(4, R2V1OnlyTests.nested(1, sp))
-            Assert.assertEquals(14, R2V1OnlyTests.nested(2, sp))
+            Assert.assertEquals(25, R2aIfaceBranchTests.nested(0, sp))
+            Assert.assertEquals(4, R2aIfaceBranchTests.nested(1, sp))
+            Assert.assertEquals(14, R2aIfaceBranchTests.nested(2, sp))
         }
 
         test aNullableInterfaceBranch() {
-            Assert.assertEquals(36, R2V1OnlyTests.nullable(true, null))
-            Assert.assertEquals(-1, R2V1OnlyTests.nullable(false, null))
+            Assert.assertEquals(36, R2aIfaceBranchTests.nullable(true, null))
+            Assert.assertEquals(-1, R2aIfaceBranchTests.nullable(false, null))
             var sp: R2aShape = new R2aRect(2, 3)
-            Assert.assertEquals(6, R2V1OnlyTests.nullable(false, sp))
+            Assert.assertEquals(6, R2aIfaceBranchTests.nullable(false, sp))
         }
 
         test nothingLeaks() {
             var sp: R2aShape = new R2aRect(2, 5)
             var before = Arc.getAllocationCount()
-            R2V1OnlyTests.ifaceFirst(false, sp)
-            R2V1OnlyTests.ifaceFirst(true, sp)
-            R2V1OnlyTests.classFirst(true, sp)
-            R2V1OnlyTests.classFirst(false, sp)
-            R2V1OnlyTests.declared(false, sp)
-            R2V1OnlyTests.nested(0, sp)
-            R2V1OnlyTests.nested(2, sp)
-            R2V1OnlyTests.nullable(true, sp)
+            R2aIfaceBranchTests.ifaceFirst(false, sp)
+            R2aIfaceBranchTests.ifaceFirst(true, sp)
+            R2aIfaceBranchTests.classFirst(true, sp)
+            R2aIfaceBranchTests.classFirst(false, sp)
+            R2aIfaceBranchTests.declared(false, sp)
+            R2aIfaceBranchTests.nested(0, sp)
+            R2aIfaceBranchTests.nested(2, sp)
+            R2aIfaceBranchTests.nullable(true, sp)
             Assert.assertEquals(before, Arc.getAllocationCount())
         }
     }

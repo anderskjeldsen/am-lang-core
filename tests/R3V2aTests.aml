@@ -1,0 +1,292 @@
+namespace Tests {
+
+    // Round 3, V2 if/when value typing (v1 is the reference):
+    // #766 a local declared as an interface but initialised with a class
+    // (`var sp: Shape = new B()`) is that interface as a branch of an if/when
+    // value; V2 typed the value as B and called B's method on the other
+    // branch's object;
+    // #772 an if/when value of struct type whose branch suspends, and an
+    // if value (struct, Int, String, Int?) passed as an argument before one
+    // that suspends: V2 kept its temp in the C frame and read it after the
+    // resume from a fresh one.
+
+    interface R3bShape {
+        fun area(): Int
+    }
+
+    class R3bSquare(var side: Int) : R3bShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.side * this.side
+        }
+        fun side2(): Int {
+            return this.side * 2
+        }
+    }
+
+    class R3bRect(var w: Int, var h: Int) : R3bShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.w * this.h
+        }
+    }
+
+    struct R3bPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R3bLocalTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun localFirst(c: Bool): Int {
+            var sp: R3bShape = new R3bRect(2, 5)
+            var v = if (c) sp else new R3bSquare(3)
+            return v.area()
+        }
+
+        static fun localSecond(c: Bool): Int {
+            var sp: R3bShape = new R3bRect(2, 5)
+            var v: R3bShape = if (c) new R3bSquare(3) else sp
+            return v.area()
+        }
+
+        static fun inline(c: Bool): Int {
+            var sp: R3bShape = new R3bRect(2, 5)
+            return (if (c) sp else new R3bSquare(4)).area()
+        }
+
+        static fun twoLocals(c: Bool): Int {
+            var a: R3bShape = new R3bRect(1, 7)
+            var b: R3bShape = new R3bSquare(2)
+            var v = if (c) a else b
+            return v.area()
+        }
+
+        static fun localAndParam(c: Bool, p: R3bShape): Int {
+            var a: R3bShape = new R3bRect(1, 7)
+            var v = if (c) a else p
+            return v.area()
+        }
+
+        static fun whenValue(k: Int): Int {
+            var sp: R3bShape = new R3bRect(3, 3)
+            var v = when (k) {
+                0 -> sp
+                1 -> new R3bSquare(5)
+                else -> new R3bRect(2, 8)
+            }
+            return v.area()
+        }
+
+        // Two class locals: the value keeps the class, its own methods work.
+        static fun sameClass(c: Bool): Int {
+            var a = new R3bSquare(3)
+            var b = new R3bSquare(6)
+            var v = if (c) a else b
+            return v.side2()
+        }
+
+        test anInterfaceLocalHoldingAClassIsTheInterface() {
+            Assert.assertEquals(10, R3bLocalTests.localFirst(true))
+            Assert.assertEquals(9, R3bLocalTests.localFirst(false))
+            Assert.assertEquals(9, R3bLocalTests.localSecond(true))
+            Assert.assertEquals(10, R3bLocalTests.localSecond(false))
+            Assert.assertEquals(10, R3bLocalTests.inline(true))
+            Assert.assertEquals(16, R3bLocalTests.inline(false))
+        }
+
+        test twoInterfaceLocalsOfDifferentClasses() {
+            Assert.assertEquals(7, R3bLocalTests.twoLocals(true))
+            Assert.assertEquals(4, R3bLocalTests.twoLocals(false))
+            var p: R3bShape = new R3bSquare(3)
+            Assert.assertEquals(7, R3bLocalTests.localAndParam(true, p))
+            Assert.assertEquals(9, R3bLocalTests.localAndParam(false, p))
+        }
+
+        test aWhenValueWithAnInterfaceLocal() {
+            Assert.assertEquals(9, R3bLocalTests.whenValue(0))
+            Assert.assertEquals(25, R3bLocalTests.whenValue(1))
+            Assert.assertEquals(16, R3bLocalTests.whenValue(2))
+        }
+
+        test twoLocalsOfOneClassStayThatClass() {
+            Assert.assertEquals(6, R3bLocalTests.sameClass(true))
+            Assert.assertEquals(12, R3bLocalTests.sameClass(false))
+        }
+
+        test interfaceLocalBranchesLeakNothing() {
+            var p: R3bShape = new R3bSquare(3)
+            R3bLocalTests.localFirst(false)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 3) {
+                R3bLocalTests.localFirst(true)
+                R3bLocalTests.localFirst(false)
+                R3bLocalTests.localSecond(true)
+                R3bLocalTests.localSecond(false)
+                R3bLocalTests.inline(false)
+                R3bLocalTests.twoLocals(true)
+                R3bLocalTests.localAndParam(false, p)
+                R3bLocalTests.whenValue(0)
+                R3bLocalTests.whenValue(2)
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+
+    // #772: a struct-valued if/when whose chosen branch suspends; the value
+    // must survive the resume.
+    class R3bSuspendTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var result: Int = 0
+        var log: String = ""
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                R3bSuspendTests.pending = cont
+            }
+            return 1
+        }
+
+        suspend fun makePt(n: Int): R3bPt {
+            var p = this.park()
+            var r: R3bPt = { x: n, y: n + p }
+            return r
+        }
+
+        suspend fun ifThenSuspends(c: Bool) {
+            var q: R3bPt = { x: 7, y: 8 }
+            var v = if (c) this.makePt(3) else q
+            var p2 = this.park()
+            this.result = v.x * 10 + v.y + p2 * 0
+            this.log = this.log + "i" + v.x.toString() + v.y.toString()
+        }
+
+        suspend fun ifElseSuspends(c: Bool) {
+            var q: R3bPt = { x: 5, y: 6 }
+            var v: R3bPt = if (c) q else this.makePt(2)
+            var p2 = this.park()
+            q.x = 9
+            this.result = v.x * 10 + v.y + p2 * 0
+            this.log = this.log + "e" + v.x.toString() + v.y.toString()
+        }
+
+        suspend fun whenSuspends(k: Int) {
+            var q: R3bPt = { x: 1, y: 2 }
+            var v = when (k) {
+                0 -> q
+                1 -> this.makePt(4)
+                else -> this.makePt(6)
+            }
+            var p2 = this.park()
+            this.result = v.x * 10 + v.y + p2 * 0
+            this.log = this.log + "w" + v.x.toString() + v.y.toString()
+        }
+
+        suspend fun park5(): Int {
+            suspend(cont) {
+                R3bSuspendTests.pending = cont
+            }
+            return 5
+        }
+
+        static fun sumPt(p: R3bPt, k: Int): Int {
+            return p.x * 100 + p.y * 10 + k
+        }
+
+        static fun sumInt(a: Int, k: Int): Int {
+            return a * 10 + k
+        }
+
+        static fun sumStr(a: String, k: Int): String {
+            return a + k.toString()
+        }
+
+        static fun sumNullable(a: Int?, k: Int): Int {
+            if (a == null) { return k }
+            return a!! * 10 + k
+        }
+
+        suspend fun argsBeforeASuspension(c: Bool) {
+            var q: R3bPt = { x: 1, y: 2 }
+            var p: R3bPt = { x: 3, y: 4 }
+            var a = 3
+            var b = 4
+            var s1 = "a" + "x"
+            var s2 = "b" + "y"
+            var n: Int? = 6
+            var r = R3bSuspendTests.sumPt(if (c) q else p, this.park5())
+            r = r * 100 + R3bSuspendTests.sumInt(if (c) a else b, this.park5())
+            r = r * 100 + R3bSuspendTests.sumNullable(if (c) n else null, this.park5())
+            this.result = r
+            this.log = R3bSuspendTests.sumStr(if (c) s1 else s2, this.park5())
+        }
+
+        private static fun drive() {
+            var guard = 0
+            while (R3bSuspendTests.pending != null && guard < 100) {
+                var c = R3bSuspendTests.pending
+                R3bSuspendTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard++
+            }
+        }
+
+        test aStructIfValueWhoseThenBranchSuspends() {
+            var t = new R3bSuspendTests()
+            t.ifThenSuspends(true)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(34, t.result)
+            t.ifThenSuspends(false)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(78, t.result)
+            Assert.assertEquals("i34i78", t.log)
+        }
+
+        test aStructIfValueWhoseElseBranchSuspends() {
+            var t = new R3bSuspendTests()
+            t.ifElseSuspends(false)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(23, t.result)
+            t.ifElseSuspends(true)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(56, t.result)
+            Assert.assertEquals("e23e56", t.log)
+        }
+
+        test ifValuesPassedBeforeASuspendingArgument() {
+            var t = new R3bSuspendTests()
+            t.argsBeforeASuspension(true)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(1253565, t.result)
+            Assert.assertEquals("ax5", t.log)
+            t.argsBeforeASuspension(false)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(3454505, t.result)
+            Assert.assertEquals("by5", t.log)
+        }
+
+        test aStructWhenValueWhoseBranchSuspends() {
+            var t = new R3bSuspendTests()
+            t.whenSuspends(1)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(45, t.result)
+            t.whenSuspends(2)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(67, t.result)
+            t.whenSuspends(0)
+            R3bSuspendTests.drive()
+            Assert.assertEquals(12, t.result)
+            Assert.assertEquals("w45w67w12", t.log)
+        }
+    }
+}
