@@ -1,0 +1,193 @@
+namespace R3cNames {
+
+    // Redmine #769: a class named like a generic function's type parameter.
+    // In V2, a call chained on `b.echo<String>(x)` looked the unsubstituted
+    // `T` up from the caller and dispatched on this class.
+    class T {
+        import Am.Lang
+
+        var z: Int = 4
+    }
+
+    struct R3cPt {
+        import Am.Lang
+        var x: Int
+    }
+
+    class R3cItem {
+        import Am.Lang
+
+        var x: Int = 0
+    }
+
+    class R3cBox<K> {
+        import Am.Lang
+
+        fun echo<T>(t: T): T {
+            return t
+        }
+
+        static fun secho<T>(t: T): T {
+            return t
+        }
+
+        fun inner(): String {
+            return this.echo<String>("in").toUpperCase()
+        }
+    }
+
+    class R3cHolder<T> {
+        import Am.Lang
+
+        var b: R3cBox<Int> = new R3cBox<Int>()
+
+        fun via(t: T): T {
+            return this.b.echo<T>(t)
+        }
+    }
+
+    class R3cSlot {
+        import Am.Lang
+
+        var a: Any = null
+    }
+
+    class R3cRun {
+        import Am.Lang
+        import Am.Collections
+
+        static fun gen<T>(t: T): String {
+            var b = new R3cBox<Int>()
+            return b.echo<T>(t).toString()
+        }
+
+        static fun make(v: Int): R3cItem {
+            var p = new R3cItem()
+            p.x = v
+            return p
+        }
+
+        static fun mkAny(v: Int): Any {
+            return R3cRun.make(v)
+        }
+
+        static fun mkStructAny(v: Int): Any {
+            var s: R3cPt = { x: v }
+            return s as Any
+        }
+
+        static fun id(a: Any): Any {
+            return a
+        }
+
+        static fun take(a: Any): Int {
+            if (a is R3cItem) { return (a as R3cItem).x }
+            if (a is R3cPt) { return (a as R3cPt).x }
+            return -1
+        }
+
+        // #771: each returns the live allocations the statement left behind
+        // (0 in v1: the Any temp holding the call's result is released with
+        // the statement; V2 held it until the block ended).
+        static fun callResultArg(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var r = R3cRun.take(R3cRun.mkAny(3))
+            var after = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            if (r != 3) { return -1L }
+            return after - before
+        }
+
+        static fun listElementArg(): Long {
+            var la = new List<Any>()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            la.add(R3cRun.make(5))
+            var r = R3cRun.take(la.get(0))
+            la.clear()
+            var after = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            if (r != 5) { return -1L }
+            return after - before
+        }
+
+        static fun mapValueArg(): Long {
+            var h = new HashMap<Int, Any>()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            h.set(1, R3cRun.make(6))
+            var r = R3cRun.take(h.get(1))
+            h.clear()
+            var after = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            if (r != 6) { return -1L }
+            return after - before
+        }
+
+        static fun structAnyArg(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var r = R3cRun.take(R3cRun.mkStructAny(7))
+            var after = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            if (r != 7) { return -1L }
+            return after - before
+        }
+
+        // The slots an Any call result goes into keep it after the temp lets go.
+        static fun resultsStayWhereTheyWereStored(): Int {
+            var la = new List<Any>()
+            la.add(R3cRun.make(1))
+            var a = R3cRun.mkAny(2)
+            var b: Any = la.get(0)
+            var s = new R3cSlot()
+            s.a = R3cRun.mkAny(3)
+            var c = R3cRun.id(R3cRun.mkAny(4))
+            la.add(R3cRun.mkAny(5))
+            la.clear()
+            var r = R3cRun.take(a) + R3cRun.take(b) * 10 + R3cRun.take(s.a) * 100 + R3cRun.take(c) * 1000
+            var n = 0
+            while (R3cRun.take(R3cRun.mkAny(n)) < 3) {
+                n++
+            }
+            if (R3cRun.mkAny(1) is R3cItem) { r = r + n * 10000 }
+            var t = "${R3cRun.take(R3cRun.mkAny(6))}"
+            if (t == "6") { r = r + 600000 }
+            return r
+        }
+    }
+
+    class R3cTests {
+        import Am.Lang
+        import Am.Tests
+
+        test chainOnAGenericFunctionsResultIgnoresAClassNamedLikeItsTypeParameter() {
+            var b = new R3cBox<String>()
+            Assert.assertEquals("TW", b.echo<String>("tw").toUpperCase())
+            Assert.assertEquals("2", b.echo<String>("ab").getLength().toString())
+            var n = b.echo<String>("xyz").getLength()
+            Assert.assertEquals(3, n)
+            Assert.assertEquals("ST", R3cBox<String>.secho<String>("st").toUpperCase())
+            Assert.assertEquals("IN", b.inner())
+            Assert.assertEquals(4, b.echo<T>(new T()).z)
+            Assert.assertEquals("hv", new R3cHolder<String>().via("hv"))
+            Assert.assertEquals("gs", R3cRun.gen<String>("gs"))
+        }
+
+        test anAnyCallResultArgumentIsReleasedWithItsStatement() {
+            Assert.assertEquals(0L, R3cRun.callResultArg())
+            Assert.assertEquals(0L, R3cRun.listElementArg())
+            Assert.assertEquals(0L, R3cRun.mapValueArg())
+            Assert.assertEquals(0L, R3cRun.structAnyArg())
+        }
+
+        test anAnyCallResultStoredAwayOutlivesItsTemp() {
+            Assert.assertEquals(634312, R3cRun.resultsStayWhereTheyWereStored())
+        }
+
+        // #773: v1's character escapes have their C values under both compilers.
+        test characterEscapes() {
+            Assert.assertEquals(7, '\a'.toInt())
+            Assert.assertEquals(8, '\b'.toInt())
+            Assert.assertEquals(27, '\e'.toInt())
+            Assert.assertEquals(12, '\f'.toInt())
+            Assert.assertEquals(11, '\v'.toInt())
+            Assert.assertEquals(63, '\?'.toInt())
+            Assert.assertEquals(34, '\"'.toInt())
+            Assert.assertEquals(65, '\x41'.toInt())
+        }
+    }
+}
