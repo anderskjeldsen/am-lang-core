@@ -1,0 +1,121 @@
+namespace R6aTests {
+
+    // Round 6 (v1) regressions:
+    // #786 `||` / `&&` directly in a string template: v1 converted the part
+    // to String inside the right operand's branch, so when the left operand
+    // decided, `"${h > 0 || h <= 0}"` passed the raw Bool to the template
+    // (segfault) and `"${h < 0 && h > 9}"` printed "". A bare name before the
+    // operator (`"${t || h < 0}"`) didn't parse, and `"${n ?? 3}"` on an
+    // Int? read an undeclared variable.
+
+    class R6aTemplateLogicTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static var calls = 0
+
+        static fun bump(r: Bool): Bool {
+            R6aTemplateLogicTests.calls = R6aTemplateLogicTests.calls + 1
+            return r
+        }
+
+        static fun name(o: Int): String {
+            return "n" + o.toString()
+        }
+
+        static fun wrap(s: String): String {
+            return "[" + s + "]"
+        }
+
+        static fun parts(h: Int): String {
+            var t = h > 0
+            var n: Int? = null
+            return "${h > 0 || h <= 0} ${h < 0 && h > 9} ${t || h < 0} ${(h < 0 || h > 9) && t} ${n ?? 3}"
+        }
+
+        test leftOperandDecides() {
+            var h = 5
+            Assert.assertEquals("true", "${h > 0 || h <= 0}")
+            Assert.assertEquals("false", "${h < 0 && h > 9}")
+            Assert.assertEquals("true", "${h > 0 || h < 0 || h == 7}")
+            Assert.assertEquals("false", "${h < 0 && h > 9 && h == 5}")
+        }
+
+        test rightOperandDecides() {
+            var h = 5
+            Assert.assertEquals("true", "${h < 0 || h > 0}")
+            Assert.assertEquals("false", "${h < 0 || h > 9}")
+            Assert.assertEquals("true", "${h > 0 && h < 9}")
+            Assert.assertEquals("false", "${h > 0 && h > 9}")
+            Assert.assertEquals("true", "${h < 0 || h > 9 || h == 5}")
+        }
+
+        test groupedAndNegated() {
+            var h = 5
+            Assert.assertEquals("true", "${(h < 0 || h > 0) && h == 5}")
+            Assert.assertEquals("false", "${(h < 0 || h > 9) && h == 5}")
+            Assert.assertEquals("false", "${!(h > 0 || h < 0)}")
+            Assert.assertEquals("true", "${!(h < 0 && h > 0)}")
+            Assert.assertEquals("false", "${!(h > 0) || h < 0}")
+        }
+
+        test bareNamesAndBools() {
+            var h = 5
+            var t = true
+            var f = false
+            var nb: Bool? = true
+            var nf: Bool? = false
+            Assert.assertEquals("true", "${t || h < 0}")
+            Assert.assertEquals("false", "${f && h > 0}")
+            Assert.assertEquals("true", "${h == 5 || f}")
+            Assert.assertEquals("true", "${nb || h < 0}")
+            Assert.assertEquals("false", "${nf && h > 0}")
+        }
+
+        test theRightOperandRunsOnlyWhenNeeded() {
+            var h = 5
+            R6aTemplateLogicTests.calls = 0
+            Assert.assertEquals("true", "${h > 0 || R6aTemplateLogicTests.bump(false)}")
+            Assert.assertEquals("false", "${h < 0 && R6aTemplateLogicTests.bump(true)}")
+            Assert.assertEquals(0, R6aTemplateLogicTests.calls)
+            Assert.assertEquals("true", "${h < 0 || R6aTemplateLogicTests.bump(true)}")
+            Assert.assertEquals("false", "${h > 0 && R6aTemplateLogicTests.bump(false)}")
+            Assert.assertEquals(2, R6aTemplateLogicTests.calls)
+        }
+
+        test withOtherParts() {
+            var h = 5
+            var e = "end"
+            Assert.assertEquals("n5 true end", "${R6aTemplateLogicTests.name(h)} ${h > 0 || h <= 0} ${e}")
+            Assert.assertEquals("n5 false end", "${R6aTemplateLogicTests.name(h)} ${h < 0 && h > 9} ${e}")
+        }
+
+        test inConcatenationAndAsArgument() {
+            var h = 5
+            Assert.assertEquals("xtrue", "x" + "${h > 0 || h < 0}")
+            Assert.assertEquals("xfalsey", "x" + "${h < 0 && h > 0}" + "y")
+            Assert.assertEquals("xtrue", "x" + (h > 0 || h < 0).toString())
+            Assert.assertEquals("[true]", R6aTemplateLogicTests.wrap("${h > 0 || h < 0}"))
+            Assert.assertEquals("[false]", R6aTemplateLogicTests.wrap("${h < 0 && h > 0}"))
+            var s: String = "${h > 0 || h < 0}"
+            Assert.assertEquals("true", s)
+        }
+
+        test coalescingInATemplate() {
+            var n: Int? = null
+            var m: Int? = 4
+            var o: String? = null
+            Assert.assertEquals("3 4 d", "${n ?? 3} ${m ?? 3} ${o ?? "d"}")
+        }
+
+        test noAllocationsLeft() {
+            var before = Arc.getAllocationCount()
+            var r = R6aTemplateLogicTests.parts(5)
+            Assert.assertEquals("true false true false 3", r)
+            r = ""
+            R6aTemplateLogicTests.parts(-5)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
