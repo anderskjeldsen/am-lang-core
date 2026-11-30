@@ -295,12 +295,15 @@ namespace Tests {
             Assert.assertTrue(n == 3)
         }
 
+        // A String `+` with a safe-chain String needs a default since #597
+        // (`"n=" + a?.me().name` is a compile error).
         test stringConcatenation() {
             var a: ScrNode? = new ScrNode()
             var z: ScrNode? = null
-            Assert.assertEquals("n=nd", "n=" + a?.me().name)
-            Assert.assertEquals("nd!", a?.me().name + "!")
-            Assert.assertEquals("<nd>", "<" + a?.name + ">")
+            Assert.assertEquals("n=nd", "n=" + (a?.me().name ?? "-"))
+            Assert.assertEquals("nd!", (a?.me().name ?? "-") + "!")
+            Assert.assertEquals("<nd>", "<" + (a?.name ?? "-") + ">")
+            Assert.assertEquals("<->", "<" + (z?.name ?? "-") + ">")
             Assert.assertEquals("<none>", "<" + (z?.name ?? "none") + ">")
             Assert.assertEquals("n=7", "n=" + (a?.n ?? 0).toString())
             Assert.assertEquals("n=0", "n=" + (a?.kid?.n ?? 0).toString())
