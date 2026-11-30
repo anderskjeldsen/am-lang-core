@@ -1,0 +1,197 @@
+namespace Tests {
+
+    // #783: an if/when value of two subclasses of a generic base is that base
+    // with its type arguments, so the base's functions (also those using T)
+    // can be called on it. V2 found the base only when the subclasses wrote
+    // the same type arguments; nested ones (`Base<List<U>>`) fell back to
+    // Object, and a call on the value failed in gcc.
+
+    class R5cBase<T> {
+        import Am.Lang
+        import Am.Collections
+        var items: List<T> = new List<T>()
+        open fun kind(): String {
+            return "base"
+        }
+        fun add(x: T) {
+            this.items.add(x)
+        }
+        fun first(): T {
+            return this.items.get(0)
+        }
+        fun count(): Int {
+            return this.items.getSize()
+        }
+    }
+
+    class R5cOne : R5cBase<Int> {
+        import Am.Lang
+        override fun kind(): String {
+            return "one"
+        }
+    }
+
+    class R5cTwo : R5cBase<Int> {
+        import Am.Lang
+        override fun kind(): String {
+            return "two"
+        }
+    }
+
+    class R5cPass<X> : R5cBase<X> {
+        import Am.Lang
+        override fun kind(): String {
+            return "pass"
+        }
+    }
+
+    class R5cMid<K, W> : R5cBase<W> {
+        import Am.Lang
+        override fun kind(): String {
+            return "mid"
+        }
+    }
+
+    class R5cLeaf<Z> : R5cMid<Bool, Z> {
+        import Am.Lang
+        override fun kind(): String {
+            return "leaf"
+        }
+    }
+
+    class R5cListA<U> : R5cBase<List<U>> {
+        import Am.Lang
+        import Am.Collections
+        override fun kind(): String {
+            return "lista"
+        }
+    }
+
+    class R5cListB<V> : R5cBase<List<V>> {
+        import Am.Lang
+        import Am.Collections
+        override fun kind(): String {
+            return "listb"
+        }
+    }
+
+    class R5cGenericBaseTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun siblings(c: Bool): String {
+            var v = if (c) new R5cOne() else new R5cTwo()
+            v.add(5)
+            var n: Int = v.first() + 10
+            return v.kind() + n.toString() + "/" + v.count().toString()
+        }
+
+        static fun genericAndPlain(c: Bool): String {
+            var v = if (c) new R5cPass<Int>() else new R5cOne()
+            v.add(3)
+            return v.kind() + v.first().toString()
+        }
+
+        static fun throughTwoLevels(c: Bool): String {
+            var v = if (c) new R5cLeaf<String>() else new R5cPass<String>()
+            v.add("s")
+            return v.kind() + v.first()
+        }
+
+        static fun nestedArguments(c: Bool): String {
+            var v = if (c) new R5cListA<Int>() else new R5cListB<Int>()
+            var l = new List<Int>()
+            l.add(7)
+            v.add(l)
+            return v.kind() + v.first().get(0).toString()
+        }
+
+        static fun whenValue(k: Int): String {
+            var v = when (k) {
+                0 -> new R5cOne()
+                1 -> new R5cTwo()
+                else -> new R5cPass<Int>()
+            }
+            v.add(k)
+            return v.kind() + v.first().toString()
+        }
+
+        static fun inline(c: Bool): String {
+            return (if (c) new R5cOne() else new R5cTwo()).kind()
+        }
+
+        test siblingsOfAGenericBaseTakeIt() {
+            Assert.assertEquals("one15/1", R5cGenericBaseTests.siblings(true))
+            Assert.assertEquals("two15/1", R5cGenericBaseTests.siblings(false))
+        }
+
+        test aGenericAndAPlainSubclass() {
+            Assert.assertEquals("pass3", R5cGenericBaseTests.genericAndPlain(true))
+            Assert.assertEquals("one3", R5cGenericBaseTests.genericAndPlain(false))
+        }
+
+        test typeArgumentsThroughTwoLevels() {
+            Assert.assertEquals("leafs", R5cGenericBaseTests.throughTwoLevels(true))
+            Assert.assertEquals("passs", R5cGenericBaseTests.throughTwoLevels(false))
+        }
+
+        test nestedTypeArguments() {
+            Assert.assertEquals("lista7", R5cGenericBaseTests.nestedArguments(true))
+            Assert.assertEquals("listb7", R5cGenericBaseTests.nestedArguments(false))
+        }
+
+        test aWhenOfGenericSubclasses() {
+            Assert.assertEquals("one0", R5cGenericBaseTests.whenValue(0))
+            Assert.assertEquals("two1", R5cGenericBaseTests.whenValue(1))
+            Assert.assertEquals("pass2", R5cGenericBaseTests.whenValue(2))
+        }
+
+        test anInlineValue() {
+            Assert.assertEquals("one", R5cGenericBaseTests.inline(true))
+            Assert.assertEquals("two", R5cGenericBaseTests.inline(false))
+        }
+
+        test genericBaseValuesLeakNothing() {
+            R5cGenericBaseTests.nestedArguments(true)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 3) {
+                R5cGenericBaseTests.siblings(true)
+                R5cGenericBaseTests.siblings(false)
+                R5cGenericBaseTests.genericAndPlain(true)
+                R5cGenericBaseTests.genericAndPlain(false)
+                R5cGenericBaseTests.throughTwoLevels(true)
+                R5cGenericBaseTests.throughTwoLevels(false)
+                R5cGenericBaseTests.nestedArguments(true)
+                R5cGenericBaseTests.nestedArguments(false)
+                R5cGenericBaseTests.whenValue(2)
+                R5cGenericBaseTests.inline(false)
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+
+    // #782: Object's own functions on an Object receiver (a typed local, a
+    // parameter, an if value of unrelated classes) still resolve now that V2
+    // checks Object receivers for missing functions.
+    class R5cObjectReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun describe(o: Object): String {
+            return o.toString()
+        }
+
+        static fun unrelated(c: Bool): String {
+            var v = if (c) new R5cOne() else new R4aDog()
+            var o: Object = v
+            return v.toString() + "/" + R5cObjectReceiverTests.describe(o) + "/" + o.equals(v).toString()
+        }
+
+        test objectFunctionsResolveOnObjectReceivers() {
+            Assert.assertEquals("Object/Object/true", R5cObjectReceiverTests.unrelated(true))
+            Assert.assertEquals("Object/Object/true", R5cObjectReceiverTests.unrelated(false))
+        }
+    }
+}
