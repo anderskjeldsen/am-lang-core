@@ -98,6 +98,44 @@ namespace Tests {
             if (d == null) { r = r + 100000000 }
             return r
         }
+
+        // #755: `a ?? b` with b an `Int?` is an `Int?`, null when both are.
+        static fun coalesceNullable(): Int {
+            var a: Int? = null
+            var b: Int? = null
+            var r = 0
+            var c = a ?? b
+            if (c == null) { r = r + 1 }
+            var c2: Int? = a ?? b
+            if (c2 == null) { r = r + 10 }
+            var k = new R2cBox()
+            k.m = null
+            var c3 = k?.m ?? a
+            if (c3 == null) { r = r + 100 }
+            var kk: R2cBox? = null
+            var c4 = kk?.m ?? a
+            if (c4 == null) { r = r + 1000 }
+            b = 4
+            var c5 = a ?? b
+            r = r + c5!! * 10000
+            k.m = 3
+            var c6 = a ?? k.m
+            r = r + c6!! * 100000
+            b = null
+            var c7 = a ?? b ?? 6
+            r = r + c7 * 1000000
+            var e1: R2cCol? = null
+            var e2: R2cCol? = null
+            var e3 = e1 ?? e2
+            if (e3 == null) { r = r + 10000000 }
+            e2 = R2cCol.green
+            var e4 = e1 ?? e2
+            if (e4 == R2cCol.green) { r = r + 100000000 }
+            a = 2
+            c2 = a ?? b
+            r = r + c2!! * 1000000000
+            return r
+        }
     }
 
     class R2cTests {
@@ -112,6 +150,11 @@ namespace Tests {
         test asAnyStoreBoxesOperand() {
             Assert.assertEquals(113513149, R2cRun.asAnyStore())
             Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.asAnyStore() }))
+        }
+
+        test coalesceOfTwoNullablesIsNullable() {
+            Assert.assertEquals(2116341111, R2cRun.coalesceNullable())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.coalesceNullable() }))
         }
     }
 }
