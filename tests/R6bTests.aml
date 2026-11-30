@@ -12,6 +12,49 @@ namespace Tests {
         blue = 2
     }
 
+    // Redmine #787: a field typed by a type parameter in a variant whose
+    // argument is an interface (`Holder<Shape>`). A store from outside the
+    // class (`h.v = new Dog()`, `h.w = ...`, `b.h.v = ...`) checked the
+    // field's declared `T`, so V2 didn't wrap the object as a Shape and the
+    // interface call through the field crashed.
+
+    interface R6bShape {
+        fun area(): Int
+    }
+
+    class R6bDog : R6bShape {
+        var a: Int = 1
+        fun area(): Int { return this.a }
+    }
+
+    class R6bSq : R6bShape {
+        var b1: Int = 7
+        var b2: Int = 2
+        fun area(): Int { return this.b2 }
+    }
+
+    class R6bHolder<T>(var v: T) {
+        var w: T? = null
+
+        fun set(x: T) {
+            this.v = x
+        }
+
+        fun setBare(x: T) {
+            v = x
+        }
+
+        fun setW(x: T?) {
+            this.w = x
+        }
+
+        fun get(): T { return this.v }
+    }
+
+    class R6bHolderBox {
+        var h: R6bHolder<R6bShape> = new R6bHolder<R6bShape>(new R6bSq())
+    }
+
     class R6bSuspend {
         import Am.Lang
         import Am.Async
@@ -229,6 +272,47 @@ namespace Tests {
                 R6bSuspend.runRoot()
                 n++
             }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+        private static fun holderLog(): String {
+            var s = ""
+            var h = new R6bHolder<R6bShape>(new R6bSq())
+            s = s + h.v.area().toString() + h.get().area().toString()
+            h.set(new R6bDog())
+            s = s + h.v.area().toString()
+            h.setBare(new R6bSq())
+            s = s + h.v.area().toString()
+            h.v = new R6bDog()
+            s = s + h.v.area().toString() + h.get().area().toString()
+            h.w = new R6bSq()
+            s = s + h.w!!.area().toString()
+            var d = new R6bDog()
+            h.w = d
+            s = s + h.w!!.area().toString()
+            h.setW(new R6bSq())
+            s = s + h.w!!.area().toString()
+            var b = new R6bHolderBox()
+            s = s + b.h.v.area().toString()
+            b.h.v = new R6bDog()
+            s = s + b.h.v.area().toString()
+            var sh: R6bShape = h.get()
+            s = s + sh.area().toString()
+            var dh = new R6bHolder<R6bDog>(new R6bDog())
+            dh.v = new R6bDog()
+            dh.v.a = 5
+            s = s + dh.v.area().toString()
+            return s
+        }
+
+        test genericFieldOfAnInterfaceVariant() {
+            Assert.assertEquals("2212112122115", R6bTests.holderLog())
+        }
+
+        test genericFieldOfAnInterfaceVariantDoesNotLeak() {
+            R6bTests.holderLog()
+            var before = Arc.getAllocationCount()
+            R6bTests.holderLog()
+            R6bTests.holderLog()
             Assert.assertEquals(before, Arc.getAllocationCount())
         }
     }
