@@ -1,0 +1,104 @@
+namespace Tests {
+
+    // Round 2, V2 parsing and typing (v1 is the reference):
+    // #748 a statement on the same line after an expression-bodied lambda;
+    // #751 a group whose inner expression starts with a grouped cast;
+    // #752 `(x as Any) is T` in a template and an initializer;
+    // #758 a character literal is a UShort;
+    // #697 a call on a string literal types the local by the call's result.
+
+    class R2bNm {
+        import Am.Lang
+        var x: Int = 3
+    }
+
+    struct R2bPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R2V2aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun lambdaThenReturn(k: Int): Int {
+            var n = k
+            var f: () => Int = () => n + 1 return f()
+        }
+
+        static fun lambdaThenVar(k: Int): Int {
+            var f: (x: Int) => Int = (x) => x * 2 var r = f(k)
+            return r + 1
+        }
+
+        test aStatementAfterAnExpressionLambdaOnTheSameLineRuns() {
+            Assert.assertEquals(2, R2V2aTests.lambdaThenReturn(1))
+            Assert.assertEquals(11, R2V2aTests.lambdaThenReturn(10))
+            Assert.assertEquals(7, R2V2aTests.lambdaThenVar(3))
+        }
+
+        test aGroupStartingWithAGroupedCastIsTypedByItsOperator() {
+            var n: Any = new R2bNm()
+            var s = ((n as R2bNm).x.toString() + "!")
+            Assert.assertEquals("3!", s)
+            Assert.assertEquals("3!", ((n as R2bNm).x.toString() + "!").trim())
+            Assert.assertEquals(2, ((n as R2bNm).x.toString() + "!").length())
+            var p: R2bPt = { x: 4, y: 5 }
+            var a: Any = p as Any
+            Assert.assertEquals("4 ", ((a as R2bPt).x.toString() + " ").substring(0.toUInt(), 2.toUInt()))
+            Assert.assertEquals(9, ((a as R2bPt).x + (a as R2bPt).y))
+            Assert.assertEquals("9", ((a as R2bPt).x + 5).toString())
+        }
+
+        test aGroupedCastFollowedByIs() {
+            var n = new R2bNm()
+            Assert.assertEquals("true true false", "${(n as Any) is R2bNm} ${(5 as Any) is Int} ${(5 as Any) is R2bNm}")
+            var b = (n as Any) is R2bNm
+            Assert.assertTrue(b)
+            var b2 = (5 as Any) is String
+            Assert.assertFalse(b2)
+            var p: R2bPt = { x: 1, y: 2 }
+            var a: Any = p as Any
+            var b3 = (a as Any) is R2bPt
+            Assert.assertTrue(b3)
+            Assert.assertEquals("true", "${(a as Any) is R2bPt}")
+            var b4 = (n as Any) is R2bNm && (5 as Any) is Int
+            Assert.assertTrue(b4)
+        }
+
+        test aCharacterLiteralIsAUShort() {
+            var ch = 'a'
+            var u: UShort = 97US
+            Assert.assertEquals(u, ch)
+            var a: Any = 'b'
+            Assert.assertTrue(a is UShort)
+            Assert.assertFalse(a is Int)
+            Assert.assertEquals("98", "${a}")
+            var s = "xay"
+            Assert.assertEquals(ch, s.characterAt(1.toUInt()))
+            Assert.assertTrue(s.characterAt(1.toUInt()) == 'a')
+        }
+
+        test aCallOnAStringLiteralTypesTheLocal() {
+            var d = "0123456789abcdef".indexOfAfter("c", 0)
+            if (d < 0) { d = "0123456789ABCDEF".indexOfAfter("C", 0) }
+            Assert.assertEquals(12, d)
+            var e = "0123456789abcdef".indexOfAfter("Z", 0)
+            if (e < 0) { e = "0123456789ABCDEF".indexOfAfter("C", 0) }
+            Assert.assertEquals(12, e)
+            var len = "abc".length()
+            Assert.assertEquals(3, len + 0)
+            var la: Any = "abc".length()
+            Assert.assertTrue(la is Int)
+            Assert.assertEquals("3", "${la}")
+            var t = "  ab ".trim()
+            Assert.assertEquals("ab", t)
+            var before = Arc.getAllocationCount()
+            var d2 = "xyz".indexOfAfter("z", 0)
+            Assert.assertEquals(2, d2)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
