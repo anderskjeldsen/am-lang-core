@@ -1,0 +1,318 @@
+namespace Tests {
+
+    // Redmine #793: a safe chain whose root is the class's own field or static
+    // without `this.` (`kid?.n` in a method) rendered `__sc->n` on an aobject in
+    // v2 (a gcc error); `var k = kid` made k an int.
+    // Redmine #794: a null String? in a string template prints nothing where
+    // v1 does (a String? local or parameter, a safe link that met null) and
+    // throws v1's "Null reference: <name>" elsewhere (a field, static or call
+    // result is read through toString()); v2 segfaulted on every one.
+    // Redmine #795: `(a?.kid?.s)!!` is the chain's value, NullAssertionError on
+    // null (v2 emitted `! !` into the C).
+
+    class R10aKid {
+        import Am.Lang
+        var n: Int = 7
+        var s: String = "kid"
+        var ms: String? = null
+        var next: R10aKid? = null
+
+        override fun toString(): String {
+            return "K(" + this.s + ")"
+        }
+    }
+
+    class R10aNode {
+        import Am.Lang
+        import Am.Collections
+        var kid: R10aKid? = null
+        var items: List<Int>? = null
+        var fs: String? = null
+        static var skid: R10aKid? = null
+        static var ss: String? = null
+
+        fun coalesce(): Int {
+            var q = kid?.n ?? 1
+            return q
+        }
+
+        fun local(): Int {
+            var z = kid?.n
+            return z ?? 1
+        }
+
+        fun compare(): Bool {
+            return kid?.n == 7
+        }
+
+        fun cond(): Int {
+            if (kid?.n == 7) {
+                return 1
+            }
+            return 0
+        }
+
+        fun template(): String {
+            return "[${kid?.s}]"
+        }
+
+        fun assign(v: Int) {
+            kid?.n = v
+        }
+
+        fun compound() {
+            kid?.n += 1
+        }
+
+        fun longer(): Int {
+            return kid?.next?.n ?? 3
+        }
+
+        fun generic(): Int {
+            return items?.getSize() ?? -1
+        }
+
+        fun thisGeneric(): Int {
+            return this.items?.getSize() ?? -1
+        }
+
+        fun str(): String {
+            return kid?.s ?? "none"
+        }
+
+        fun isNull(): Bool {
+            return kid?.s == null
+        }
+
+        fun staticRoot(): Int {
+            return skid?.n ?? 2
+        }
+
+        static fun inStatic(): String {
+            return skid?.s ?? "nos"
+        }
+
+        fun inLambda(): Int {
+            var fn: () => Int = () => {
+                return this.kid?.n ?? 1
+            }
+            return fn()
+        }
+
+        fun captured(): Int {
+            var k = kid
+            var fn: () => Int = () => {
+                return k?.n ?? 1
+            }
+            return fn()
+        }
+
+        fun bareLocal(): String {
+            var k = kid
+            if (k == null) { return "null" }
+            return k.s
+        }
+
+        fun bareField(): String {
+            return "<${fs}>"
+        }
+
+        fun bareStatic(): String {
+            return "<${ss}>"
+        }
+
+        fun bareSafe(): String {
+            return "<${kid?.s}|${kid?.ms}>"
+        }
+
+        fun groupBang(): Int {
+            return (kid?.n)!! * 2
+        }
+    }
+
+    class R10aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        static fun noStr(): String? {
+            return null
+        }
+
+        static fun thrown(f: () => String): String {
+            try {
+                return f()
+            } catch (e: Exception) {
+                return "EXC " + e.message
+            }
+        }
+
+        static fun param(x: String?, y: String): String {
+            return "${x}/${y}"
+        }
+
+        test bareRootNullKid() {
+            R10aNode.skid = null
+            var o = new R10aNode()
+            Assert.assertEquals(1, o.coalesce())
+            Assert.assertEquals(1, o.local())
+            Assert.assertFalse(o.compare())
+            Assert.assertEquals(0, o.cond())
+            Assert.assertEquals("[]", o.template())
+            o.assign(9)
+            o.compound()
+            Assert.assertEquals(3, o.longer())
+            Assert.assertEquals(-1, o.generic())
+            Assert.assertEquals(-1, o.thisGeneric())
+            Assert.assertEquals("none", o.str())
+            Assert.assertTrue(o.isNull())
+            Assert.assertEquals(2, o.staticRoot())
+            Assert.assertEquals("nos", R10aNode.inStatic())
+            Assert.assertEquals(1, o.inLambda())
+            Assert.assertEquals(1, o.captured())
+            Assert.assertEquals("null", o.bareLocal())
+        }
+
+        test bareRootSetKid() {
+            var o = new R10aNode()
+            o.kid = new R10aKid()
+            o.items = new List<Int>()
+            o.items!!.add(4)
+            R10aNode.skid = new R10aKid()
+            Assert.assertEquals(7, o.coalesce())
+            Assert.assertEquals(7, o.local())
+            Assert.assertTrue(o.compare())
+            Assert.assertEquals(1, o.cond())
+            Assert.assertEquals("[kid]", o.template())
+            o.assign(9)
+            Assert.assertEquals(9, o.coalesce())
+            o.compound()
+            Assert.assertEquals(10, o.coalesce())
+            Assert.assertEquals(3, o.longer())
+            Assert.assertEquals(1, o.generic())
+            Assert.assertEquals(1, o.thisGeneric())
+            Assert.assertEquals("kid", o.str())
+            Assert.assertFalse(o.isNull())
+            Assert.assertEquals(7, o.staticRoot())
+            Assert.assertEquals("kid", R10aNode.inStatic())
+            Assert.assertEquals(10, o.inLambda())
+            Assert.assertEquals(10, o.captured())
+            Assert.assertEquals("kid", o.bareLocal())
+            R10aNode.skid = null
+        }
+
+        test templateNullStringLocal() {
+            var z: String? = null
+            Assert.assertEquals("[]", "[${z}]")
+            Assert.assertEquals("[]", "[$z]")
+            Assert.assertEquals(0, "${z}".length())
+            Assert.assertEquals("[||x]", "[$z|$z|${z}x]")
+            Assert.assertEquals("/y", R10aTests.param(null, "y"))
+            Assert.assertEquals("x/y", R10aTests.param("x", "y"))
+            z = "zz"
+            Assert.assertEquals("[zz]", "[${z}]")
+        }
+
+        test templateNullSafeChain() {
+            var a = new R10aNode()
+            Assert.assertEquals("[]", "[${a.kid?.s}]")
+            Assert.assertEquals("[]", "[${a.kid?.ms}]")
+            Assert.assertEquals("<|>", a.bareSafe())
+            a.kid = new R10aKid()
+            Assert.assertEquals("[kid]", "[${a.kid?.s}]")
+            Assert.assertEquals("[K(kid)|kid]", "[${a.kid}|${a.kid?.s}]")
+        }
+
+        // v1 reads a field, static or call result through toString(): a null
+        // one throws, as `x.toString()` does.
+        test templateNullThrowsAsV1() {
+            var a = new R10aNode()
+            var b = new R10aNode()
+            b.kid = new R10aKid()
+            R10aNode.ss = null
+            Assert.assertEquals("EXC Null reference: fs", R10aTests.thrown(() => { return "[${a.fs}]" }))
+            Assert.assertEquals("EXC Null reference: fs", R10aTests.thrown(() => { return a.bareField() }))
+            Assert.assertEquals("EXC Null reference: ss", R10aTests.thrown(() => { return "[${R10aNode.ss}]" }))
+            Assert.assertEquals("EXC Null reference: ss", R10aTests.thrown(() => { return a.bareStatic() }))
+            Assert.assertEquals("EXC Null reference: ", R10aTests.thrown(() => { return "[${R10aTests.noStr()}]" }))
+            Assert.assertEquals("EXC Null reference: ms", R10aTests.thrown(() => { return "[${b.kid?.ms}]" }))
+            Assert.assertEquals("EXC Null reference: kid", R10aTests.thrown(() => { return "[${a.kid}]" }))
+            a.fs = "f"
+            Assert.assertEquals("<f>", a.bareField())
+        }
+
+        test templateNoLeak() {
+            var a = new R10aNode()
+            a.kid = new R10aKid()
+            a.fs = "f"
+            var z: String? = null
+            var t = "[${z}|${a.kid?.s}|${a.kid}|${a.fs}]"
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                t = "[${z}|${a.kid?.s}|${a.kid}|${a.fs}]"
+            }
+            Assert.assertEquals("[|kid|K(kid)|f]", t)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test groupedSafeChainBang() {
+            var a = new R10aNode()
+            var thrown = 0
+            try {
+                var q = (a.kid?.s)!!
+                q.println()
+            } catch (e: Exception) {
+                if (e.message.startsWith("NullAssertionError")) { thrown++ }
+            }
+            try {
+                var p = (a.kid?.n)!! + 1
+                p.toString().println()
+            } catch (e: Exception) {
+                if (e.message.startsWith("NullAssertionError")) { thrown++ }
+            }
+            try {
+                var c = (a.kid)!!.s
+                c.println()
+            } catch (e: Exception) {
+                if (e.message.startsWith("NullAssertionError")) { thrown++ }
+            }
+            Assert.assertEquals(3, thrown)
+            a.kid = new R10aKid()
+            var q2 = (a.kid?.s)!!
+            Assert.assertEquals("kid", q2)
+            var p2 = (a.kid?.n)!! + 1
+            Assert.assertEquals(8, p2)
+            var r2 = "y" + (a.kid?.s)!!
+            Assert.assertEquals("ykid", r2)
+            Assert.assertEquals(3, (a.kid?.s)!!.length())
+            Assert.assertEquals("kid", (a.kid)!!.s)
+            Assert.assertEquals(14, a.groupBang())
+            Assert.assertTrue((a.kid?.n)!! == 7)
+        }
+
+        test groupedCastBang() {
+            var any: Any = new R10aKid()
+            var holder = new R10aAnyHolder()
+            holder.v = new R10aKid()
+            var c = (holder.v as R10aKid?)!!
+            Assert.assertEquals("kid", c.s)
+            var d = (holder.v as R10aKid)
+            Assert.assertEquals("kid", d.s)
+            var thrown = false
+            holder.v = null
+            try {
+                var e2 = (holder.v as R10aKid?)!!
+                e2.s.println()
+            } catch (e: Exception) {
+                thrown = e.message.startsWith("NullAssertionError")
+            }
+            Assert.assertTrue(thrown)
+        }
+    }
+
+    class R10aAnyHolder {
+        import Am.Lang
+        var v: Any = null
+    }
+}
