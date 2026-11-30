@@ -1,0 +1,272 @@
+namespace Tests {
+
+    // #777: an if/when value whose branches are two different classes has
+    // their nearest common base class (Am.Lang.Object for unrelated classes),
+    // and a call on it dispatches virtually. Both compilers typed it as the
+    // then-branch's class and ran that class's method on the other branch's
+    // object. With a declared target (a typed variable, an argument, a return
+    // value, a field) each branch must be assignable to it.
+
+    class R4aAnimal {
+        import Am.Lang
+        var legs: Int = 4
+        open fun name(): String {
+            return "animal"
+        }
+        open fun sound(): String {
+            return "..."
+        }
+    }
+
+    class R4aDog : R4aAnimal {
+        import Am.Lang
+        var bark: Int = 11
+        override fun name(): String {
+            return "dog"
+        }
+    }
+
+    class R4aCat : R4aAnimal {
+        import Am.Lang
+        var lives: Int = 9
+        override fun name(): String {
+            return "cat"
+        }
+        override fun sound(): String {
+            return "meow"
+        }
+    }
+
+    class R4aKitten : R4aCat {
+        import Am.Lang
+        override fun name(): String {
+            return "kitten"
+        }
+    }
+
+    interface R4aShape {
+        fun area(): Int
+    }
+
+    class R4aSq(var side: Int) : R4aShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.side * this.side
+        }
+        override fun toString(): String {
+            return "sq" + this.side.toString()
+        }
+    }
+
+    class R4aRect(var w: Int, var h: Int) : R4aShape {
+        import Am.Lang
+        fun area(): Int {
+            return this.w * this.h
+        }
+        override fun toString(): String {
+            return "rect" + this.w.toString() + "x" + this.h.toString()
+        }
+    }
+
+    class R4aHolder {
+        import Am.Lang
+        var shape: R4aShape? = null
+        var animal: R4aAnimal? = null
+    }
+
+    class R4aCommonBaseTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun siblings(c: Bool): String {
+            var v = if (c) new R4aDog() else new R4aCat()
+            return v.name() + "/" + v.sound() + "/" + v.legs.toString()
+        }
+
+        static fun subFirst(c: Bool): String {
+            var v = if (c) new R4aKitten() else new R4aCat()
+            return v.name() + v.lives.toString()
+        }
+
+        static fun baseFirst(c: Bool): String {
+            var v = if (c) new R4aCat() else new R4aKitten()
+            return v.name() + v.lives.toString()
+        }
+
+        static fun unrelated(c: Bool): String {
+            var o = if (c) new R4aSq(3) else new R4aDog()
+            return o.toString()
+        }
+
+        static fun unrelatedIs(c: Bool): Bool {
+            var o = if (c) new R4aSq(3) else new R4aRect(2, 5)
+            return o is R4aRect
+        }
+
+        static fun inline(c: Bool): String {
+            return (if (c) new R4aDog() else new R4aKitten()).name()
+        }
+
+        static fun whenValue(k: Int): String {
+            var v = when (k) {
+                0 -> new R4aDog()
+                1 -> new R4aCat()
+                else -> new R4aKitten()
+            }
+            return v.name()
+        }
+
+        test siblingsTakeTheirBaseAndDispatch() {
+            Assert.assertEquals("dog/.../4", R4aCommonBaseTests.siblings(true))
+            Assert.assertEquals("cat/meow/4", R4aCommonBaseTests.siblings(false))
+        }
+
+        test aClassAndItsSubclassTakeTheSuperclass() {
+            Assert.assertEquals("kitten9", R4aCommonBaseTests.subFirst(true))
+            Assert.assertEquals("cat9", R4aCommonBaseTests.subFirst(false))
+            Assert.assertEquals("cat9", R4aCommonBaseTests.baseFirst(true))
+            Assert.assertEquals("kitten9", R4aCommonBaseTests.baseFirst(false))
+        }
+
+        test unrelatedClassesAreObjects() {
+            Assert.assertEquals("sq3", R4aCommonBaseTests.unrelated(true))
+            Assert.assertEquals("Object", R4aCommonBaseTests.unrelated(false))
+            Assert.assertFalse(R4aCommonBaseTests.unrelatedIs(true))
+            Assert.assertTrue(R4aCommonBaseTests.unrelatedIs(false))
+        }
+
+        test anInlineValueDispatches() {
+            Assert.assertEquals("dog", R4aCommonBaseTests.inline(true))
+            Assert.assertEquals("kitten", R4aCommonBaseTests.inline(false))
+        }
+
+        test aWhenTakesTheBaseOfEveryBranch() {
+            Assert.assertEquals("dog", R4aCommonBaseTests.whenValue(0))
+            Assert.assertEquals("cat", R4aCommonBaseTests.whenValue(1))
+            Assert.assertEquals("kitten", R4aCommonBaseTests.whenValue(2))
+        }
+
+        test commonBaseValuesLeakNothing() {
+            R4aCommonBaseTests.siblings(true)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 3) {
+                R4aCommonBaseTests.siblings(true)
+                R4aCommonBaseTests.siblings(false)
+                R4aCommonBaseTests.subFirst(true)
+                R4aCommonBaseTests.baseFirst(false)
+                R4aCommonBaseTests.unrelated(true)
+                R4aCommonBaseTests.unrelated(false)
+                R4aCommonBaseTests.unrelatedIs(false)
+                R4aCommonBaseTests.inline(false)
+                R4aCommonBaseTests.whenValue(1)
+                R4aCommonBaseTests.whenValue(2)
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+
+    class R4aTargetTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun typedBase(c: Bool): String {
+            var a: R4aAnimal = if (c) new R4aDog() else new R4aKitten()
+            return a.name()
+        }
+
+        static fun typedInterface(c: Bool): Int {
+            var s: R4aShape = if (c) new R4aSq(3) else new R4aRect(2, 5)
+            return s.area()
+        }
+
+        static fun areaOf(s: R4aShape): Int {
+            return s.area()
+        }
+
+        static fun asArgument(c: Bool): Int {
+            return R4aTargetTests.areaOf(if (c) new R4aSq(4) else new R4aRect(1, 7))
+        }
+
+        static fun returned(c: Bool): R4aShape {
+            return if (c) new R4aSq(5) else new R4aRect(3, 4)
+        }
+
+        static fun intoFields(c: Bool): String {
+            var h = new R4aHolder()
+            h.shape = if (c) new R4aSq(2) else new R4aRect(2, 3)
+            h.animal = if (c) new R4aCat() else new R4aDog()
+            return h.shape!!.area().toString() + h.animal!!.name()
+        }
+
+        static fun whenInterface(k: Int): Int {
+            var s: R4aShape = when (k) {
+                0 -> new R4aSq(2)
+                1 -> new R4aRect(2, 4)
+                else -> new R4aSq(3)
+            }
+            return s.area()
+        }
+
+        static fun nullBranch(c: Bool): String {
+            var a: R4aAnimal? = if (c) new R4aDog() else null
+            if (a == null) { return "none" }
+            return a!!.name()
+        }
+
+        test aTypedBaseVariable() {
+            Assert.assertEquals("dog", R4aTargetTests.typedBase(true))
+            Assert.assertEquals("kitten", R4aTargetTests.typedBase(false))
+        }
+
+        test aTypedInterfaceVariable() {
+            Assert.assertEquals(9, R4aTargetTests.typedInterface(true))
+            Assert.assertEquals(10, R4aTargetTests.typedInterface(false))
+        }
+
+        test anInterfaceArgument() {
+            Assert.assertEquals(16, R4aTargetTests.asArgument(true))
+            Assert.assertEquals(7, R4aTargetTests.asArgument(false))
+        }
+
+        test anInterfaceReturnValue() {
+            Assert.assertEquals(25, R4aTargetTests.returned(true).area())
+            Assert.assertEquals(12, R4aTargetTests.returned(false).area())
+        }
+
+        test interfaceAndClassFields() {
+            Assert.assertEquals("4cat", R4aTargetTests.intoFields(true))
+            Assert.assertEquals("6dog", R4aTargetTests.intoFields(false))
+        }
+
+        test aWhenIntoAnInterfaceVariable() {
+            Assert.assertEquals(4, R4aTargetTests.whenInterface(0))
+            Assert.assertEquals(8, R4aTargetTests.whenInterface(1))
+            Assert.assertEquals(9, R4aTargetTests.whenInterface(2))
+        }
+
+        test aNullBranchIsNullable() {
+            Assert.assertEquals("dog", R4aTargetTests.nullBranch(true))
+            Assert.assertEquals("none", R4aTargetTests.nullBranch(false))
+        }
+
+        test targetValuesLeakNothing() {
+            R4aTargetTests.typedInterface(true)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 3) {
+                R4aTargetTests.typedBase(false)
+                R4aTargetTests.typedInterface(true)
+                R4aTargetTests.typedInterface(false)
+                R4aTargetTests.asArgument(true)
+                R4aTargetTests.asArgument(false)
+                R4aTargetTests.returned(false).area()
+                R4aTargetTests.intoFields(true)
+                R4aTargetTests.intoFields(false)
+                R4aTargetTests.whenInterface(1)
+                R4aTargetTests.nullBranch(true)
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
