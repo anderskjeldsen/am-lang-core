@@ -1,0 +1,26 @@
+namespace Tests {
+
+    // Redmine #767: escaped character literals have the same values under v1
+    // and V2 (v1 used to reject them with "Unexpected token n").
+    class CharLiteralEscapeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test escapes() {
+            Assert.assertEquals(10, '\n'.toInt())
+            Assert.assertEquals(9, '\t'.toInt())
+            Assert.assertEquals(13, '\r'.toInt())
+            Assert.assertEquals(0, '\0'.toInt())
+            Assert.assertEquals(92, '\\'.toInt())
+            Assert.assertEquals(39, '\''.toInt())
+            Assert.assertEquals(34, '\"'.toInt())
+            Assert.assertEquals(32, ' '.toInt())
+        }
+
+        test escapeInComparison() {
+            var s = "a\nb"
+            var c = s.characterAt(1UI)
+            Assert.assertTrue(c == '\n')
+        }
+    }
+}
