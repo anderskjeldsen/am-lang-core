@@ -1,0 +1,114 @@
+namespace R5aTests {
+
+    // Round 5 (v1) regressions:
+    // #778 `return a` / `return a ?? b` with a null Int? (or enum?) from a
+    // function returning Int: v1 returned 0 instead of throwing. Both
+    // compilers throw (v1 NullAssignmentError, V2 NullArgumentError), so
+    // the tests check only that it throws.
+
+    enum R5aColor {
+        red = 0
+        green = 1
+    }
+
+    class R5aHolder {
+        import Am.Lang
+        var n: Int? = null
+
+        fun get(): Int {
+            return this.n
+        }
+    }
+
+    class R5aReturnTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun plain(a: Int?): Int {
+            return a
+        }
+
+        static fun coalesce(a: Int?, b: Int?): Int {
+            return a ?? b
+        }
+
+        static fun maybe(a: Int?): Int? {
+            return a
+        }
+
+        static fun call(a: Int?): Int {
+            return R5aReturnTests.maybe(a)
+        }
+
+        static fun color(a: R5aColor?, b: R5aColor?): R5aColor {
+            return a ?? b
+        }
+
+        static fun lambda(a: Int?): Int {
+            var f: (x: Int) => Int = (x) => {
+                return a
+            }
+            return f(1)
+        }
+
+        test nonNullValuesReturn() {
+            Assert.assertEquals(4, R5aReturnTests.plain(4))
+            Assert.assertEquals(5, R5aReturnTests.coalesce(null, 5))
+            Assert.assertEquals(6, R5aReturnTests.coalesce(6, null))
+            Assert.assertEquals(7, R5aReturnTests.call(7))
+            Assert.assertTrue(R5aReturnTests.color(null, R5aColor.green) == R5aColor.green)
+            Assert.assertEquals(3, R5aReturnTests.lambda(3))
+            Assert.assertTrue(R5aReturnTests.maybe(null) == null)
+            var h = new R5aHolder()
+            h.n = 8
+            Assert.assertEquals(8, h.get())
+        }
+
+        test nullReturnThrows() {
+            var threw = false
+            try {
+                var v = R5aReturnTests.plain(null)
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test coalesceOfTwoNullsReturnThrows() {
+            var threw = false
+            var r = 1
+            try {
+                r = R5aReturnTests.coalesce(null, null)
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+            Assert.assertEquals(1, r)
+        }
+
+        test otherNullReturnsThrow() {
+            var count = 0
+            try {
+                var v = R5aReturnTests.call(null)
+            } catch (e: Exception) {
+                count++
+            }
+            try {
+                var c = R5aReturnTests.color(null, null)
+            } catch (e: Exception) {
+                count++
+            }
+            try {
+                var v = R5aReturnTests.lambda(null)
+            } catch (e: Exception) {
+                count++
+            }
+            try {
+                var v = new R5aHolder().get()
+            } catch (e: Exception) {
+                count++
+            }
+            Assert.assertEquals(4, count)
+        }
+    }
+}
