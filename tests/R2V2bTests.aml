@@ -1,0 +1,352 @@
+namespace Tests {
+
+    // Round-2 V2 fixes around structs, nullable structs (`Pt?`) and Any
+    // (#753, #755, #756, #759, #762, #763, #750). Each case is also run in a
+    // loop through R2cRun.leak: the allocation count must come back to where
+    // it started.
+
+    struct R2cPt {
+        import Am.Lang
+        var x: Int
+    }
+
+    enum R2cCol {
+        red = 0
+        green = 1
+    }
+
+    class R2cBox {
+        import Am.Lang
+        var n: Int = 3
+        var m: Int? = 8
+        var a: Any = null
+    }
+
+    class R2cHolder {
+        import Am.Lang
+        var q: R2cPt? = null
+
+        fun setBare(v: Int) {
+            q = { x: v }
+        }
+
+        fun setThis(v: Int) {
+            this.q = { x: v }
+        }
+    }
+
+    class R2cFnHolder {
+        import Am.Lang
+        var g: (n: Int) => R2cPt = (n) => {
+            var r: R2cPt = { x: n * 2 }
+            return r
+        }
+
+        fun viaThis(): Int {
+            var t = this.g(5)
+            return t.x
+        }
+
+        fun viaBare(): Int {
+            var t = g(6)
+            g(1)
+            this.g(1)
+            return t.x
+        }
+    }
+
+    class R2cRun {
+        import Am.Lang
+        static var sq: R2cPt? = null
+
+        static fun ptX(p: R2cPt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x
+        }
+
+        static fun mk(v: Int): R2cPt? {
+            return { x: v }
+        }
+
+        // Runs f twice to warm up, then five times; returns the change in live
+        // allocations over the five (0 when nothing leaks).
+        static fun leak(f: () => Int): Long {
+            f()
+            f()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (i = 0 until 5) {
+                f()
+            }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun take(a: Any): Int {
+            return a as Int
+        }
+
+        // #753: `var c: Any = x as Any` boxes x by its own type.
+        static fun asAnyDecl(): Int {
+            var c: Any = 5 as Any
+            var r = 0
+            if (c is Int) { r = r + (c as Int) }
+            var c2: Any = 7L as Any
+            if ((c2 as Long) == 7L) { r = r + 10 }
+            var d: Any = c as Any
+            r = r + (d as Int) * 100
+            var ni: Int? = 4
+            var e: Any = ni as Any
+            r = r + (e as Int) * 1000
+            ni = null
+            var e2: Any = ni as Any
+            if (e2 == null) { r = r + 10000 }
+            var b = new R2cBox()
+            var f: Any = b.n as Any
+            var f2: Any = b.m as Any
+            var k: Any = (b.n + 1) as Any
+            r = r + ((f as Int) + (f2 as Int) + (k as Int)) * 100000
+            var g: Any = b as Any
+            r = r + (g as R2cBox).n * 10000000
+            var s: Any = "x" as Any
+            if ((s as String) == "x") { r = r + 100000000 }
+            return r
+        }
+
+        // #753: the same through assignments and arguments.
+        static fun asAnyStore(): Int {
+            var c: Any = null
+            var d: Any = null
+            c = 9 as Any
+            d = c as Any
+            var r = d as Int
+            var ni: Int? = 4
+            d = ni as Any
+            r = r + (d as Int) * 10
+            ni = null
+            d = ni as Any
+            if (d == null) { r = r + 100 }
+            var b = new R2cBox()
+            d = b.n as Any
+            r = r + (d as Int) * 1000
+            b.m = null
+            d = b.m as Any
+            if (d == null) { r = r + 10000 }
+            b.a = (b.n + 2) as Any
+            r = r + (b.a as Int) * 100000
+            r = r + R2cRun.take(b.n as Any) * 1000000
+            var col: R2cCol? = R2cCol.green
+            d = col as Any
+            if (d is R2cCol) { r = r + 10000000 }
+            col = null
+            d = col as Any
+            if (d == null) { r = r + 100000000 }
+            return r
+        }
+
+        // #755: `a ?? b` with b an `Int?` is an `Int?`, null when both are.
+        static fun coalesceNullable(): Int {
+            var a: Int? = null
+            var b: Int? = null
+            var r = 0
+            var c = a ?? b
+            if (c == null) { r = r + 1 }
+            var c2: Int? = a ?? b
+            if (c2 == null) { r = r + 10 }
+            var k = new R2cBox()
+            k.m = null
+            var c3 = k?.m ?? a
+            if (c3 == null) { r = r + 100 }
+            var kk: R2cBox? = null
+            var c4 = kk?.m ?? a
+            if (c4 == null) { r = r + 1000 }
+            b = 4
+            var c5 = a ?? b
+            r = r + c5!! * 10000
+            k.m = 3
+            var c6 = a ?? k.m
+            r = r + c6!! * 100000
+            b = null
+            var c7 = a ?? b ?? 6
+            r = r + c7 * 1000000
+            var e1: R2cCol? = null
+            var e2: R2cCol? = null
+            var e3 = e1 ?? e2
+            if (e3 == null) { r = r + 10000000 }
+            e2 = R2cCol.green
+            var e4 = e1 ?? e2
+            if (e4 == R2cCol.green) { r = r + 100000000 }
+            a = 2
+            c2 = a ?? b
+            r = r + c2!! * 1000000000
+            return r
+        }
+
+        // #756: a struct literal assigned to an existing `Pt?` slot.
+        static fun literalIntoNullableStruct(): Int {
+            var h = new R2cHolder()
+            h.q = { x: 1 }
+            var r = R2cRun.ptX(h.q)
+            var l: R2cPt? = null
+            l = { x: 2 }
+            r = r + R2cRun.ptX(l) * 10
+            R2cRun.sq = { x: 3 }
+            r = r + R2cRun.ptX(R2cRun.sq) * 100
+            sq = { x: 4 }
+            r = r + R2cRun.ptX(sq) * 1000
+            h.setBare(5)
+            r = r + R2cRun.ptX(h.q) * 10000
+            h.setThis(6)
+            r = r + R2cRun.ptX(h.q) * 100000
+            r = r + R2cRun.ptX(R2cRun.mk(7)) * 1000000
+            var arr = new R2cPt?[2]
+            arr[1] = { x: 8 }
+            r = r + R2cRun.ptX(arr[1]) * 10000000
+            if (arr[0] == null) { r = r + 100000000 }
+            sq = null
+            return r
+        }
+
+        static fun pick(c: Bool, p: R2cPt, q: R2cPt): R2cPt {
+            return if (c) p else q
+        }
+
+        static fun mkPt(n: Int): R2cPt {
+            var r: R2cPt = { x: n }
+            return r
+        }
+
+        static fun ptOf(p: R2cPt): Int {
+            return p.x
+        }
+
+        // #759: an if/when value whose branches are structs.
+        static fun structIfValue(c: Bool): Int {
+            var p: R2cPt = { x: 1 }
+            var q: R2cPt = { x: 2 }
+            var v = if (c) p else q
+            var r = v.x
+            v.x = 5
+            r = r + q.x * 10 + p.x * 100
+            var w: R2cPt = if (!c) p else q
+            r = r + w.x * 1000
+            var u = when (c) {
+                true -> p
+                else -> q
+            }
+            r = r + u.x * 10000
+            r = r + R2cRun.pick(!c, p, q).x * 100000
+            var m = if (c) R2cRun.mkPt(3) else R2cRun.mkPt(4)
+            r = r + m.x * 1000000
+            r = r + R2cRun.ptOf(if (c) p else q) * 10000000
+            var n = if (c) p else null
+            if (n == null) { r = r + 100000000 }
+            var n2 = if (!c) p else null
+            r = r + n2!!.x * 1000000000
+            return r
+        }
+
+        static fun fnParam(h: (n: Int) => R2cPt): Int {
+            var t = h(7)
+            return t.x + h(1).x
+        }
+
+        // #762: a call through a function type returning a struct.
+        static fun fnTypeStructReturn(): Int {
+            var h: (n: Int) => R2cPt = (n) => {
+                var pr: R2cPt = { x: n }
+                return pr
+            }
+            var q = h(4)
+            var r = q.x
+            r = r + h(5).x * 10
+            var f = new R2cFnHolder()
+            var q2 = f.g(3)
+            r = r + q2.x * 100
+            h(6)
+            f.g(3)
+            r = r + f.viaThis() * 1000
+            r = r + f.viaBare() * 10000
+            r = r + R2cRun.fnParam(h) * 1000000
+            var cap: () => Int = () => {
+                var z = h(9)
+                return z.x
+            }
+            r = r + cap() * 100000000
+            return r
+        }
+
+        static fun takeAny(a: Any): Int {
+            return (a as R2cPt).x
+        }
+
+        // #750: the box `p as Any` makes is released when its statement ends,
+        // so overwriting the Any frees it inside the same function, as in v1.
+        static fun asAnyBoxDecl(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 1 }
+            var a: Any = p as Any
+            a = null
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun asAnyBoxField(): Long {
+            var h = new R2cBox()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 1 }
+            h.a = p as Any
+            p.x = 9
+            var r = R2cRun.takeAny(h.a)
+            h.a = null
+            if (r != 1) { return -1L }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun asAnyBoxArg(): Long {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var p: R2cPt = { x: 4 }
+            var r = R2cRun.takeAny(p as Any)
+            if (r != 4) { return -1L }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+    }
+
+    class R2cTests {
+        import Am.Lang
+        import Am.Tests
+
+        test asAnyDeclarationBoxesOperand() {
+            Assert.assertEquals(131514515, R2cRun.asAnyDecl())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.asAnyDecl() }))
+        }
+
+        test asAnyStoreBoxesOperand() {
+            Assert.assertEquals(113513149, R2cRun.asAnyStore())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.asAnyStore() }))
+        }
+
+        test coalesceOfTwoNullablesIsNullable() {
+            Assert.assertEquals(2116341111, R2cRun.coalesceNullable())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.coalesceNullable() }))
+        }
+
+        test structLiteralIntoNullableStructSlot() {
+            Assert.assertEquals(187654321, R2cRun.literalIntoNullableStruct())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.literalIntoNullableStruct() }))
+        }
+
+        test ifValueOfStructs() {
+            Assert.assertEquals(1124121122, R2cRun.structIfValue(false))
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.structIfValue(false) }))
+        }
+
+        test fnTypeCallReturningStruct() {
+            Assert.assertEquals(908130654, R2cRun.fnTypeStructReturn())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.fnTypeStructReturn() }))
+        }
+
+        test asAnyBoxReleasedWithItsStatement() {
+            Assert.assertEquals(0L, R2cRun.asAnyBoxDecl())
+            Assert.assertEquals(0L, R2cRun.asAnyBoxField())
+            Assert.assertEquals(0L, R2cRun.asAnyBoxArg())
+        }
+    }
+}
