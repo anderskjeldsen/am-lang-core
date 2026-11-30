@@ -35,6 +35,26 @@ namespace Tests {
         }
     }
 
+    class R2cFnHolder {
+        import Am.Lang
+        var g: (n: Int) => R2cPt = (n) => {
+            var r: R2cPt = { x: n * 2 }
+            return r
+        }
+
+        fun viaThis(): Int {
+            var t = this.g(5)
+            return t.x
+        }
+
+        fun viaBare(): Int {
+            var t = g(6)
+            g(1)
+            this.g(1)
+            return t.x
+        }
+    }
+
     class R2cRun {
         import Am.Lang
         static var sq: R2cPt? = null
@@ -223,6 +243,36 @@ namespace Tests {
             r = r + n2!!.x * 1000000000
             return r
         }
+
+        static fun fnParam(h: (n: Int) => R2cPt): Int {
+            var t = h(7)
+            return t.x + h(1).x
+        }
+
+        // #762: a call through a function type returning a struct.
+        static fun fnTypeStructReturn(): Int {
+            var h: (n: Int) => R2cPt = (n) => {
+                var pr: R2cPt = { x: n }
+                return pr
+            }
+            var q = h(4)
+            var r = q.x
+            r = r + h(5).x * 10
+            var f = new R2cFnHolder()
+            var q2 = f.g(3)
+            r = r + q2.x * 100
+            h(6)
+            f.g(3)
+            r = r + f.viaThis() * 1000
+            r = r + f.viaBare() * 10000
+            r = r + R2cRun.fnParam(h) * 1000000
+            var cap: () => Int = () => {
+                var z = h(9)
+                return z.x
+            }
+            r = r + cap() * 100000000
+            return r
+        }
     }
 
     class R2cTests {
@@ -252,6 +302,11 @@ namespace Tests {
         test ifValueOfStructs() {
             Assert.assertEquals(1124121122, R2cRun.structIfValue(false))
             Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.structIfValue(false) }))
+        }
+
+        test fnTypeCallReturningStruct() {
+            Assert.assertEquals(908130654, R2cRun.fnTypeStructReturn())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.fnTypeStructReturn() }))
         }
     }
 }
