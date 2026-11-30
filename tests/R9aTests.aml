@@ -1,0 +1,186 @@
+namespace Tests {
+
+    // Redmine #792: a compound assignment whose right side is a safe chain
+    // with a `??` folded into it (`t += a?.kid?.n ?? 1`) crashed the v1
+    // renderer ("Not implemented") for a local, and was a gcc error for a
+    // property, static or array element. V2 handled it. Each value is checked
+    // with the link null (the default) and set (the chain's value).
+
+    class R9aKid {
+        import Am.Lang
+        var n: Int = 7
+        var l: Long = 5L
+        var f: Float = 2.5F
+        var s: String = "kid"
+    }
+
+    struct R9aPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R9aNode {
+        import Am.Lang
+        var kid: R9aKid? = null
+        var v: Int = 10
+        var s: String = "n"
+        var pt: R9aPt = { x: 1, y: 2 }
+        static var st: Int = 100
+
+        fun me(): R9aNode? {
+            return this
+        }
+
+        // `this.v += ...` and an implicit `v -= ...` in a method. (A chain
+        // from an implicit-this `kid?.n` is a V2 gcc error, #793.)
+        fun bump(): Int {
+            this.v += this.me()?.kid?.n ?? 3
+            v -= this.kid?.n ?? 1
+            return v
+        }
+    }
+
+    class R9aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun withKid(): R9aNode? {
+            var a = new R9aNode()
+            a.kid = new R9aKid()
+            return a
+        }
+
+        // Every compound operator on an Int local, link null then set.
+        static fun ops(a: R9aNode?): String {
+            var r = ""
+            var t = 20
+            t += a?.kid?.n ?? 1
+            r = "${r} ${t}"
+            t -= a?.kid?.n ?? 1
+            r = "${r} ${t}"
+            t *= a?.kid?.n ?? 2
+            r = "${r} ${t}"
+            t /= a?.kid?.n ?? 2
+            r = "${r} ${t}"
+            t %= a?.kid?.n ?? 3
+            r = "${r} ${t}"
+            t |= a?.kid?.n ?? 8
+            r = "${r} ${t}"
+            t &= a?.kid?.n ?? 12
+            r = "${r} ${t}"
+            t ^= a?.kid?.n ?? 5
+            r = "${r} ${t}"
+            return r
+        }
+
+        test everyOperatorOnALocal() {
+            var a: R9aNode? = new R9aNode()
+            // 20+1=21, -1=20, *2=40, /2=20, %3=2, |8=10, &12=8, ^5=13
+            Assert.assertEquals(" 21 20 40 20 2 10 8 13", R9aTests.ops(a))
+            // 20+7=27, -7=20, *7=140, /7=20, %7=6, |7=7, &7=7, ^7=0
+            Assert.assertEquals(" 27 20 140 20 6 7 7 0", R9aTests.ops(R9aTests.withKid()))
+            // A null root as well as a null link.
+            Assert.assertEquals(" 21 20 40 20 2 10 8 13", R9aTests.ops(null))
+        }
+
+        test longFloatAndNullableTargets() {
+            var a: R9aNode? = new R9aNode()
+            var ln = 1L
+            ln += a?.kid?.l ?? 9L
+            Assert.assertEquals(10L, ln)
+            var fl = 1.0F
+            fl *= a?.kid?.f ?? 4.0F
+            Assert.assertTrue(fl == 4.0F)
+            var nt: Int? = 4
+            nt += a?.kid?.n ?? 1
+            Assert.assertEquals(5, nt!!)
+            a!!.kid = new R9aKid()
+            ln += a?.kid?.l ?? 9L
+            Assert.assertEquals(15L, ln)
+            fl *= a?.kid?.f ?? 4.0F
+            Assert.assertTrue(fl == 10.0F)
+            nt += a?.kid?.n ?? 1
+            Assert.assertEquals(12, nt!!)
+        }
+
+        test propertyStaticArrayAndStructTargets() {
+            var a: R9aNode? = new R9aNode()
+            var b = new R9aNode()
+            var arr = new Int[2]
+            R9aNode.st = 100
+            b.v += a?.kid?.n ?? 1
+            R9aNode.st += a?.kid?.n ?? 1
+            arr[0] += a?.kid?.n ?? 3
+            b.pt.x += a?.kid?.n ?? 4
+            Assert.assertEquals(11, b.v)
+            Assert.assertEquals(101, R9aNode.st)
+            Assert.assertEquals(3, arr[0])
+            Assert.assertEquals(5, b.pt.x)
+            a!!.kid = new R9aKid()
+            b.v += a?.kid?.n ?? 1
+            R9aNode.st += a?.kid?.n ?? 1
+            arr[0] += a?.kid?.n ?? 3
+            b.pt.x += a?.kid?.n ?? 4
+            Assert.assertEquals(18, b.v)
+            Assert.assertEquals(108, R9aNode.st)
+            Assert.assertEquals(10, arr[0])
+            Assert.assertEquals(12, b.pt.x)
+        }
+
+        test inAMethod() {
+            var a = new R9aNode()
+            // 10 + 3 - 1
+            Assert.assertEquals(12, a.bump())
+            a.kid = new R9aKid()
+            // 12 + 7 - 7
+            Assert.assertEquals(12, a.bump())
+        }
+
+        test stringPlusAssign() {
+            var a: R9aNode? = new R9aNode()
+            var u = "q"
+            u += a?.kid?.s ?? ""
+            Assert.assertEquals("q", u)
+            var b = new R9aNode()
+            b.s += a?.kid?.s ?? "-"
+            Assert.assertEquals("n-", b.s)
+            a!!.kid = new R9aKid()
+            u += a?.kid?.s ?? ""
+            Assert.assertEquals("qkid", u)
+            b.s += a?.kid?.s ?? "-"
+            Assert.assertEquals("n-kid", b.s)
+        }
+
+        // #597: the accepted forms of a String `+` with a safe chain.
+        test stringPlusWithADefault() {
+            var a: R9aNode? = new R9aNode()
+            Assert.assertEquals("y", "y" + (a?.kid?.s ?? ""))
+            Assert.assertEquals("x", (a?.kid?.s ?? "") + "x")
+            Assert.assertEquals("y", "y${a?.kid?.s ?? ""}")
+            a!!.kid = new R9aKid()
+            Assert.assertEquals("ykid", "y" + (a?.kid?.s ?? ""))
+            Assert.assertEquals("kidx", (a?.kid?.s ?? "") + "x")
+            Assert.assertEquals("ykid", "y${a?.kid?.s ?? ""}")
+        }
+
+        // The right side's values don't outlive the statement.
+        test noObjectsKept() {
+            var a: R9aNode? = new R9aNode()
+            a!!.kid = new R9aKid()
+            var t = 0
+            var u = ""
+            var before = Arc.getAllocationCount()
+            var i = 0
+            while (i < 50) {
+                t += a?.kid?.n ?? 1
+                u += a?.kid?.s ?? ""
+                u = ""
+                i++
+            }
+            Assert.assertEquals(0L, Arc.getAllocationCount() - before)
+            Assert.assertEquals(350, t)
+        }
+    }
+}
