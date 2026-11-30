@@ -1,0 +1,117 @@
+namespace Tests {
+
+    // Round-2 V2 fixes around structs, nullable structs (`Pt?`) and Any
+    // (#753, #755, #756, #759, #762, #763, #750). Each case is also run in a
+    // loop through R2cRun.leak: the allocation count must come back to where
+    // it started.
+
+    struct R2cPt {
+        import Am.Lang
+        var x: Int
+    }
+
+    enum R2cCol {
+        red = 0
+        green = 1
+    }
+
+    class R2cBox {
+        import Am.Lang
+        var n: Int = 3
+        var m: Int? = 8
+        var a: Any = null
+    }
+
+    class R2cRun {
+        import Am.Lang
+
+        // Runs f twice to warm up, then five times; returns the change in live
+        // allocations over the five (0 when nothing leaks).
+        static fun leak(f: () => Int): Long {
+            f()
+            f()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (i = 0 until 5) {
+                f()
+            }
+            return Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+        }
+
+        static fun take(a: Any): Int {
+            return a as Int
+        }
+
+        // #753: `var c: Any = x as Any` boxes x by its own type.
+        static fun asAnyDecl(): Int {
+            var c: Any = 5 as Any
+            var r = 0
+            if (c is Int) { r = r + (c as Int) }
+            var c2: Any = 7L as Any
+            if ((c2 as Long) == 7L) { r = r + 10 }
+            var d: Any = c as Any
+            r = r + (d as Int) * 100
+            var ni: Int? = 4
+            var e: Any = ni as Any
+            r = r + (e as Int) * 1000
+            ni = null
+            var e2: Any = ni as Any
+            if (e2 == null) { r = r + 10000 }
+            var b = new R2cBox()
+            var f: Any = b.n as Any
+            var f2: Any = b.m as Any
+            var k: Any = (b.n + 1) as Any
+            r = r + ((f as Int) + (f2 as Int) + (k as Int)) * 100000
+            var g: Any = b as Any
+            r = r + (g as R2cBox).n * 10000000
+            var s: Any = "x" as Any
+            if ((s as String) == "x") { r = r + 100000000 }
+            return r
+        }
+
+        // #753: the same through assignments and arguments.
+        static fun asAnyStore(): Int {
+            var c: Any = null
+            var d: Any = null
+            c = 9 as Any
+            d = c as Any
+            var r = d as Int
+            var ni: Int? = 4
+            d = ni as Any
+            r = r + (d as Int) * 10
+            ni = null
+            d = ni as Any
+            if (d == null) { r = r + 100 }
+            var b = new R2cBox()
+            d = b.n as Any
+            r = r + (d as Int) * 1000
+            b.m = null
+            d = b.m as Any
+            if (d == null) { r = r + 10000 }
+            b.a = (b.n + 2) as Any
+            r = r + (b.a as Int) * 100000
+            r = r + R2cRun.take(b.n as Any) * 1000000
+            var col: R2cCol? = R2cCol.green
+            d = col as Any
+            if (d is R2cCol) { r = r + 10000000 }
+            col = null
+            d = col as Any
+            if (d == null) { r = r + 100000000 }
+            return r
+        }
+    }
+
+    class R2cTests {
+        import Am.Lang
+        import Am.Tests
+
+        test asAnyDeclarationBoxesOperand() {
+            Assert.assertEquals(131514515, R2cRun.asAnyDecl())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.asAnyDecl() }))
+        }
+
+        test asAnyStoreBoxesOperand() {
+            Assert.assertEquals(113513149, R2cRun.asAnyStore())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.asAnyStore() }))
+        }
+    }
+}
