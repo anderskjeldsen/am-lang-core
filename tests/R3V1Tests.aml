@@ -1,0 +1,141 @@
+namespace R3aNames {
+
+    // Redmine #768: v1 crashed (NullPointerException) on `new R3aBox<K>()`
+    // with K both R3aBox's type parameter and a class of this namespace: the
+    // variant's substituted `K` (the class) was still taken for the
+    // parameter, so `this`'s type `R3aBox<K>` never resolved, and nesting
+    // (`R3aBox<R3aBox<K>>`) substituted the argument again on every pass.
+    class K {
+        import Am.Lang
+
+        var n: Int = 7
+    }
+
+    class R3aBox<K> {
+        import Am.Lang
+        import Am.Collections
+
+        var item: K? = null
+        var all: List<K> = new List<K>()
+
+        fun put(k: K) {
+            this.item = k
+            this.all.add(k)
+        }
+
+        fun get(): K {
+            return this.item!!
+        }
+
+        fun count(): Int {
+            return this.all.getSize()
+        }
+    }
+
+    class R3aTypeParamClassTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun fill(): Int {
+            var kb = new R3aBox<K>()
+            var k = new K()
+            k.n = 11
+            kb.put(new K())
+            kb.put(k)
+            return kb.get().n + kb.count()
+        }
+
+        test aVariantWhoseArgumentIsTheClassNamedLikeTheParameter() {
+            var kb = new R3aBox<K>()
+            kb.put(new K())
+            Assert.assertEquals(7, kb.get().n)
+            Assert.assertEquals(1, kb.count())
+            // Inside the class the parameter still wins: R3aBox<String>'s K is String.
+            var sb = new R3aBox<String>()
+            sb.put("s")
+            Assert.assertEquals("s", sb.get())
+        }
+
+        test aNestedVariantOfTheClassNamedLikeTheParameter() {
+            var kb = new R3aBox<K>()
+            kb.put(new K())
+            kb.put(new K())
+            var bb = new R3aBox<R3aBox<K>>()
+            bb.put(kb)
+            Assert.assertEquals(2, bb.get().count())
+            Assert.assertEquals(7, bb.get().get().n)
+        }
+
+        test theVariantReleasesWhatItHolds() {
+            var before = Arc.getAllocationCount()
+            Assert.assertEquals(13, R3aTypeParamClassTests.fill())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+
+    // Redmine #770: `var x: Int = a ?? b` with a and b both `Int?` rendered
+    // an undeclared temp in v1 (gcc error). `Int? ?? Int?` is an `Int?`
+    // (#744), so the store into an `Int` is the checked unbox an `Int?`
+    // local gets: it throws when both sides are null.
+    class R3aCoalesceIntoNonNullTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun plus(i: Int): Int {
+            return i + 100
+        }
+
+        static fun join(a: String?, b: String?): String {
+            var s: String = a ?? b
+            return s + "!"
+        }
+
+        test aDeclarationTakesTheFallback() {
+            var a: Int? = null
+            var b: Int? = 3
+            var x: Int = a ?? b
+            Assert.assertEquals(3, x)
+            var c: Int? = 4
+            var y: Int = c ?? b
+            Assert.assertEquals(4, y)
+        }
+
+        test anAssignmentAndAnArgumentTakeTheFallback() {
+            var a: Int? = null
+            var b: Int? = 5
+            var y: Int = 0
+            y = a ?? b
+            Assert.assertEquals(5, y)
+            Assert.assertEquals(105, R3aCoalesceIntoNonNullTests.plus(a ?? b))
+        }
+
+        test bothNullThrows() {
+            var a: Int? = null
+            var b: Int? = null
+            var caught = false
+            try {
+                var z: Int = a ?? b
+                Assert.assertEquals(-1, z)
+            } catch (e: Exception) {
+                caught = true
+            }
+            Assert.assertTrue(caught)
+        }
+
+        test aStringDeclarationTakesTheFallback() {
+            var s1: String? = null
+            var s2: String? = "str"
+            var s: String = s1 ?? s2
+            Assert.assertEquals("str", s)
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 3) {
+                R3aCoalesceIntoNonNullTests.join(null, "x")
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals("x!", R3aCoalesceIntoNonNullTests.join(null, "x"))
+            Assert.assertEquals("y!", R3aCoalesceIntoNonNullTests.join("y", "x"))
+        }
+    }
+}
