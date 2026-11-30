@@ -184,6 +184,45 @@ namespace Tests {
             sq = null
             return r
         }
+
+        static fun pick(c: Bool, p: R2cPt, q: R2cPt): R2cPt {
+            return if (c) p else q
+        }
+
+        static fun mkPt(n: Int): R2cPt {
+            var r: R2cPt = { x: n }
+            return r
+        }
+
+        static fun ptOf(p: R2cPt): Int {
+            return p.x
+        }
+
+        // #759: an if/when value whose branches are structs.
+        static fun structIfValue(c: Bool): Int {
+            var p: R2cPt = { x: 1 }
+            var q: R2cPt = { x: 2 }
+            var v = if (c) p else q
+            var r = v.x
+            v.x = 5
+            r = r + q.x * 10 + p.x * 100
+            var w: R2cPt = if (!c) p else q
+            r = r + w.x * 1000
+            var u = when (c) {
+                true -> p
+                else -> q
+            }
+            r = r + u.x * 10000
+            r = r + R2cRun.pick(!c, p, q).x * 100000
+            var m = if (c) R2cRun.mkPt(3) else R2cRun.mkPt(4)
+            r = r + m.x * 1000000
+            r = r + R2cRun.ptOf(if (c) p else q) * 10000000
+            var n = if (c) p else null
+            if (n == null) { r = r + 100000000 }
+            var n2 = if (!c) p else null
+            r = r + n2!!.x * 1000000000
+            return r
+        }
     }
 
     class R2cTests {
@@ -208,6 +247,11 @@ namespace Tests {
         test structLiteralIntoNullableStructSlot() {
             Assert.assertEquals(187654321, R2cRun.literalIntoNullableStruct())
             Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.literalIntoNullableStruct() }))
+        }
+
+        test ifValueOfStructs() {
+            Assert.assertEquals(1124121122, R2cRun.structIfValue(false))
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.structIfValue(false) }))
         }
     }
 }
