@@ -17,6 +17,18 @@ namespace Tests {
             Assert.assertTrue(k is Any)
         }
 
+        // #754: a primitive descends from Any, not Object (v2 gave Int's
+        // aclass base Object, so `i is Object` was true there).
+        test primitiveIsNotObject() {
+            var i: Int = 5
+            var d: Double = 1.5
+            var s = "x"
+            Assert.assertFalse(i is Object)
+            Assert.assertFalse(d is Object)
+            Assert.assertTrue(i is Any)
+            Assert.assertTrue(s is Object)
+        }
+
         test nullablePrimitiveLocals() {
             var n: Int? = null
             var m: Int? = 3

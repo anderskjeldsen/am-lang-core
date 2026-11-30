@@ -11,6 +11,7 @@ Changes since v0.16.0.
 
 ### Added
 
+- **PrimitiveIsTests.primitiveIsNotObject** (2026-11-30, Redmine #754). `i is Object` on an Int or a Double is false and `i is Any` true; V2 gave primitives the base Object.
 - **StructAnyBoxTests** (2026-11-29, Redmine #709). A struct stored in an Any is a copy taken at the store, read back through `(a as Struct<T>).get()`: an Any local's declaration and reassignment, an Any field, static and array element, an Any return and argument, and a struct field (`pair.p as Any`); `Struct<T>.set()` replaces the boxed value. V2 stored the struct pointer itself (gcc errors) and its `get()`/`set()` had empty bodies. The tests don't compare two boxes: v1's `Struct<T>.equals` is broken under the nothrow ABI (Redmine #713).
 
 - **StructLiteralFieldStoreTests** (2026-11-29, Redmine #707). A struct literal stored into a struct-typed field: of a struct local (`pair.p = { x: 7, y: 8 }`, with a copy taken before the store keeping its value), of a nested struct (`n.pair.q = ...`) and of an object's struct field (`h.pair.p = ...`). V2 rendered the first two as `->p = *0;`, a gcc error.
