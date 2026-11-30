@@ -1,0 +1,250 @@
+namespace R4bTests {
+
+    // Round 4 (V2) regressions:
+    // #774 a struct call result passed before a suspending argument
+    // (`sum(mk(6, 7), this.park())`): V2 kept the struct-return slot in the C
+    // frame and read it after the resume from a fresh one;
+    // #775 `return a ?? b` from an Int function and `h.v = a ?? b` into an Int
+    // property, with Int? operands: V2 rendered C gcc rejected;
+    // #776 a discarded call on a primitive or enum local or parameter
+    // (`w.toString()` as a statement): V2 dispatched it as an object.
+
+    enum R4bColor {
+        red = 0
+        green = 1
+    }
+
+    struct R4bPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class R4bSuspendTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var result: Int = 0
+        var log: String = ""
+
+        static fun mk(x: Int, y: Int): R4bPt {
+            var r: R4bPt = { x: x, y: y }
+            return r
+        }
+
+        fun mkI(x: Int, y: Int): R4bPt {
+            var r: R4bPt = { x: x, y: y }
+            return r
+        }
+
+        static fun sum(p: R4bPt, k: Int): Int {
+            return p.x * 100 + p.y * 10 + k
+        }
+
+        fun record(p: R4bPt, k: Int) {
+            this.log = this.log + R4bSuspendTests.sum(p, k).toString() + ";"
+        }
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                R4bSuspendTests.pending = cont
+            }
+            return 5
+        }
+
+        suspend fun callTemps() {
+            this.result = R4bSuspendTests.sum(R4bSuspendTests.mk(6, 7), this.park())
+            var r2 = R4bSuspendTests.sum(this.mkI(1, 2), this.park())
+            this.result = this.result * 1000 + r2
+            this.record(R4bSuspendTests.mk(3, 4), this.park())
+            this.record(this.mkI(8, 9), this.park())
+        }
+
+        private static fun drive() {
+            var guard = 0
+            while (R4bSuspendTests.pending != null && guard < 100) {
+                var c = R4bSuspendTests.pending
+                R4bSuspendTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard++
+            }
+        }
+
+        test structCallResultsPassedBeforeASuspendingArgument() {
+            var t = new R4bSuspendTests()
+            t.callTemps()
+            R4bSuspendTests.drive()
+            Assert.assertEquals(675125, t.result)
+            Assert.assertEquals("345;895;", t.log)
+            t.callTemps()
+            R4bSuspendTests.drive()
+            Assert.assertEquals(675125, t.result)
+            Assert.assertEquals("345;895;345;895;", t.log)
+        }
+    }
+
+    class R4bHolder {
+        import Am.Lang
+
+        var v: Int = 0
+        var l: Long = 0L
+        var c: R4bColor = R4bColor.red
+        var n: Int? = null
+    }
+
+    class R4bCoalesceTests {
+        import Am.Lang
+        import Am.Tests
+
+        var pv: Int = 0
+
+        static fun ret(a: Int?, b: Int?): Int {
+            return a ?? b
+        }
+
+        static fun retL(a: Long?, b: Long?): Long {
+            return a ?? b
+        }
+
+        static fun retC(a: R4bColor?, b: R4bColor?): R4bColor {
+            return a ?? b
+        }
+
+        static fun maybe(a: Int?): Int? {
+            return a
+        }
+
+        static fun retCall(a: Int?, b: Int?): Int {
+            return R4bCoalesceTests.maybe(a) ?? b
+        }
+
+        static fun retWhole(a: Int?): Int {
+            return R4bCoalesceTests.maybe(a)
+        }
+
+        fun setThis(a: Int?, b: Int?) {
+            this.pv = a ?? b
+        }
+
+        fun setBare(a: Int?, b: Int?) {
+            pv = a ?? b
+        }
+
+        test returnOfACoalesceOfNullables() {
+            var a: Int? = null
+            var b: Int? = 3
+            Assert.assertEquals(3, R4bCoalesceTests.ret(a, b))
+            Assert.assertEquals(4, R4bCoalesceTests.ret(4, b))
+            Assert.assertEquals(4, R4bCoalesceTests.ret(4, null))
+            Assert.assertEquals(9L, R4bCoalesceTests.retL(null, 9L))
+            Assert.assertTrue(R4bCoalesceTests.retC(null, R4bColor.green) == R4bColor.green)
+            Assert.assertEquals(8, R4bCoalesceTests.retCall(null, 8))
+            Assert.assertEquals(2, R4bCoalesceTests.retCall(2, 8))
+            Assert.assertEquals(6, R4bCoalesceTests.retWhole(6))
+        }
+
+        test propertyStoreOfACoalesceOfNullables() {
+            var a: Int? = null
+            var b: Int? = 3
+            var h = new R4bHolder()
+            h.v = a ?? b
+            Assert.assertEquals(3, h.v)
+            h.v = b ?? a
+            Assert.assertEquals(3, h.v)
+            var la: Long? = null
+            var lb: Long? = 11L
+            h.l = la ?? lb
+            Assert.assertEquals(11L, h.l)
+            var ca: R4bColor? = null
+            var cb: R4bColor? = R4bColor.green
+            h.c = ca ?? cb
+            Assert.assertTrue(h.c == R4bColor.green)
+            h.n = a ?? b
+            Assert.assertEquals(3, h.n!!)
+            h.n = a ?? a
+            Assert.assertTrue(h.n == null)
+            h.v = R4bCoalesceTests.maybe(7)
+            Assert.assertEquals(7, h.v)
+            var p = new R4bCoalesceTests()
+            p.setThis(null, 5)
+            Assert.assertEquals(5, p.pv)
+            p.setBare(6, null)
+            Assert.assertEquals(6, p.pv)
+        }
+
+        test propertyStoreOfTwoNullsThrows() {
+            var a: Int? = null
+            var h = new R4bHolder()
+            h.v = 1
+            var threw = false
+            try {
+                h.v = a ?? a
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+            Assert.assertEquals(1, h.v)
+        }
+    }
+
+    class R4bDiscardedCallTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        var f: Int = 3
+
+        static fun params(p: Int, q: Long, r: R4bColor) {
+            p.toString()
+            q.toString()
+            r.toString()
+        }
+
+        fun fields() {
+            this.f.toString()
+            f.toString()
+        }
+
+        static fun churn(): Int {
+            var w: Int = 5
+            w.toString()
+            var l: Long = 6L
+            l.toString()
+            var b: Bool = true
+            b.toString()
+            var u: UByte = 3UB
+            u.toString()
+            var s: Short = 2S
+            s.toString()
+            var c = R4bColor.green
+            c.toString()
+            w.toString().length()
+            R4bDiscardedCallTests.params(1, 2L, R4bColor.red)
+            var h = new R4bHolder()
+            h.v.toString()
+            new R4bDiscardedCallTests().fields()
+            var a: Int? = null
+            var bb: Int? = 4
+            var z: Int = a ?? bb
+            z.toString()
+            return w + z
+        }
+
+        test discardedCallsOnPrimitiveLocals() {
+            Assert.assertEquals(9, R4bDiscardedCallTests.churn())
+        }
+
+        test discardedCallsOnPrimitiveLocalsDoNotLeak() {
+            R4bDiscardedCallTests.churn()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                R4bDiscardedCallTests.churn()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
