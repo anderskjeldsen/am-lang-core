@@ -1,0 +1,282 @@
+namespace R5dTests {
+
+    // #785: a nullable reference flowing into a non-null reference slot is
+    // checked at run time: a return from a function with a non-null
+    // reference return type, a typed declaration, an assignment to a local,
+    // field, static or array element (NullAssignmentError), and an argument
+    // to a non-null parameter (NullArgumentError), in v1 and V2. A non-null
+    // value passes through unchanged. A return declared as a type parameter
+    // (`fun get(): T`) is not checked.
+
+    interface R5dShape {
+        fun area(): Int
+    }
+
+    class R5dFoo : R5dShape {
+        import Am.Lang
+        var k: Int = 3
+
+        override fun area(): Int {
+            return this.k
+        }
+    }
+
+    class R5dBox<T> {
+        import Am.Lang
+        var v: T? = null
+
+        fun get(): T {
+            return this.v
+        }
+    }
+
+    class R5dHolder {
+        import Am.Lang
+        var f: R5dFoo = new R5dFoo()
+        var maybe: R5dFoo? = null
+        static var st: R5dFoo = new R5dFoo()
+
+        fun field(): R5dFoo {
+            return this.maybe
+        }
+    }
+
+    class R5dReturnTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static fun plain(o: R5dFoo?): R5dFoo {
+            return o
+        }
+
+        static fun coalesce(a: R5dFoo?, b: R5dFoo?): R5dFoo {
+            return a ?? b
+        }
+
+        static fun maybe(o: R5dFoo?): R5dFoo? {
+            return o
+        }
+
+        static fun call(o: R5dFoo?): R5dFoo {
+            return R5dReturnTests.maybe(o)
+        }
+
+        static fun shape(s: R5dShape?): R5dShape {
+            return s
+        }
+
+        static fun str(s: String?): String {
+            return s
+        }
+
+        inline static fun inl(o: R5dFoo?): R5dFoo {
+            return o
+        }
+
+        static fun lambda(o: R5dFoo?): R5dFoo {
+            var f: (x: Int) => R5dFoo = (x) => {
+                return o
+            }
+            return f(1)
+        }
+
+        static fun bang(o: R5dFoo?): R5dFoo {
+            return o!!
+        }
+
+        var got: Int = 0
+        var threw: Bool = false
+
+        suspend fun susp(o: R5dFoo?): R5dFoo {
+            return o
+        }
+
+        suspend fun runSusp(o: R5dFoo?) {
+            try {
+                var r = this.susp(o)
+                this.got = r.k
+            } catch (e: Exception) {
+                this.threw = true
+            }
+        }
+
+        static fun isAssignmentError(e: Exception): Bool {
+            return e.message.startsWith("NullAssignmentError")
+        }
+
+        test nonNullValuesReturnUnchanged() {
+            var a = new R5dFoo()
+            a.k = 4
+            Assert.assertTrue(R5dReturnTests.plain(a) == a)
+            Assert.assertTrue(R5dReturnTests.coalesce(null, a) == a)
+            Assert.assertTrue(R5dReturnTests.coalesce(a, null) == a)
+            Assert.assertTrue(R5dReturnTests.call(a) == a)
+            Assert.assertEquals(4, R5dReturnTests.shape(a).area())
+            Assert.assertEquals("s", R5dReturnTests.str("s"))
+            Assert.assertTrue(R5dReturnTests.inl(a) == a)
+            Assert.assertEquals(4, R5dReturnTests.lambda(a).k)
+            Assert.assertTrue(R5dReturnTests.maybe(null) == null)
+            var h = new R5dHolder()
+            h.maybe = a
+            Assert.assertTrue(h.field() == a)
+            var t = new R5dReturnTests()
+            t.runSusp(a)
+            Assert.assertEquals(4, t.got)
+            Assert.assertFalse(t.threw)
+        }
+
+        test nullReturnsThrowNullAssignmentError() {
+            var count = 0
+            try {
+                var v = R5dReturnTests.plain(null)
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            try {
+                var v = R5dReturnTests.coalesce(null, null)
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            try {
+                var v = R5dReturnTests.call(null)
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            try {
+                var v = R5dReturnTests.shape(null)
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            try {
+                var v = R5dReturnTests.str(null)
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            try {
+                var v = new R5dHolder().field()
+            } catch (e: Exception) {
+                if (R5dReturnTests.isAssignmentError(e)) { count++ }
+            }
+            Assert.assertEquals(6, count)
+        }
+
+        test otherNullReturnsThrow() {
+            var count = 0
+            try {
+                var v = R5dReturnTests.inl(null)
+            } catch (e: Exception) {
+                count++
+            }
+            try {
+                var v = R5dReturnTests.lambda(null)
+            } catch (e: Exception) {
+                count++
+            }
+            try {
+                var v = R5dReturnTests.bang(null)
+            } catch (e: Exception) {
+                count++
+            }
+            Assert.assertEquals(3, count)
+            var t = new R5dReturnTests()
+            t.runSusp(null)
+            Assert.assertTrue(t.threw)
+        }
+
+        test typeParameterReturnIsNotChecked() {
+            var b = new R5dBox<R5dFoo>()
+            Assert.assertTrue(b.get() == null)
+            var s = new R5dBox<String?>()
+            Assert.assertTrue(s.get() == null)
+            var a = new R5dFoo()
+            b.v = a
+            Assert.assertTrue(b.get() == a)
+        }
+    }
+
+    class R5dStoreTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun take(f: R5dFoo): Int {
+            return f.k
+        }
+
+        static fun isError(e: Exception, name: String): Bool {
+            return e.message.startsWith(name)
+        }
+
+        test nonNullStoresPassThrough() {
+            var o: R5dFoo? = new R5dFoo()
+            o!!.k = 9
+            var g: R5dFoo = o
+            Assert.assertEquals(9, g.k)
+            var g2: R5dFoo = new R5dFoo()
+            g2 = o
+            Assert.assertEquals(9, g2.k)
+            var h = new R5dHolder()
+            h.f = o
+            Assert.assertEquals(9, h.f.k)
+            R5dHolder.st = o
+            Assert.assertEquals(9, R5dHolder.st.k)
+            var arr: R5dFoo[] = [new R5dFoo()]
+            arr[0] = o
+            Assert.assertEquals(9, arr[0].k)
+            Assert.assertEquals(9, R5dStoreTests.take(o))
+            var s: R5dShape = o
+            Assert.assertEquals(9, s.area())
+        }
+
+        test nullStoresThrowNullAssignmentError() {
+            var n: R5dFoo? = null
+            var count = 0
+            try {
+                var g: R5dFoo = n
+                g.k = 1
+            } catch (e: Exception) {
+                if (R5dStoreTests.isError(e, "NullAssignmentError")) { count++ }
+            }
+            var g2: R5dFoo = new R5dFoo()
+            try {
+                g2 = n
+            } catch (e: Exception) {
+                if (R5dStoreTests.isError(e, "NullAssignmentError")) { count++ }
+            }
+            Assert.assertEquals(3, g2.k)
+            var h = new R5dHolder()
+            try {
+                h.f = n
+            } catch (e: Exception) {
+                if (R5dStoreTests.isError(e, "NullAssignmentError")) { count++ }
+            }
+            Assert.assertEquals(3, h.f.k)
+            R5dHolder.st = new R5dFoo()
+            try {
+                R5dHolder.st = n
+            } catch (e: Exception) {
+                if (R5dStoreTests.isError(e, "NullAssignmentError")) { count++ }
+            }
+            Assert.assertEquals(3, R5dHolder.st.k)
+            var arr: R5dFoo[] = [new R5dFoo()]
+            try {
+                arr[0] = n
+            } catch (e: Exception) {
+                if (R5dStoreTests.isError(e, "NullAssignmentError")) { count++ }
+            }
+            Assert.assertEquals(3, arr[0].k)
+            Assert.assertEquals(5, count)
+        }
+
+        test nullArgumentThrowsNullArgumentError() {
+            var n: R5dFoo? = null
+            var threw = false
+            try {
+                var k = R5dStoreTests.take(n)
+            } catch (e: Exception) {
+                threw = R5dStoreTests.isError(e, "NullArgumentError")
+            }
+            Assert.assertTrue(threw)
+        }
+    }
+}

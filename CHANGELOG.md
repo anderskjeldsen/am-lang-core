@@ -22,6 +22,10 @@ Changes since v0.16.0.
 
 - **EnumBaseTypeTests** (2026-11-28, Redmine #692, #693, #694, #695). Enums with a declared backing type, as am-mui's `MuiAttribute<ULong>` uses them: members with the top bit set (`(0x80423661 as ULong)`, bare `0x8042654b`, `0xF000000000000001`) keep their unsigned value through `getValue()`, a parameter, a field, a static, a `List` and an `Any`; a UByte enum's bare `200` and `0xFF`, a Short enum's `-3` and `0xFFFF` (-1); and a hex literal cast or declared as a ULong or Long isn't sign-extended. Needs the compiler fixes of the same issues.
 
+### Changed
+
+- **`ClassRef.toString()` returns `""` instead of a null String when the class name couldn't be allocated** (2026-11-30, Redmine #785). Since #785 a `String?` returned from a function returning `String` is checked, and `toString` overrides Any's `#noThrow` one, so `return this.className` no longer compiled. `className` stays nullable: `__amlc_class_ref` (core.c) sets it after allocating the ClassRef and leaves it NULL when the name string can't be allocated. `getClassName()` keeps the check. Tests: R5dTests (#785 under v1 and V2).
+
 ## [0.16.0] - 2026-11-22
 
 Changes since 0.15.0. Needs amlc 0.16.0.

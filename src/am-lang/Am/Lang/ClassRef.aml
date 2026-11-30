@@ -210,7 +210,7 @@ namespace Am.Lang
         native static fun arraySet(array: Object, index: Int, value: Any)
 
         override fun toString(): String {
-            return this.className
+            return this.className ?? ""
         }
     }
 }
