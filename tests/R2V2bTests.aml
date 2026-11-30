@@ -22,8 +22,31 @@ namespace Tests {
         var a: Any = null
     }
 
+    class R2cHolder {
+        import Am.Lang
+        var q: R2cPt? = null
+
+        fun setBare(v: Int) {
+            q = { x: v }
+        }
+
+        fun setThis(v: Int) {
+            this.q = { x: v }
+        }
+    }
+
     class R2cRun {
         import Am.Lang
+        static var sq: R2cPt? = null
+
+        static fun ptX(p: R2cPt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x
+        }
+
+        static fun mk(v: Int): R2cPt? {
+            return { x: v }
+        }
 
         // Runs f twice to warm up, then five times; returns the change in live
         // allocations over the five (0 when nothing leaks).
@@ -136,6 +159,31 @@ namespace Tests {
             r = r + c2!! * 1000000000
             return r
         }
+
+        // #756: a struct literal assigned to an existing `Pt?` slot.
+        static fun literalIntoNullableStruct(): Int {
+            var h = new R2cHolder()
+            h.q = { x: 1 }
+            var r = R2cRun.ptX(h.q)
+            var l: R2cPt? = null
+            l = { x: 2 }
+            r = r + R2cRun.ptX(l) * 10
+            R2cRun.sq = { x: 3 }
+            r = r + R2cRun.ptX(R2cRun.sq) * 100
+            sq = { x: 4 }
+            r = r + R2cRun.ptX(sq) * 1000
+            h.setBare(5)
+            r = r + R2cRun.ptX(h.q) * 10000
+            h.setThis(6)
+            r = r + R2cRun.ptX(h.q) * 100000
+            r = r + R2cRun.ptX(R2cRun.mk(7)) * 1000000
+            var arr = new R2cPt?[2]
+            arr[1] = { x: 8 }
+            r = r + R2cRun.ptX(arr[1]) * 10000000
+            if (arr[0] == null) { r = r + 100000000 }
+            sq = null
+            return r
+        }
     }
 
     class R2cTests {
@@ -155,6 +203,11 @@ namespace Tests {
         test coalesceOfTwoNullablesIsNullable() {
             Assert.assertEquals(2116341111, R2cRun.coalesceNullable())
             Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.coalesceNullable() }))
+        }
+
+        test structLiteralIntoNullableStructSlot() {
+            Assert.assertEquals(187654321, R2cRun.literalIntoNullableStruct())
+            Assert.assertEquals(0L, R2cRun.leak(() => { return R2cRun.literalIntoNullableStruct() }))
         }
     }
 }
