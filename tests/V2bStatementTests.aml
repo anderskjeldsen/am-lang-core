@@ -1,0 +1,318 @@
+namespace Tests {
+
+    // Redmine #724, #689, #609, #608 (part 2), #612: V2 statement and runtime
+    // fixes, checked under v1 and V2.
+    //   #724  a base class's `Int?` (Bool?, Double?, enum?, `T?` bound to Int)
+    //         without an initializer is null in a subclass object too, at any
+    //         depth; V2 read a non-null 0. Also `class S : B(5)` with
+    //         `B(var k: Int?)` (V2 passed a raw 5, a gcc error).
+    //   #689  `new Int[][n]` is an array of Int[]; `g[i][j]` reads an Int
+    //         (V2 read `(new Int[])[n]` and typed the inner elements as objects).
+    //   #609  an `Any` parameter can be reassigned (object, primitive, null),
+    //         also in a loop and in a lambda, and the old value is released.
+    //   #608  `(a as T).tag` on an `Any` captured by a lambda.
+    //   #612  `each (x in items)` over a field written bare: a List, an array,
+    //         an inherited field, a generic base's field, inside a lambda
+    //         (v1: "Function 'iterator' not found", V2: "x is not defined").
+
+    enum V2bColor {
+        import Am.Lang
+        red = 0
+        green = 1
+    }
+
+    class V2bBase {
+        import Am.Lang
+        var o: Int?
+        var b: Bool?
+        var d: Double?
+        var c: V2bColor?
+        var n: Int = 3
+    }
+
+    class V2bMid : V2bBase {
+        import Am.Lang
+        var m: Long?
+    }
+
+    class V2bDeep : V2bMid {
+        import Am.Lang
+    }
+
+    class V2bPBase(var k: Int?) {
+        import Am.Lang
+        var q: Int?
+    }
+
+    class V2bPSub : V2bPBase(5) {
+        import Am.Lang
+    }
+
+    class V2bIBase {
+        import Am.Lang
+        var a: Int?
+        var z: Int?
+        init {
+            a = 7
+        }
+    }
+
+    class V2bISub : V2bIBase {
+        import Am.Lang
+        var w: Int?
+        init {
+            w = 2
+        }
+    }
+
+    class V2bGen<T> {
+        import Am.Lang
+        var g: Int?
+        var t: T?
+    }
+
+    class V2bGSub : V2bGen<Int> {
+        import Am.Lang
+    }
+
+    class V2bAnyT {
+        import Am.Lang
+        var n: Int = 7
+        var tag: String = "tagged"
+    }
+
+    class V2bHolder {
+        import Am.Lang
+        import Am.Collections
+        var items: List<Int> = new List<Int>()
+        var arr: Int[] = new Int[3]
+        var names: String[] = new String[2]
+
+        fun sum(): Int {
+            var t = 0
+            each (x in items) { t = t + x }
+            each (y in arr) { t = t + y }
+            return t
+        }
+
+        fun joined(): String {
+            var s = ""
+            each (n in names) { s = s + n }
+            return s
+        }
+
+        fun viaLambda(): Int {
+            var f: () => Int = () => {
+                var t = 0
+                each (x in items) { t = t + x }
+                return t
+            }
+            return f()
+        }
+    }
+
+    class V2bHolderSub : V2bHolder {
+        import Am.Lang
+        fun doubled(): Int {
+            var t = 0
+            each (x in items) { t = t + x * 2 }
+            return t
+        }
+    }
+
+    class V2bGBase<T> {
+        import Am.Lang
+        import Am.Collections
+        var things: List<T> = new List<T>()
+    }
+
+    class V2bGHolder : V2bGBase<String> {
+        import Am.Lang
+        fun all(): String {
+            var s = ""
+            each (w in things) { s = s + w.toUpperCase() }
+            return s
+        }
+    }
+
+    class V2bCapture {
+        import Am.Lang
+        static fun desc(v: Any): String {
+            if (v == null) { return "null" }
+            if (v is Int) { return "i" + (v as Int).toString() }
+            if (v is V2bAnyT) { return "T" }
+            return "other"
+        }
+
+        fun run(): String {
+            var a: Any = new V2bAnyT()
+            var c: () => String = () => (a as V2bAnyT).tag
+            var n: Any = 42
+            var d: () => String = () => V2bCapture.desc(n) + V2bCapture.desc(a)
+            var z: Any = null
+            var e: () => Bool = () => z == null
+            var f: () => Bool = () => a is V2bAnyT
+            var g: () => Int = () => (n as Int) + 1
+            var h: () => String = () => {
+                var copy: Any = a
+                return V2bCapture.desc(copy)
+            }
+            return c() + " " + d() + " " + e().toString() + " " + f().toString() + " " + g().toString() + " " + h()
+        }
+    }
+
+    class V2bStatementTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun reassignToObject(a: Any): String {
+            a = new V2bAnyT()
+            return (a as V2bAnyT).n.toString()
+        }
+
+        static fun reassignBy(a: Any, k: Int): String {
+            if (k == 0) { a = 5 }
+            if (k == 1) { a = null }
+            if (k == 2) { a = "s" }
+            if (k == 3) { a = a }
+            if (a == null) { return "null" }
+            if (a is Int) { return "int" + (a as Int).toString() }
+            if (a is String) { return "str" + (a as String) }
+            return "obj"
+        }
+
+        static fun reassignInLoop(a: Any): String {
+            var i = 0
+            while (i < 3) {
+                a = new V2bAnyT()
+                i++
+            }
+            return (a as V2bAnyT).n.toString()
+        }
+
+        static fun sumGrid(g: Int[][]): Int {
+            var t = 0
+            each (row in g) {
+                each (v in row) {
+                    t = t + v
+                }
+            }
+            return t
+        }
+
+        test inheritedNullablePrimitivesStartNull() {
+            var s = new V2bMid()
+            Assert.assertTrue(s.o == null)
+            Assert.assertTrue(s.b == null)
+            Assert.assertTrue(s.d == null)
+            Assert.assertTrue(s.c == null)
+            Assert.assertTrue(s.m == null)
+            Assert.assertEquals(3, s.n)
+            var dd = new V2bDeep()
+            Assert.assertTrue(dd.o == null)
+            Assert.assertTrue(dd.m == null)
+            Assert.assertTrue(dd.c == null)
+            dd.o = 4
+            Assert.assertTrue(dd.o == 4)
+            Assert.assertTrue(new V2bBase().o == null)
+        }
+
+        test inheritedNullablesWithConstructorArgumentsAndInitBlocks() {
+            var p = new V2bPSub()
+            Assert.assertTrue(p.k == 5)
+            Assert.assertTrue(p.q == null)
+            var i = new V2bISub()
+            Assert.assertTrue(i.a == 7)
+            Assert.assertTrue(i.z == null)
+            Assert.assertTrue(i.w == 2)
+        }
+
+        test aTypeParameterSlotBoundToIntStartsNull() {
+            var g = new V2bGSub()
+            Assert.assertTrue(g.g == null)
+            Assert.assertTrue(g.t == null)
+            var g2 = new V2bGen<Int>()
+            Assert.assertTrue(g2.g == null)
+            Assert.assertTrue(g2.t == null)
+            g2.t = 6
+            Assert.assertTrue(g2.t == 6)
+        }
+
+        test arraysOfArrays() {
+            var g = new Int[][2]
+            g[0] = new Int[2]
+            g[1] = new Int[1]
+            g[0][1] = 5
+            g[1][0] = 2
+            Assert.assertEquals(5, g[0][1])
+            var a = g[0][1]
+            Assert.assertEquals(6, a + 1)
+            var r = g[1]
+            Assert.assertEquals(2, r[0])
+            Assert.assertEquals("5", g[0][1].toString())
+            Assert.assertEquals(2, g.length().toInt())
+            Assert.assertEquals(7, V2bStatementTests.sumGrid(g))
+            var words = new String[][1]
+            words[0] = new String[2]
+            words[0][0] = "a"
+            words[0][1] = "b"
+            Assert.assertEquals("ab", words[0][0] + words[0][1])
+            Assert.assertEquals(1, words[0][1].length())
+            // A row: walked, and called on, as an Int[] / String[].
+            var rowSum = 0
+            each (v in g[0]) { rowSum = rowSum + v }
+            Assert.assertEquals(5, rowSum)
+            Assert.assertEquals(2, g[0].length().toInt())
+            var lens = ""
+            each (w in words[0]) { lens = lens + w.length().toString() }
+            Assert.assertEquals("11", lens)
+            Assert.assertEquals(2, words[0].length().toInt())
+        }
+
+        test anAnyParameterCanBeReassigned() {
+            Assert.assertEquals("7", V2bStatementTests.reassignToObject("x"))
+            Assert.assertEquals("7", V2bStatementTests.reassignToObject(3))
+            Assert.assertEquals("int5", V2bStatementTests.reassignBy(new V2bAnyT(), 0))
+            Assert.assertEquals("null", V2bStatementTests.reassignBy(new V2bAnyT(), 1))
+            Assert.assertEquals("strs", V2bStatementTests.reassignBy(1, 2))
+            Assert.assertEquals("strq", V2bStatementTests.reassignBy("q", 3))
+            Assert.assertEquals("7", V2bStatementTests.reassignInLoop(null))
+            var h: (a: Any) => String = (a: Any) => {
+                a = 9
+                return (a as Int).toString()
+            }
+            Assert.assertEquals("9", h("z"))
+        }
+
+        test aReassignedAnyParameterReleasesItsValues() {
+            var before = instances(V2bAnyT)
+            V2bStatementTests.reassignInLoop(null)
+            V2bStatementTests.reassignToObject(new V2bAnyT())
+            V2bStatementTests.reassignBy(new V2bAnyT(), 0)
+            Assert.assertEquals(before, instances(V2bAnyT))
+        }
+
+        test aCapturedAnyInALambda() {
+            Assert.assertEquals("tagged i42T true true 43 T", new V2bCapture().run())
+        }
+
+        test eachOverABareField() {
+            var h = new V2bHolder()
+            h.items.add(2)
+            h.items.add(3)
+            h.arr[1] = 10
+            h.names[0] = "a"
+            h.names[1] = "b"
+            Assert.assertEquals(15, h.sum())
+            Assert.assertEquals("ab", h.joined())
+            Assert.assertEquals(5, h.viaLambda())
+            var s = new V2bHolderSub()
+            s.items.add(4)
+            Assert.assertEquals(8, s.doubled())
+            var g = new V2bGHolder()
+            g.things.add("x")
+            g.things.add("y")
+            Assert.assertEquals("XY", g.all())
+        }
+    }
+}

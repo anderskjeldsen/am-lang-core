@@ -510,44 +510,6 @@ static inline void __set_property(aobject * const __obj, int const __index, null
     }
 }
 
-static inline bool __set_property_safe(aobject * const __obj, int const __index, nullable_value __prop_value) {
-    property * __prop = &__obj->object_properties.class_object_properties.properties[__index];
-    ctype old_type = __value_flags_to_ctype(__prop->nullable_value.flags);
-    ctype new_type = __value_flags_to_ctype(__prop_value.flags);
-    if (old_type != new_type) {
-        return false;
-    }
-
-    if (new_type == object_type) {
-        if (!is_descendant_of(__prop_value.value.object_value->class_ptr, __prop->nullable_value.value.object_value->class_ptr)) {
-            return false;
-        }
-    } else if (__is_primitive_nullable(__prop_value) && !__is_primitive_nullable(__prop->nullable_value)) {
-        // If new value is a nullable primitive, check of the property supports that
-        return false;
-    }
-
-    if ( !__is_primitive(__prop->nullable_value) && __prop->nullable_value.value.object_value != NULL ) {
-        __decrease_property_reference_count(__prop->nullable_value.value.object_value);
-    }
-    if ( !__is_primitive(__prop_value) && __prop_value.value.object_value != NULL ) {
-        if (__is_suspicious_object_ptr(__prop_value.value.object_value)) {
-            const char *parent = "(unknown)";
-            if (__obj != NULL && __obj->class_ptr != NULL && __obj->class_ptr->name != NULL) {
-                parent = __obj->class_ptr->name;
-            }
-            printf("[set_property_safe] SUSPICIOUS parent=%s index=%d value=%p\n",
-                parent, __index, (void*)__prop_value.value.object_value);
-            fflush(stdout);
-            exit(0);
-        }
-        __increase_property_reference_count(__prop_value.value.object_value);
-    }
-
-    __prop->nullable_value = __prop_value;
-    return true;
-}
-
 static inline void __set_static_property(class_static * const __class_static, int const __index, nullable_value __prop_value) {
     // Statics are per isolate (see __static_slot), so this is a plain
     // single-threaded slot write.

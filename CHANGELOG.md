@@ -11,6 +11,8 @@ Changes since v0.16.0.
 
 ### Added
 
+- **V2bStatementTests** (2026-12-01, Redmine #724, #689, #609, #608, #612). Under v1 and V2: a base class's `Int?`, `Bool?`, `Double?`, enum and `T?` slots are null in subclass objects at any depth, with base constructor arguments and init blocks; `new Int[][n]`, `String[][]`, `g[i][j]` reads, stores, `var a = g[0][1]` and `each` over an `Int[][]`; an `Any` parameter reassigned to an object, a primitive, null, in a loop and in a lambda, with its old values released; an `Any` captured by a lambda cast, tested and passed on; `each` over a bare List, array, inherited and generic-base field and inside a lambda.
+
 - **CallLinkCheckTests** (2026-12-01, Redmine #827, #829, #830). Calls V2 now checks on every chain link and per instantiation, in the forms that stay accepted, with their values under v1 and V2: null for nullable slots on later links (`h.maybes.add(null)`, `h.me().opt(null)`, `ClcGen.join(null, "b")`), later links with their full argument count, a default and named arguments (`"abc".length().toString().substring(0, 1)`, `l.firstOr<String>("abc").substring(1, 2)`, `h.me().two(1)`, `h.me().pair(b = 2, a = 1)`), a function-typed property after a call, and null in `ClcBox<String?>`, `ClcBox<Int?>` and `ClcGen.pass<String?>`.
 
 - **PrimitiveIsTests.primitiveIsNotObject** (2026-11-30, Redmine #754). `i is Object` on an Int or a Double is false and `i is Any` true; V2 gave primitives the base Object.
@@ -26,6 +28,7 @@ Changes since v0.16.0.
 
 ### Changed
 
+- **`__set_property_safe` is removed from `core.h` and `core_inline_functions.h`** (2026-12-01, Redmine #609). Nothing called it (the compilers store through `__set_property`, and only the old core copies' `PropertyInfo.c` used it, with their own headers), it released the old value before retaining the new one (#604's bug) and it dereferenced a NULL old object in its type check.
 - **OperatorPrecedenceTests: the C order of the binary operators, with `??` at Kotlin's elvis level** (2026-12-01, Redmine #483, #484, #485). `andOrAndBitwiseGroupAsV1`, which pinned v1's old grouping (`f && f || t` false, `six + c & a` 7), is now `andOrAndBitwiseFollowCOrder`; new: `decidedExamples` (`r << 16 | g << 8 | b`, `s ?? "x" + "y"`, `s ?? "x" == "a"`, `n ?? 0 < 5`), `literalOperandsGroupLikeVariables`, `sameLevelAssociativity` (`??` right), `doubleCaretIsXor`, `boolMixTruthTables` (every ordered pair of `==`, `!=`, `&`, `^`, `|`, `&&`, `||` and longer mixes, for all inputs), `arithmeticInsideLogic`, and one test per level against every looser level in both orders, with operands chosen so the other grouping gives another value or doesn't type-check. Under v1 and V2: 1840/1840.
 - **`ClassRef.toString()` returns `""` instead of a null String when the class name couldn't be allocated** (2026-11-30, Redmine #785). Since #785 a `String?` returned from a function returning `String` is checked, and `toString` overrides Any's `#noThrow` one, so `return this.className` no longer compiled. `className` stays nullable: `__amlc_class_ref` (core.c) sets it after allocating the ClassRef and leaves it NULL when the name string can't be allocated. `getClassName()` keeps the check. Tests: R5dTests (#785 under v1 and V2).
 
