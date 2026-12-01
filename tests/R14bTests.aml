@@ -90,6 +90,7 @@ namespace Tests {
 
     class R14bTests {
         import Am.Lang
+        import Am.Collections
         import Am.Tests
 
         test staticLambdaWithoutTypeParameters() {
@@ -120,6 +121,15 @@ namespace Tests {
             Assert.assertEquals("set", R14bNul.gen<String?>("s"))
             Assert.assertEquals("null,null", R14bNul.two<String, String?>(null, null))
             Assert.assertEquals("null,null,w", new R14bNul<String>("w").m<String>(null, null))
+        }
+
+        test nullArgumentOfExtensionCall() {
+            var l = new List<String?>()
+            var r = l.firstOr(null)
+            Assert.assertEquals("none", r ?? "none")
+            l.add("q")
+            var r2 = l.firstOr(null)
+            Assert.assertEquals("q", r2 ?? "none")
         }
 
         test nullArgumentOfInferredGenericCall() {
