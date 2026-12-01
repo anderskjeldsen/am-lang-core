@@ -1,0 +1,92 @@
+namespace Tests {
+
+    // Redmine #827, #829, #830: V2 now checks a call's argument count and its
+    // null literal arguments on every link of a chain, null arguments in
+    // generic code per instantiation, and a class called without `new`. These
+    // are forms that stay accepted, and what they return, under both
+    // compilers: nullable slots and nullable instantiations given null, the
+    // full argument count on later links, defaults and named arguments there,
+    // a callable property after a call, and static calls on a class name.
+    class ClcHolder {
+        import Am.Lang
+        import Am.Collections
+        var items: List<String> = new List<String>()
+        var maybes: List<String?> = new List<String?>()
+        var twice: (x: Int) => Int = (x: Int) => x * 2
+        fun me(): ClcHolder { return this }
+        fun opt(x: String?): String {
+            if (x == null) { return "none" }
+            return x
+        }
+        fun two(a: Int, b: Int = 5): Int { return a + b }
+        fun pair(a: Int, b: Int): Int { return a * 10 + b }
+    }
+
+    class ClcGen {
+        import Am.Lang
+        static fun isNull<T>(x: T): Bool { return x == null }
+        static fun join(a: String?, b: String): String {
+            if (a == null) { return b }
+            return a + b
+        }
+        static fun pass<U>(u: U): Bool { return ClcGen.isNull<U>(null) }
+    }
+
+    class ClcBox<T> {
+        import Am.Lang
+        import Am.Collections
+        var items: List<T> = new List<T>()
+        fun put(t: T): Int {
+            this.items.add(t)
+            return this.items.getSize()
+        }
+        fun putNull(): Int { return this.put(null) }
+        fun viaGen(): Bool { return ClcGen.isNull<T>(null) }
+    }
+
+    class ClcExt {
+        import Am.Lang
+        ext fun clcOr<T>(s: String, x: T): T { return x }
+    }
+
+    class CallLinkCheckTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        test laterLinksTakeNullForNullableSlots() {
+            var h = new ClcHolder()
+            h.maybes.add(null)
+            Assert.assertEquals(1, h.maybes.getSize())
+            Assert.assertEquals("none", h.me().opt(null))
+            Assert.assertEquals("none", new ClcHolder().me().opt(null))
+            Assert.assertEquals("x", h.me().me().opt("x"))
+            Assert.assertEquals("b", ClcGen.join(null, "b"))
+            Assert.assertEquals("ab", ClcGen.join("a", "b"))
+        }
+
+        test laterLinksWithTheirFullArgumentCount() {
+            Assert.assertEquals("3", "abc".length().toString().substring(0, 1))
+            var s = "abcd"
+            Assert.assertEquals("bc", s.substring(1, 2))
+            var l = new List<String>()
+            Assert.assertEquals("bc", l.firstOr<String>("abc").substring(1, 2))
+            Assert.assertEquals("y", "s".clcOr<String>("xy").substring(1, 1))
+            var h = new ClcHolder()
+            Assert.assertEquals(6, h.me().two(1))
+            Assert.assertEquals(3, h.me().two(1, 2))
+            Assert.assertEquals(12, h.me().pair(b = 2, a = 1))
+            Assert.assertEquals(8, h.me().twice(4))
+        }
+
+        test nullableInstantiationsTakeNull() {
+            var b = new ClcBox<String?>()
+            Assert.assertEquals(1, b.putNull())
+            Assert.assertTrue(b.viaGen())
+            Assert.assertTrue(ClcGen.pass<String?>("a"))
+            Assert.assertTrue(ClcGen.isNull<String?>(null))
+            var bi = new ClcBox<Int?>()
+            Assert.assertEquals(1, bi.putNull())
+        }
+    }
+}
