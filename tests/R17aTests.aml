@@ -1,0 +1,141 @@
+namespace Tests {
+
+    // Redmine #825: a bare static inherited from a base class (`LIMIT` in
+    // `class R17aSub : R17aBase`) was "not defined here" under v1 (V2 accepted
+    // it). It names the declaring class's static under both compilers: reads,
+    // writes, compound stores, static function calls, in instance and static
+    // functions, field initializers, init blocks and through a generic base.
+
+    class R17aNode {
+        import Am.Lang
+        var n: Int = 0
+    }
+
+    class R17aRoot {
+        import Am.Lang
+        static var deep: Int = 1
+        static var shadow: Int = 5
+    }
+
+    class R17aBase : R17aRoot {
+        import Am.Lang
+        static var made: Int = 0
+        static const LIMIT: Int = 40
+        static var label: String = "b"
+        static var node: R17aNode? = null
+
+        static fun twice(x: Int): Int {
+            return x * 2
+        }
+    }
+
+    class R17aSub : R17aBase {
+        import Am.Lang
+        static var shadow: Int = 9
+        static var derived: Int = LIMIT * 2
+        var own: Int = LIMIT + 1
+
+        init {
+            made = made + 100
+        }
+
+        fun bump(): Int {
+            made = made + 1
+            made++
+            made += 2
+            return LIMIT + made
+        }
+
+        fun grand(): Int {
+            deep += 1
+            return deep + shadow
+        }
+
+        fun relabel(s: String): String {
+            label = label + s
+            return label
+        }
+
+        fun keep(n: Int) {
+            var x = new R17aNode()
+            x.n = n
+            node = x
+        }
+
+        fun nodeValue(): Int {
+            return node!!.n
+        }
+
+        static fun sbump(): Int {
+            made = 5
+            return twice(LIMIT) + made
+        }
+    }
+
+    class R17aGen<T> {
+        import Am.Lang
+        static var gm: Int = 7
+    }
+
+    class R17aGenSub : R17aGen<Int> {
+        import Am.Lang
+
+        fun g(): Int {
+            gm = gm + 1
+            return gm
+        }
+    }
+
+    class R17aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        test inheritedStaticsInInitAndFieldInitializers() {
+            R17aBase.made = 0
+            var s = new R17aSub()
+            Assert.assertEquals(41, s.own)
+            Assert.assertEquals(100, R17aBase.made)
+            Assert.assertEquals(80, R17aSub.derived)
+        }
+
+        test inheritedStaticReadsAndWrites() {
+            var s = new R17aSub()
+            R17aBase.made = 10
+            Assert.assertEquals(54, s.bump())
+            Assert.assertEquals(14, R17aBase.made)
+        }
+
+        test inheritedStaticInStaticFunction() {
+            Assert.assertEquals(85, R17aSub.sbump())
+            Assert.assertEquals(5, R17aBase.made)
+        }
+
+        test grandparentStaticAndOwnStaticWins() {
+            var s = new R17aSub()
+            R17aRoot.deep = 1
+            Assert.assertEquals(2 + 9, s.grand())
+            Assert.assertEquals(2, R17aRoot.deep)
+            Assert.assertEquals(5, R17aRoot.shadow)
+        }
+
+        test inheritedObjectStatics() {
+            var s = new R17aSub()
+            R17aBase.label = "b"
+            Assert.assertEquals("bx", s.relabel("x"))
+            Assert.assertEquals("bx", R17aBase.label)
+            s.keep(3)
+            var before = Arc.getAllocationCount()
+            s.keep(4)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(4, s.nodeValue())
+            Assert.assertEquals(4, R17aBase.node!!.n)
+        }
+
+        test inheritedStaticOfGenericBase() {
+            R17aGen.gm = 7
+            Assert.assertEquals(8, new R17aGenSub().g())
+            Assert.assertEquals(8, R17aGen.gm)
+        }
+    }
+}

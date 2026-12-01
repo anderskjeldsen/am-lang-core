@@ -1,0 +1,224 @@
+namespace Tests {
+
+    // Redmine #826: a bare member of the enclosing class in a lambda
+    // (`() => count`, `kid = v`, `"n${tag}"`) was "not defined here" under v1
+    // and V2, while a bare call was allowed. It is `this.count` through the
+    // lambda's captured `this` now (`Owner.k` for a static, own or inherited),
+    // under both compilers: reads, writes, `++`, `+=`, templates, nested
+    // lambdas, init blocks, field initializers, static functions, generic
+    // classes; a local or parameter still shadows the member, and the captured
+    // `this` keeps the object alive exactly as long as the lambda.
+
+    class R17bNode {
+        import Am.Lang
+        var n: Int = 0
+    }
+
+    class R17bBase {
+        import Am.Lang
+        static var made: Int = 0
+        var baseField: Int = 7
+    }
+
+    class R17bHost : R17bBase {
+        import Am.Lang
+        static var k: Int = 4
+        var count: Int = 1
+        var tag: String = "t"
+        var kid: String? = null
+        var node: R17bNode? = null
+        var early: Int = 0
+
+        init {
+            var f: () => Int = () => {
+                early = count + 1
+                return early
+            }
+            f()
+        }
+
+        fun read(): () => Int {
+            return () => count + baseField
+        }
+
+        fun write(v: String): () => String {
+            return () => {
+                kid = v
+                count = count + 1
+                count++
+                count += 2
+                return kid!!
+            }
+        }
+
+        fun tmpl(): () => String {
+            return () => "n${tag}-${count}"
+        }
+
+        fun stat(): () => Int {
+            return () => {
+                k = k + 1
+                made = made + 1
+                return k * 100 + made
+            }
+        }
+
+        fun nested(): () => Int {
+            return () => {
+                var h: () => Int = () => count * 2
+                return h()
+            }
+        }
+
+        fun shadowParam(count: Int): () => Int {
+            return () => count
+        }
+
+        fun shadowLocal(): () => String {
+            var tag = "local"
+            return () => tag
+        }
+
+        fun replacer(): () => Int {
+            return () => {
+                var x = new R17bNode()
+                x.n = count
+                node = x
+                return node!!.n
+            }
+        }
+
+        fun bumper(): () => Int {
+            return () => {
+                count = count + 100
+                return count
+            }
+        }
+
+        static fun sfun(): () => Int {
+            return () => k + 1
+        }
+    }
+
+    // A field-initializer lambda that captures `this` is a reference cycle
+    // (object -> field -> lambda -> this), with a bare member as with `this.`:
+    // kept apart from R17bHost, whose instances are counted below.
+    class R17bFieldInit {
+        import Am.Lang
+        var count: Int = 1
+        var g: () => Int = () => count + 10
+    }
+
+    class R17bBox<T> {
+        import Am.Lang
+        var v: T? = null
+        var n: Int = 3
+
+        fun f(): () => Int {
+            return () => n + 1
+        }
+
+        fun has(): () => Bool {
+            return () => v != null
+        }
+    }
+
+    class R17bTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun makeBumper(): () => Int {
+            var h = new R17bHost()
+            return h.bumper()
+        }
+
+        test bareMembersInInitAndFieldInitializerLambdas() {
+            var h = new R17bHost()
+            Assert.assertEquals(2, h.early)
+            var fi = new R17bFieldInit()
+            var g = fi.g
+            Assert.assertEquals(11, g())
+        }
+
+        test bareMemberReadsAndWrites() {
+            var h = new R17bHost()
+            var r = h.read()
+            Assert.assertEquals(8, r())
+            var w = h.write("w")
+            Assert.assertEquals("w", w())
+            Assert.assertEquals(5, h.count)
+            Assert.assertEquals("w", h.kid!!)
+            var t = h.tmpl()
+            Assert.assertEquals("nt-5", t())
+        }
+
+        test bareStaticsInLambdas() {
+            R17bHost.k = 4
+            R17bBase.made = 0
+            var h = new R17bHost()
+            var s = h.stat()
+            Assert.assertEquals(501, s())
+            Assert.assertEquals(5, R17bHost.k)
+            Assert.assertEquals(1, R17bBase.made)
+            var sf = R17bHost.sfun()
+            Assert.assertEquals(6, sf())
+        }
+
+        test bareMemberInANestedLambda() {
+            var h = new R17bHost()
+            h.count = 21
+            var n = h.nested()
+            Assert.assertEquals(42, n())
+        }
+
+        test aParameterOrLocalShadowsTheMember() {
+            var h = new R17bHost()
+            var p = h.shadowParam(42)
+            Assert.assertEquals(42, p())
+            var l = h.shadowLocal()
+            Assert.assertEquals("local", l())
+            Assert.assertEquals("t", h.tag)
+        }
+
+        test bareMemberOfAGenericClass() {
+            var b = new R17bBox<String>()
+            var f = b.f()
+            var fv: Int = f()
+            Assert.assertEquals(4, fv)
+            var has = b.has()
+            var h1: Bool = has()
+            Assert.assertFalse(h1)
+            b.v = "x"
+            var h2: Bool = has()
+            Assert.assertTrue(h2)
+        }
+
+        test anObjectMemberStoredFromALambdaReleasesTheOldValue() {
+            var h = new R17bHost()
+            var rep = h.replacer()
+            h.count = 3
+            Assert.assertEquals(3, rep())
+            var before = Arc.getAllocationCount()
+            h.count = 4
+            Assert.assertEquals(4, rep())
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(1, instances(R17bNode))
+            Assert.assertEquals(4, h.node!!.n)
+        }
+
+        test aLambdaKeepsItsObjectAliveAndReleasesIt() {
+            var alive = instances(R17bHost)
+            var b: (() => Int)? = R17bTests.makeBumper()
+            Assert.assertEquals(alive + 1, instances(R17bHost))
+            var f: () => Int = b!!
+            var first: Int = f()
+            var second: Int = f()
+            Assert.assertEquals(101, first)
+            Assert.assertEquals(201, second)
+            f = R17bHost.sfun()
+            b = null
+            Assert.assertEquals(alive, instances(R17bHost))
+        }
+    }
+}
