@@ -29,7 +29,7 @@ namespace Tests {
     // Float/Double case, so the double was read as an object pointer. It uses
     // the Any receiver dispatch of #405 now. Each kind is checked through a
     // parameter, a local, a field and a call returning Any; a null Any throws,
-    // as in v1, and so does a null Int?.
+    // as in v1. A null Int? is no fragment (#798): `${n!!}` throws.
     class AnyTemplateTests {
         import Am.Lang
         import Am.Tests
@@ -138,15 +138,16 @@ namespace Tests {
 
         test nullablePrimitive() {
             var n: Int? = 12
-            Assert.assertEquals("n=12", "n=${n}")
+            Assert.assertEquals("n=12", "n=${n!!}")
             var threw = false
             n = null
             try {
-                var s = "n=${n}"
+                var s = "n=${n!!}"
             } catch (e: Exception) {
-                threw = true
+                threw = e.message.startsWith("NullAssertionError")
             }
             Assert.assertTrue(threw)
+            Assert.assertEquals("n=-1", "n=${n ?? -1}")
         }
     }
 }

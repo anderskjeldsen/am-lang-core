@@ -6,7 +6,9 @@ namespace Tests {
     // Redmine #794: a null String? in a string template prints nothing where
     // v1 does (a String? local or parameter, a safe link that met null) and
     // throws v1's "Null reference: <name>" elsewhere (a field, static or call
-    // result is read through toString()); v2 segfaulted on every one.
+    // result is read through toString()); v2 segfaulted on every one. Since
+    // #798 a nullable fragment is a compile error: these give a default with
+    // `??` or assert with `!!`.
     // Redmine #795: `(a?.kid?.s)!!` is the chain's value, NullAssertionError on
     // null (v2 emitted `! !` into the C).
 
@@ -53,7 +55,7 @@ namespace Tests {
         }
 
         fun template(): String {
-            return "[${kid?.s}]"
+            return "[${kid?.s ?? ""}]"
         }
 
         fun assign(v: Int) {
@@ -114,15 +116,15 @@ namespace Tests {
         }
 
         fun bareField(): String {
-            return "<${fs}>"
+            return "<${fs!!}>"
         }
 
         fun bareStatic(): String {
-            return "<${ss}>"
+            return "<${ss ?? "-"}>"
         }
 
         fun bareSafe(): String {
-            return "<${kid?.s}|${kid?.ms}>"
+            return "<${kid?.s ?? ""}|${kid?.ms ?? ""}>"
         }
 
         fun groupBang(): Int {
@@ -149,7 +151,7 @@ namespace Tests {
         }
 
         static fun param(x: String?, y: String): String {
-            return "${x}/${y}"
+            return "${x ?? ""}/${y}"
         }
 
         test bareRootNullKid() {
@@ -204,42 +206,46 @@ namespace Tests {
 
         test templateNullStringLocal() {
             var z: String? = null
-            Assert.assertEquals("[]", "[${z}]")
-            Assert.assertEquals("[]", "[$z]")
-            Assert.assertEquals(0, "${z}".length())
-            Assert.assertEquals("[||x]", "[$z|$z|${z}x]")
+            Assert.assertEquals("[]", "[${z ?? ""}]")
+            Assert.assertEquals("[-]", "[${z ?? "-"}]")
+            Assert.assertEquals(0, "${z ?? ""}".length())
+            Assert.assertEquals("[||x]", "[${z ?? ""}|${z ?? ""}|${z ?? ""}x]")
             Assert.assertEquals("/y", R10aTests.param(null, "y"))
             Assert.assertEquals("x/y", R10aTests.param("x", "y"))
             z = "zz"
-            Assert.assertEquals("[zz]", "[${z}]")
+            Assert.assertEquals("[zz]", "[${z ?? ""}]")
+            Assert.assertEquals("[zz]", "[${z!!}]")
         }
 
         test templateNullSafeChain() {
             var a = new R10aNode()
-            Assert.assertEquals("[]", "[${a.kid?.s}]")
-            Assert.assertEquals("[]", "[${a.kid?.ms}]")
+            Assert.assertEquals("[]", "[${a.kid?.s ?? ""}]")
+            Assert.assertEquals("[]", "[${a.kid?.ms ?? ""}]")
             Assert.assertEquals("<|>", a.bareSafe())
             a.kid = new R10aKid()
-            Assert.assertEquals("[kid]", "[${a.kid?.s}]")
-            Assert.assertEquals("[K(kid)|kid]", "[${a.kid}|${a.kid?.s}]")
+            Assert.assertEquals("[kid]", "[${a.kid?.s ?? ""}]")
+            Assert.assertEquals("[K(kid)|kid]", "[${a.kid!!}|${a.kid?.s ?? ""}]")
         }
 
-        // v1 reads a field, static or call result through toString(): a null
-        // one throws, as `x.toString()` does.
-        test templateNullThrowsAsV1() {
+        // A null field, static, call result or chain asserted with `!!` in a
+        // template throws NullAssertionError (#798; it threw "Null reference").
+        test templateNullBangThrows() {
             var a = new R10aNode()
             var b = new R10aNode()
             b.kid = new R10aKid()
             R10aNode.ss = null
-            Assert.assertEquals("EXC Null reference: fs", R10aTests.thrown(() => { return "[${a.fs}]" }))
-            Assert.assertEquals("EXC Null reference: fs", R10aTests.thrown(() => { return a.bareField() }))
-            Assert.assertEquals("EXC Null reference: ss", R10aTests.thrown(() => { return "[${R10aNode.ss}]" }))
-            Assert.assertEquals("EXC Null reference: ss", R10aTests.thrown(() => { return a.bareStatic() }))
-            Assert.assertEquals("EXC Null reference: ", R10aTests.thrown(() => { return "[${R10aTests.noStr()}]" }))
-            Assert.assertEquals("EXC Null reference: ms", R10aTests.thrown(() => { return "[${b.kid?.ms}]" }))
-            Assert.assertEquals("EXC Null reference: kid", R10aTests.thrown(() => { return "[${a.kid}]" }))
+            Assert.assertTrue(R10aTests.thrown(() => { return "[${a.fs!!}]" }).startsWith("EXC NullAssertionError"))
+            Assert.assertTrue(R10aTests.thrown(() => { return a.bareField() }).startsWith("EXC NullAssertionError"))
+            Assert.assertTrue(R10aTests.thrown(() => { return "[${R10aNode.ss!!}]" }).startsWith("EXC NullAssertionError"))
+            Assert.assertEquals("<->", a.bareStatic())
+            Assert.assertTrue(R10aTests.thrown(() => { return "[${R10aTests.noStr()!!}]" }).startsWith("EXC NullAssertionError"))
+            Assert.assertTrue(R10aTests.thrown(() => { return "[${(b.kid?.ms)!!}]" }).startsWith("EXC NullAssertionError"))
+            Assert.assertTrue(R10aTests.thrown(() => { return "[${a.kid!!}]" }).startsWith("EXC NullAssertionError"))
             a.fs = "f"
             Assert.assertEquals("<f>", a.bareField())
+            R10aNode.ss = "s"
+            Assert.assertEquals("<s>", a.bareStatic())
+            R10aNode.ss = null
         }
 
         test templateNoLeak() {
@@ -247,10 +253,10 @@ namespace Tests {
             a.kid = new R10aKid()
             a.fs = "f"
             var z: String? = null
-            var t = "[${z}|${a.kid?.s}|${a.kid}|${a.fs}]"
+            var t = "[${z ?? ""}|${a.kid?.s ?? ""}|${a.kid!!}|${a.fs!!}]"
             var before = Arc.getAllocationCount()
             for (i = 0 until 10) {
-                t = "[${z}|${a.kid?.s}|${a.kid}|${a.fs}]"
+                t = "[${z ?? ""}|${a.kid?.s ?? ""}|${a.kid!!}|${a.fs!!}]"
             }
             Assert.assertEquals("[|kid|K(kid)|f]", t)
             Assert.assertEquals(before, Arc.getAllocationCount())

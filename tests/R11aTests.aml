@@ -1,0 +1,237 @@
+namespace Tests {
+
+    // Redmine #798: a nullable value is no string-template part (a compile
+    // error in v1 and V2). The user writes `${x ?? d}`, which prints the
+    // default for null, or `${x!!}`, which throws NullAssertionError on null.
+    // Each kind (String?, Int?, an enum?, an object, an interface, a generic
+    // T?, a safe chain) in each place (local, parameter, field, call result,
+    // lambda, inner class), with null and with a value.
+
+    enum R11aColor {
+        import Am.Lang
+
+        red = 1
+        blue = 2
+    }
+
+    interface R11aShape {
+        fun area(): Int
+    }
+
+    class R11aSquare : R11aShape {
+        import Am.Lang
+
+        override fun area(): Int {
+            return 4
+        }
+
+        override fun toString(): String {
+            return "Square"
+        }
+    }
+
+    class R11aKid {
+        import Am.Lang
+        var n: Int = 7
+        var s: String = "kid"
+        var ms: String? = null
+
+        override fun toString(): String {
+            return "K(" + this.s + ")"
+        }
+    }
+
+    class R11aNode {
+        import Am.Lang
+        var kid: R11aKid? = null
+        var fs: String? = null
+        var fi: Int? = null
+        var fc: R11aColor? = null
+        var sh: R11aShape? = null
+
+        fun describe(): String {
+            return "${fs ?? "-"} ${fi ?? -1} ${fc ?? R11aColor.red} ${kid?.s ?? "nokid"} ${kid?.n ?? 0}"
+        }
+
+        fun banged(): String {
+            return "${fs!!}"
+        }
+    }
+
+    class R11aBox<T> {
+        import Am.Lang
+        var v: T? = null
+
+        fun show(): String {
+            return "[${v!!}]"
+        }
+    }
+
+    class R11aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        static fun str(give: Bool): String? {
+            if (give) { return "s" }
+            return null
+        }
+
+        static fun num(give: Bool): Int? {
+            if (give) { return 5 }
+            return null
+        }
+
+        static fun color(give: Bool): R11aColor? {
+            if (give) { return R11aColor.blue }
+            return null
+        }
+
+        static fun param(x: String?, n: Int?, c: R11aColor?): String {
+            return "${x ?? "none"} ${n ?? 0} ${c ?? R11aColor.red}"
+        }
+
+        // "OK <value>" or the exception's message.
+        static fun attempt(f: () => String): String {
+            try {
+                return "OK " + f()
+            } catch (e: Exception) {
+                return e.message
+            }
+        }
+
+        static fun asserted(f: () => String): Bool {
+            return R11aTests.attempt(f).startsWith("NullAssertionError")
+        }
+
+        test stringDefaultAndBang() {
+            var z: String? = null
+            Assert.assertEquals("[]", "[${z ?? ""}]")
+            Assert.assertEquals("[none]", "[${z ?? "none"}]")
+            Assert.assertTrue(R11aTests.asserted(() => { return "[${z!!}]" }))
+            z = "zz"
+            Assert.assertEquals("[zz]", "[${z ?? "none"}]")
+            Assert.assertEquals("[zz]", "[${z!!}]")
+            Assert.assertEquals("[s|none]", "[${R11aTests.str(true) ?? "none"}|${R11aTests.str(false) ?? "none"}]")
+            Assert.assertEquals("[s]", "[${R11aTests.str(true)!!}]")
+            Assert.assertTrue(R11aTests.asserted(() => { return "${R11aTests.str(false)!!}" }))
+        }
+
+        test intDefaultAndBang() {
+            var n: Int? = null
+            Assert.assertEquals("n=-1", "n=${n ?? -1}")
+            Assert.assertTrue(R11aTests.asserted(() => { return "n=${n!!}" }))
+            n = 42
+            Assert.assertEquals("n=42", "n=${n ?? -1}")
+            Assert.assertEquals("n=42", "n=${n!!}")
+            Assert.assertEquals("5 0", "${R11aTests.num(true) ?? 0} ${R11aTests.num(false) ?? 0}")
+            Assert.assertEquals("5", "${R11aTests.num(true)!!}")
+            Assert.assertTrue(R11aTests.asserted(() => { return "${R11aTests.num(false)!!}" }))
+            var l: Long? = null
+            Assert.assertEquals("l=9", "l=${l ?? 9L}")
+            var b: Bool? = null
+            Assert.assertEquals("b=true", "b=${b ?? true}")
+        }
+
+        test enumDefaultAndBang() {
+            var c: R11aColor? = null
+            Assert.assertEquals("c=1", "c=${c ?? R11aColor.red}")
+            Assert.assertTrue(R11aTests.asserted(() => { return "c=${c!!}" }))
+            c = R11aColor.blue
+            Assert.assertEquals("c=2", "c=${c ?? R11aColor.red}")
+            Assert.assertEquals("c=2", "c=${c!!}")
+            Assert.assertEquals("2 1", "${R11aTests.color(true) ?? R11aColor.red} ${R11aTests.color(false) ?? R11aColor.red}")
+            Assert.assertTrue(R11aTests.asserted(() => { return "${R11aTests.color(false)!!}" }))
+        }
+
+        test objectAndInterfaceDefaultAndBang() {
+            var k: R11aKid? = null
+            var other = new R11aKid()
+            other.s = "other"
+            Assert.assertEquals("k=K(other)", "k=${k ?? other}")
+            Assert.assertTrue(R11aTests.asserted(() => { return "k=${k!!}" }))
+            k = new R11aKid()
+            Assert.assertEquals("k=K(kid)", "k=${k ?? other}")
+            Assert.assertEquals("k=K(kid)", "k=${k!!}")
+            var sh: R11aShape? = null
+            Assert.assertTrue(R11aTests.asserted(() => { return "${sh!!}" }))
+            sh = new R11aSquare()
+            Assert.assertEquals("Square", "${sh!!}")
+            var l: List<Int>? = null
+            Assert.assertTrue(R11aTests.asserted(() => { return "${l!!}" }))
+            var k2: R11aKid? = null
+            Assert.assertEquals("n -1", "n ${k2?.n ?? -1}")
+            Assert.assertEquals("o K(other)", "o ${k2 ?? other}")
+            k2 = new R11aKid()
+            Assert.assertEquals("n 7", "n ${k2?.n ?? -1}")
+        }
+
+        test parameters() {
+            Assert.assertEquals("none 0 1", R11aTests.param(null, null, null))
+            Assert.assertEquals("x 3 2", R11aTests.param("x", 3, R11aColor.blue))
+        }
+
+        test fieldsAndBareMembers() {
+            var a = new R11aNode()
+            Assert.assertEquals("- -1 1 nokid 0", a.describe())
+            Assert.assertTrue(R11aTests.asserted(() => { return a.banged() }))
+            Assert.assertTrue(R11aTests.asserted(() => { return "${a.fi!!}" }))
+            Assert.assertEquals("f=-", "f=${a.fs ?? "-"}")
+            a.fs = "f"
+            a.fi = 8
+            a.fc = R11aColor.blue
+            a.kid = new R11aKid()
+            Assert.assertEquals("f 8 2 kid 7", a.describe())
+            Assert.assertEquals("f", a.banged())
+            Assert.assertEquals("8 2", "${a.fi!!} ${a.fc!!}")
+        }
+
+        test safeChains() {
+            var a: R11aNode? = new R11aNode()
+            Assert.assertEquals("[-|-1|none]", "[${a?.kid?.s ?? "-"}|${a?.kid?.n ?? -1}|${a?.kid?.ms ?? "none"}]")
+            Assert.assertTrue(R11aTests.asserted(() => { return "${(a?.kid?.s)!!}" }))
+            Assert.assertTrue(R11aTests.asserted(() => { return "${(a?.kid?.n)!!}" }))
+            a!!.kid = new R11aKid()
+            Assert.assertEquals("[kid|7|none]", "[${a?.kid?.s ?? "-"}|${a?.kid?.n ?? -1}|${a?.kid?.ms ?? "none"}]")
+            Assert.assertEquals("kid 7", "${(a?.kid?.s)!!} ${(a?.kid?.n)!!}")
+            a = null
+            Assert.assertEquals("[-|-1]", "[${a?.kid?.s ?? "-"}|${a?.kid?.n ?? -1}]")
+        }
+
+        test inLambdaAndGeneric() {
+            var z: String? = null
+            var n: Int? = null
+            var f: () => String = () => {
+                return "${z ?? "lz"} ${n ?? 4}"
+            }
+            Assert.assertEquals("lz 4", f())
+            var g: () => String = () => {
+                return "${z!!}"
+            }
+            Assert.assertTrue(R11aTests.asserted(g))
+            var bi = new R11aBox<Int>()
+            Assert.assertTrue(R11aTests.asserted(() => { return bi.show() }))
+            bi.v = 6
+            Assert.assertEquals("[6]", bi.show())
+            var bs = new R11aBox<String>()
+            Assert.assertTrue(R11aTests.asserted(() => { return bs.show() }))
+            bs.v = "t"
+            Assert.assertEquals("[t]", bs.show())
+        }
+
+        test noLeak() {
+            var a = new R11aNode()
+            a.kid = new R11aKid()
+            var z: String? = null
+            var n: Int? = null
+            var t = "[${z ?? ""}|${n ?? 0}|${a.kid?.s ?? ""}|${a.kid!!}|${a.fs ?? "f"}]"
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                t = "[${z ?? ""}|${n ?? 0}|${a.kid?.s ?? ""}|${a.kid!!}|${a.fs ?? "f"}]"
+            }
+            Assert.assertEquals("[|0|kid|K(kid)|f]", t)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}

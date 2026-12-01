@@ -6,8 +6,9 @@ namespace Tests {
     // are checked. v2 passed the whole nullable_value to the primitive's
     // toString (gcc "incompatible type for argument 1") for a template fragment
     // of a call result or a field, and `f()!!.g()` as a statement was a parse
-    // error. A null throws; the message of an exception from a template is
-    // v1's "Null reference: <name>".
+    // error. A null throws. A nullable value is no template fragment since
+    // #798 (a compile error): the fragments here give a default with `??` or
+    // assert with `!!`, which throws NullAssertionError on null.
     //
     // An enum's toString() is its number, not its member name (#506: v2 calls
     // Int's toString for it, as v1 does).
@@ -88,7 +89,7 @@ namespace Tests {
             var n: NpcColor? = NpcColor.red
             Assert.assertEquals("1", n.toString())
             Assert.assertEquals("1", n!!.toString())
-            Assert.assertEquals("n=1", "n=${n}")
+            Assert.assertEquals("n=1", "n=${n!!}")
             Assert.assertEquals("2", NullablePrimitiveCallTests.mc(true).toString())
         }
 
@@ -166,7 +167,7 @@ namespace Tests {
             Assert.assertEquals("true", b!!.toString())
             Assert.assertEquals("2", c!!.toString())
             Assert.assertEquals("7 9 true 2", i.toString() + " " + l.toString() + " " + b.toString() + " " + c.toString())
-            Assert.assertEquals("7 9 true 2", "${i} ${l} ${b} ${c}")
+            Assert.assertEquals("7 9 true 2", "${i ?? 0} ${l ?? 0L} ${b ?? false} ${c ?? NpcColor.red}")
             Assert.assertEquals("7 9 true 2", "${i!!} ${l!!} ${b!!} ${c!!}")
         }
 
@@ -175,7 +176,7 @@ namespace Tests {
             var c: NpcColor? = NpcColor.red
             Assert.assertEquals("11", i!!.toString())
             Assert.assertEquals("1", c!!.toString())
-            Assert.assertEquals("i=11 c=1", "i=${i} c=${c}")
+            Assert.assertEquals("i=11 c=1", "i=${i ?? 0} c=${c ?? NpcColor.blue}")
             i = null
             c = null
             var threw = 0
@@ -205,7 +206,7 @@ namespace Tests {
             Assert.assertEquals("true", h.b!!.toString())
             Assert.assertEquals("2", h.c!!.toString())
             Assert.assertEquals("5 6 true 2", h.i.toString() + " " + h.l.toString() + " " + h.b.toString() + " " + h.c.toString())
-            Assert.assertEquals("5 6 true 2", "${h.i} ${h.l} ${h.b} ${h.c}")
+            Assert.assertEquals("5 6 true 2", "${h.i ?? 0} ${h.l ?? 0L} ${h.b ?? false} ${h.c ?? NpcColor.red}")
             Assert.assertEquals("5 6 true 2", "${h.i!!} ${h.l!!} ${h.b!!} ${h.c!!}")
         }
 
@@ -233,42 +234,46 @@ namespace Tests {
         // ---- template fragments ----
 
         test templateOfACallResult() {
-            Assert.assertEquals("i 7", "i ${NullablePrimitiveCallTests.mi(true)}")
-            Assert.assertEquals("l 9", "l ${NullablePrimitiveCallTests.ml(true)}")
-            Assert.assertEquals("b true", "b ${NullablePrimitiveCallTests.mb(true)}")
-            Assert.assertEquals("c 2", "c ${NullablePrimitiveCallTests.mc(true)}")
-            Assert.assertEquals("7 and 2", "${NullablePrimitiveCallTests.mi(true)} and ${NullablePrimitiveCallTests.mc(true)}")
+            Assert.assertEquals("i 7", "i ${NullablePrimitiveCallTests.mi(true) ?? 0}")
+            Assert.assertEquals("l 9", "l ${NullablePrimitiveCallTests.ml(true) ?? 0L}")
+            Assert.assertEquals("b true", "b ${NullablePrimitiveCallTests.mb(true) ?? false}")
+            Assert.assertEquals("c 2", "c ${NullablePrimitiveCallTests.mc(true) ?? NpcColor.red}")
+            Assert.assertEquals("7 and 2", "${NullablePrimitiveCallTests.mi(true) ?? 0} and ${NullablePrimitiveCallTests.mc(true) ?? NpcColor.red}")
             var h = new NpcHolder()
-            Assert.assertEquals("3 1", "${h.inst(true)} ${h.instColor(true)}")
+            Assert.assertEquals("3 1", "${h.inst(true) ?? 0} ${h.instColor(true) ?? NpcColor.blue}")
             Assert.assertEquals("7 9 true 2", "${NullablePrimitiveCallTests.mi(true)!!} ${NullablePrimitiveCallTests.ml(true)!!} ${NullablePrimitiveCallTests.mb(true)!!} ${NullablePrimitiveCallTests.mc(true)!!}")
         }
 
-        // A null in a template throws: "Null reference: <name>", with no name
-        // for a call result (v1, #393).
-        test nullTemplateFragmentsThrow() {
+        // A null call result in a template: `!!` throws NullAssertionError,
+        // `??` gives the default (#798; it threw "Null reference: ", #393).
+        test nullTemplateFragmentsBangThrowsOrDefault() {
             var msgs = new List<String>()
-            try { var s = "i ${NullablePrimitiveCallTests.mi(false)}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
-            try { var s = "l ${NullablePrimitiveCallTests.ml(false)}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
-            try { var s = "b ${NullablePrimitiveCallTests.mb(false)}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
-            try { var s = "c ${NullablePrimitiveCallTests.mc(false)}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
+            try { var s = "i ${NullablePrimitiveCallTests.mi(false)!!}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
+            try { var s = "l ${NullablePrimitiveCallTests.ml(false)!!}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
+            try { var s = "b ${NullablePrimitiveCallTests.mb(false)!!}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
+            try { var s = "c ${NullablePrimitiveCallTests.mc(false)!!}" } catch (e: Exception) { msgs.add(NullablePrimitiveCallTests.note(e)) }
             Assert.assertEquals(4, msgs.getSize())
             each (m in msgs) {
-                Assert.assertEquals("Null reference: ", m)
+                Assert.assertTrue(m.startsWith("NullAssertionError"))
             }
+            Assert.assertEquals("i -1 l -2 b false c 1", "i ${NullablePrimitiveCallTests.mi(false) ?? -1} l ${NullablePrimitiveCallTests.ml(false) ?? -2L} b ${NullablePrimitiveCallTests.mb(false) ?? false} c ${NullablePrimitiveCallTests.mc(false) ?? NpcColor.red}")
         }
 
-        test nullTemplateLocalAndFieldNameTheValue() {
+        test nullTemplateLocalAndFieldBangThrowsOrDefault() {
             var i = NullablePrimitiveCallTests.mi(false)
             var msg = ""
-            try { var s = "i ${i}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
-            Assert.assertEquals("Null reference: i", msg)
+            try { var s = "i ${i!!}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+            Assert.assertEquals("i 0", "i ${i ?? 0}")
             var h = new NpcHolder()
             msg = ""
-            try { var s = "c ${h.c}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
-            Assert.assertEquals("Null reference: c", msg)
+            try { var s = "c ${h.c!!}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+            Assert.assertEquals("c 2", "c ${h.c ?? NpcColor.blue}")
             msg = ""
-            try { var s = "i ${h.i}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
-            Assert.assertEquals("Null reference: i", msg)
+            try { var s = "i ${h.i!!}" } catch (e: Exception) { msg = NullablePrimitiveCallTests.note(e) }
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+            Assert.assertEquals("i 5", "i ${h.i ?? 5}")
         }
 
         // ---- more contexts ----

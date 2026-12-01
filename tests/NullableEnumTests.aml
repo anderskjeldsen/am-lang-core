@@ -309,7 +309,10 @@ namespace Tests {
 
         test stringTemplates() {
             var c: NeColor? = NeColor.white
-            Assert.assertEquals("c=7", "c=$c")
+            Assert.assertEquals("c=7", "c=${c!!}")
+            Assert.assertEquals("c=7", "c=${c ?? NeColor.black}")
+            c = null
+            Assert.assertEquals("c=0", "c=${c ?? NeColor.black}")
             var plain = NeColor.red
             Assert.assertEquals("p=1", "p=$plain")
         }
