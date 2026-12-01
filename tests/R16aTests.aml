@@ -1,0 +1,124 @@
+namespace Tests {
+
+    // Redmine #824: V2 now reports a bare name that names nothing ("`nope` is
+    // not defined here", as v1). These are bare names that DO name something,
+    // some resolved late or specially in V2, which must keep compiling and
+    // reading the right value under both compilers.
+
+    class R16aBase<T> {
+        import Am.Lang
+        var v: T? = null
+        var count: Int = 2
+
+        fun baseCount(): Int {
+            return count
+        }
+    }
+
+    // Bare statics are the class's own: v1 doesn't resolve a bare static
+    // inherited from a base (V2 does).
+    class R16aSub : R16aBase<Int> {
+        import Am.Lang
+        static var made: Int = 0
+        static const LIMIT: Int = 40
+        var own: Int = LIMIT + 1
+        var label: String = "sub"
+
+        init {
+            made = made + 1
+            count = count + 1
+        }
+
+        fun sum(extra: Int): Int {
+            var local = 5
+            count += 1
+            own++
+            return count + own + local + extra + LIMIT + made
+        }
+
+        fun text(): String {
+            return "${label}:${count}:" + own.toString()
+        }
+
+        fun viaLambda(p: Int): Int {
+            var c = 3
+            var outer: (Int) => Int = (a) => {
+                var inner: () => Int = () => a + c + p + this.count
+                return inner()
+            }
+            return outer(10)
+        }
+
+        suspend fun later(): Int {
+            var n = count
+            return n + own
+        }
+    }
+
+    class R16aCtor(var n: Int) {
+        import Am.Lang
+        var twice: Int = 0
+
+        init {
+            twice = n * 2
+        }
+
+        fun plus(): Int {
+            return n + twice
+        }
+    }
+
+    class R16aGen {
+        import Am.Lang
+
+        static fun pick<U>(u: U, d: U): U {
+            var x: U = u
+            if (x == null) { return d }
+            return x
+        }
+    }
+
+    class R16aTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        test bareMembersOfClassAndGenericBase() {
+            var s = new R16aSub()
+            Assert.assertEquals(41, s.own)
+            Assert.assertEquals(3, s.count)
+            Assert.assertEquals(3, s.baseCount())
+            // count 4, own 42, local 5, extra 1, LIMIT 40, made >= 1
+            var r = s.sum(1) - R16aSub.made
+            Assert.assertEquals(92, r)
+        }
+
+        test bareMembersInTemplate() {
+            var s = new R16aSub()
+            Assert.assertEquals("sub:3:41", s.text())
+        }
+
+        test capturesAndParamsInNestedLambdas() {
+            var s = new R16aSub()
+            Assert.assertEquals(10 + 3 + 7 + 3, s.viaLambda(7))
+        }
+
+        test primaryConstructorParameterAndInit() {
+            var c = new R16aCtor(4)
+            Assert.assertEquals(12, c.plus())
+        }
+
+        test genericFunctionTypeParameterLocal() {
+            Assert.assertEquals(5, R16aGen.pick<Int>(5, 6))
+            Assert.assertEquals("a", R16aGen.pick<String>("a", "b"))
+        }
+
+        test classNameAndLocalsAsReceivers() {
+            var l = new List<Int>()
+            l.add(R16aSub.LIMIT)
+            var total = 0
+            each (x in l) { total = total + x }
+            Assert.assertEquals(40, total)
+        }
+    }
+}
