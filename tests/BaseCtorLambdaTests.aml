@@ -66,6 +66,14 @@ namespace Tests {
         import Am.Lang
     }
 
+    class BclNullableArg(var x: String?) : BclGenericBase<String?>(() => x) {
+        import Am.Lang
+    }
+
+    class BclNullablePassed<U>(var u: U?) : BclGenericBase<U?>(() => u) {
+        import Am.Lang
+    }
+
     class BclMapBase<T>(var m: (v: T) => T) {
         import Am.Lang
         fun apply(v: T): T {
@@ -168,6 +176,15 @@ namespace Tests {
             Assert.assertEquals(3, pi.get())
             var ps = new BclGenericPassed<String>("s")
             Assert.assertEquals("s", ps.get())
+        }
+
+        test nullableTypeArgumentReturnsNull() {
+            var a = new BclNullableArg(null)
+            Assert.assertTrue(a.get() == null)
+            var b = new BclNullableArg("v")
+            Assert.assertEquals("v", b.get()!!)
+            var c = new BclNullablePassed<String>(null)
+            Assert.assertTrue(c.get() == null)
         }
 
         test stringResultCapturingAParameter() {
