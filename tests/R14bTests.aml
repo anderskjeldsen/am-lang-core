@@ -1,0 +1,82 @@
+namespace Tests {
+
+    // Redmine #803: a lambda in a static function of a generic class. The
+    // class's type parameters aren't in scope there; v1 failed to bind such a
+    // lambda ("Number of type arguments (0) does not match number of type
+    // parameters (1)"). Static functions with and without their own type
+    // parameters, captures, nested lambdas and a lambda passed to a static of
+    // the same class, under both compilers. U? is used with String (#801).
+    // V2 had the same mistake: a captured `d: U` with U = Int was a gcc error.
+
+    class R14bBox<T>(var v: T) {
+        import Am.Lang
+
+        static fun st(): String {
+            var q: String? = null
+            var n = 3
+            var f: () => String = () => "s${q ?? "-"}${n}"
+            return f()
+        }
+
+        static fun sg<U>(u: U?, d: U): String {
+            var f: () => String = () => "t${u ?? d}${d}"
+            return f()
+        }
+
+        static fun nest<U>(u: U?, d: U): String {
+            var f: () => String = () => {
+                var g: () => String = () => "n${u ?? d}"
+                return g() + "!"
+            }
+            return f()
+        }
+
+        static fun self(k: Int): String {
+            var q: String? = "q"
+            return R14bBox.helper(() => "h${q!!}${k}")
+        }
+
+        static fun helper(f: () => String): String { return f() }
+
+        static fun param<U>(d: U): String {
+            var f: (U, Int) => String = (x: U, i: Int) => "p${x}${i}${d}"
+            return f(d, 2)
+        }
+
+        static fun nestCap<U>(d: U): String {
+            var f: () => String = () => {
+                var g: () => String = () => "c${d}"
+                return g() + "${d}"
+            }
+            return f()
+        }
+
+        fun inst(): String {
+            return R14bBox.helper(() => "i${this.v}")
+        }
+    }
+
+    class R14bTests {
+        import Am.Lang
+        import Am.Tests
+
+        test staticLambdaWithoutTypeParameters() {
+            var b = new R14bBox<Int>(1)
+            Assert.assertEquals("s-3", R14bBox.st())
+            Assert.assertEquals("hq5", R14bBox.self(5))
+            Assert.assertEquals("i1", b.inst())
+        }
+
+        test staticLambdaWithTypeParameters() {
+            var ns: String? = null
+            Assert.assertEquals("tdd", R14bBox.sg<String>(ns, "d"))
+            Assert.assertEquals("txd", R14bBox.sg<String>("x", "d"))
+            Assert.assertEquals("nd!", R14bBox.nest<String>(ns, "d"))
+            Assert.assertEquals("nx!", R14bBox.nest<String>("x", "d"))
+            Assert.assertEquals("p727", R14bBox.param<Int>(7))
+            Assert.assertEquals("pa2a", R14bBox.param<String>("a"))
+            Assert.assertEquals("c44", R14bBox.nestCap<Int>(4))
+            Assert.assertEquals("cbb", R14bBox.nestCap<String>("b"))
+        }
+    }
+}
