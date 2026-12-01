@@ -56,6 +56,38 @@ namespace Tests {
         }
     }
 
+    // Redmine #821: a literal `null` argument of a generic call is typed with
+    // the call's type arguments: `gm<String>("a", null)` for a `U?` parameter,
+    // `gen<String?>(null)` for a plain T, an inferred `gm("a", null)`. v1
+    // reported "Unable to convert U to ..." and "Cannot assign `null` to
+    // non-null type `T`". String and objects only (T? = Int is V2 #801).
+    class R14bKid {
+        import Am.Lang
+        var n: Int = 7
+    }
+
+    class R14bNul<T>(var v: T) {
+        import Am.Lang
+
+        static fun gm<U>(a: U, b: U?): String {
+            if (b == null) { return "n" }
+            return "v"
+        }
+
+        static fun gen<X>(x: X): String {
+            if (x == null) { return "null" }
+            return "set"
+        }
+
+        static fun two<A, B>(a: A?, b: B): String {
+            return R14bNul.gen<A?>(a) + "," + R14bNul.gen<B>(b)
+        }
+
+        fun m<U>(t: T?, u: U?): String {
+            return R14bNul.gen<T?>(t) + "," + R14bNul.gen<U?>(u) + "," + this.v.toString()
+        }
+    }
+
     class R14bTests {
         import Am.Lang
         import Am.Tests
@@ -77,6 +109,22 @@ namespace Tests {
             Assert.assertEquals("pa2a", R14bBox.param<String>("a"))
             Assert.assertEquals("c44", R14bBox.nestCap<Int>(4))
             Assert.assertEquals("cbb", R14bBox.nestCap<String>("b"))
+        }
+
+        test nullArgumentOfExplicitlyGenericCall() {
+            Assert.assertEquals("n", R14bNul.gm<String>("a", null))
+            Assert.assertEquals("v", R14bNul.gm<String>("a", "b"))
+            Assert.assertEquals("n", R14bNul.gm<R14bKid>(new R14bKid(), null))
+            Assert.assertEquals("null", R14bNul.gen<String?>(null))
+            Assert.assertEquals("null", R14bNul.gen<R14bKid?>(null))
+            Assert.assertEquals("set", R14bNul.gen<String?>("s"))
+            Assert.assertEquals("null,null", R14bNul.two<String, String?>(null, null))
+            Assert.assertEquals("null,null,w", new R14bNul<String>("w").m<String>(null, null))
+        }
+
+        test nullArgumentOfInferredGenericCall() {
+            Assert.assertEquals("n", R14bNul.gm("a", null))
+            Assert.assertEquals("n", R14bNul.gm(new R14bKid(), null))
         }
     }
 }
