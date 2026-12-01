@@ -1,0 +1,302 @@
+namespace Tests {
+
+    // Redmine #796, #606, #836, #835, #834, #725, #610: chains V2 rendered as C
+    // that gcc rejected (v1 built and ran them). What they return under both
+    // compilers, with the forms that already worked as counter-cases.
+
+    class TcThing(var n: Int) {
+        import Am.Lang
+        override fun toString(): String { return "thing" + this.n.toString() }
+    }
+
+    // #796: a call on a bare member typed by a type parameter.
+    class TcBox<T>(var v: T) {
+        import Am.Lang
+        fun bare(): String { return v.toString() }
+        fun qualified(): String { return this.v.toString() }
+        fun template(): String { return "<${v}>" }
+        fun bareLength(): Int { return v.toString().length() }
+        // #606: an untyped lambda parameter typed from a nested argument.
+        fun call(f: (T) => Int): Int { return f(this.v) }
+        fun callS(f: (T) => String): String { return f(this.v) }
+    }
+
+    class TcGen {
+        import Am.Lang
+        static fun gen<T>(x: T, f: (v: T) => Int): Int { return f(x) }
+    }
+
+    // #836: function values returned by a generic class's methods.
+    class TcFnBox<T>(var v: T?) {
+        import Am.Lang
+        var n: Int = 3
+        fun f(): () => Int { return () => this.n + 1 }
+        fun get(): () => T? { return () => this.v }
+        fun pair(): (x: T) => String { return (x) => "p" + x.toString() }
+    }
+
+    class TcPlain {
+        import Am.Lang
+        fun pair(): (x: Int) => String { return (x) => "q" + x.toString() }
+    }
+
+    // #835: a function-typed member called bare in a lambda.
+    class TcCb {
+        import Am.Lang
+        var cb: () => Int = () => 42
+        var add: (x: Int) => Int = (x) => x + 1
+        static var scb: () => Int = () => 7
+        fun callCb(): () => Int { return () => cb() }
+        fun callAdd(): () => Int { return () => add(4) }
+        fun nested(): () => Int { return () => { var g = () => cb() + 1
+            return g() } }
+        fun callStatic(): () => Int { return () => scb() }
+        fun viaThis(): () => Int { return () => this.cb() }
+        fun direct(): Int { return cb() + scb() }
+        fun twice(): Int { return cb() + cb() }
+        fun compared(): Bool { return cb() > scb() }
+        static fun staticLambda(): () => Int { return () => scb() + 1 }
+    }
+
+    // #834: extensions on a later chain link.
+    class TcExt {
+        import Am.Lang
+        ext fun tcTwice(s: String, x: String?): String { return s + s }
+        ext fun tcThrice<T>(s: String, x: T): String { return s + s + s + x.toString() }
+        ext fun tcDbl(n: Int): Int { return n * 2 }
+        ext fun tcTag(s: String): String { return "[" + s + "]" }
+    }
+
+    // #725: a member call on an intrinsic's result.
+    class TcDefault<T> {
+        import Am.Lang
+        fun zero(): String { return default(T).toString() }
+        fun name(): String { return nameof(T).toLowerCase() }
+    }
+
+    // #610: reads and stores through `(x as T).a!!.b`.
+    class TcNode {
+        import Am.Lang
+        var kid: TcNode? = null
+        var tag: String = "t"
+        var n: Int = 0
+        fun name(): String { return "n" + this.tag }
+    }
+
+    class TcOther {
+        import Am.Lang
+    }
+
+    // Review of #834 and #796: two non-generic extensions of one name, each
+    // called on its own receiver; an inherited `v: T` is the base's T.
+    class TcFoo {
+        import Am.Lang
+        var tag: String = "foo"
+    }
+    class TcBar {
+        import Am.Lang
+        var n: Int = 7
+        var tag: String = "bar"
+    }
+    class TcExtFoo {
+        import Am.Lang
+        ext fun tcDescribe(f: TcFoo): String { return "foo:" + f.tag }
+    }
+    class TcExtBar {
+        import Am.Lang
+        ext fun tcDescribe(b: TcBar): String { return "bar:" + b.tag + b.n.toString() }
+    }
+    class TcA {
+        import Am.Lang
+        fun who(): String { return "A" }
+    }
+    class TcB {
+        import Am.Lang
+        fun who(): String { return "B" }
+    }
+    class TcSub<T>(a: TcA) : TcBox<TcA>(a) {
+        import Am.Lang
+        fun show(): String { return v.who() }
+        fun viaThis(): String { return this.v.who() }
+    }
+
+    class TypingChainTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        test bareTypeParameterMemberCall() {
+            Assert.assertEquals("bs", new TcBox<String>("bs").bare())
+            Assert.assertEquals("bs", new TcBox<String>("bs").qualified())
+            Assert.assertEquals("<bs>", new TcBox<String>("bs").template())
+            Assert.assertEquals("thing7", new TcBox<TcThing>(new TcThing(7)).bare())
+            Assert.assertEquals("<thing7>", new TcBox<TcThing>(new TcThing(7)).template())
+            Assert.assertEquals("5", new TcBox<Int>(5).bare())
+            Assert.assertEquals("<5>", new TcBox<Int>(5).template())
+            Assert.assertEquals(5, new TcBox<Int>(12345).bareLength())
+        }
+
+        test untypedLambdaParameterKeepsNestedTypeArguments() {
+            var li = new List<Int>()
+            li.add(41)
+            li.add(2)
+            Assert.assertEquals(41, new TcBox<List<Int>>(li).call((l) => l.get(0)))
+            Assert.assertEquals(2, new TcBox<List<Int>>(li).call((l: List<Int>) => l.get(1)))
+            Assert.assertEquals(2, new TcBox<List<Int>>(li).call((l) => l.getSize()))
+            Assert.assertEquals(3, TcGen.gen<List<Int>>(li, (l) => l.get(1) + 1))
+            var ls = new List<String>()
+            ls.add("q")
+            Assert.assertEquals("q!", new TcBox<List<String>>(ls).callS((l) => l.get(0) + "!"))
+            var m = new HashMap<String, List<Int>>()
+            m.set("k", li)
+            Assert.assertEquals(41, new TcBox<HashMap<String, List<Int>>>(m).call((mm) => mm.get("k").get(0)))
+            Assert.assertEquals(3, new TcBox<String>("abc").call((s) => s.length()))
+        }
+
+        test functionValueFromGenericMethod() {
+            var b = new TcFnBox<String>("s1")
+            var f = b.f()
+            Assert.assertEquals(4, f())
+            var fa: Any = f()
+            Assert.assertEquals(4, fa as Int)
+            var g = b.get()
+            var s: String? = g()
+            Assert.assertEquals("s1", s!!)
+            var g2: () => String? = b.get()
+            Assert.assertEquals("s1", g2()!!)
+            var bi = new TcFnBox<Int>(null)
+            var gi = bi.get()
+            var r: Int? = gi()
+            Assert.assertTrue(r == null)
+            bi.v = 9
+            var r2 = gi()
+            Assert.assertEquals(9, r2!!)
+            var p = new TcFnBox<Int>(1).pair()
+            Assert.assertEquals("p5", p(5))
+            var q = new TcPlain().pair()
+            Assert.assertEquals("q6", q(6))
+            var tp = new TcPlain()
+            var q2 = tp.pair()
+            Assert.assertEquals("q7", q2(7))
+        }
+
+        test functionTypedMemberCalledInALambda() {
+            var c = new TcCb()
+            var f = c.callCb()
+            Assert.assertEquals(42, f())
+            var a = c.callAdd()
+            Assert.assertEquals(5, a())
+            var n = c.nested()
+            Assert.assertEquals(43, n())
+            var st = c.callStatic()
+            Assert.assertEquals(7, st())
+            var t = c.viaThis()
+            Assert.assertEquals(42, t())
+            Assert.assertEquals(49, c.direct())
+            Assert.assertEquals(84, c.twice())
+            Assert.assertTrue(c.compared())
+            var sl = TcCb.staticLambda()
+            Assert.assertEquals(8, sl())
+        }
+
+        test extensionOnALaterLink() {
+            Assert.assertEquals("aa", "a".tcTwice(null))
+            Assert.assertEquals("aa", "a".toString().tcTwice(null))
+            Assert.assertEquals("bbb1", "b".tcThrice(1))
+            Assert.assertEquals("bbb2", "b".toString().tcThrice(2))
+            var s = "c"
+            Assert.assertEquals("cc", s.tcTwice("z"))
+            Assert.assertEquals(2, s.trim().tcTwice(null).length())
+            Assert.assertEquals("[[c]]", s.tcTag().tcTag())
+            var k = 5.tcDbl()
+            Assert.assertEquals(10, k)
+            var n = 7
+            Assert.assertEquals(28, n.tcDbl().tcDbl())
+            Assert.assertEquals("xxxw", "x".toString().tcThrice<String>("w"))
+            Assert.assertEquals("q", "q".toString().toString())
+        }
+
+        test sameNamedExtensionsOnTheirReceivers() {
+            Assert.assertEquals("bar:bar7", new TcBar().tcDescribe())
+            Assert.assertEquals("foo:foo", new TcFoo().tcDescribe())
+            var b = new TcBar()
+            Assert.assertEquals("bar:bar7", b.tcDescribe())
+        }
+
+        test inheritedTypeParameterMemberIsTheBasesT() {
+            var s = new TcSub<TcB>(new TcA())
+            Assert.assertEquals("A", s.show())
+            Assert.assertEquals("A", s.viaThis())
+        }
+
+        test memberCallOnAnIntrinsic() {
+            Assert.assertEquals("Am.Lang.Int", nameof(Int).toString())
+            Assert.assertEquals(14, nameof(String).length())
+            Assert.assertEquals("Am.Lang.Int", (nameof(Int)).toString())
+            Assert.assertEquals("0", default(Int).toString())
+            Assert.assertEquals(1, default(Long).toString().length())
+            Assert.assertEquals("0", new TcDefault<Int>().zero())
+            Assert.assertEquals("am.lang.string", new TcDefault<String>().name())
+            Assert.assertEquals("x12", "x" + nameof(Bool).length().toString())
+            var before = instances(TcOther)
+            var o = new TcOther()
+            Assert.assertEquals((before + 1).toString(), instances(TcOther).toString())
+        }
+
+        test statementStartingWithAnIntrinsic() {
+            var seen = new List<String>()
+            default(Int).toString().length()
+            seen.add("after default")
+            nameof(Int).length()
+            seen.add("after nameof")
+            Assert.assertEquals(2, seen.getSize())
+        }
+
+        test nonNullLinkAfterACast() {
+            var a = new TcNode()
+            a.kid = new TcNode()
+            var o: Any = a
+            var v = new TcNode()
+            v.tag = "deep"
+            (o as TcNode).tag = "top"
+            Assert.assertEquals("top", (o as TcNode).tag)
+            Assert.assertEquals("t", (o as TcNode).kid!!.tag)
+            (o as TcNode).kid!!.kid = v
+            Assert.assertEquals("deep", a.kid!!.kid!!.tag)
+            (o as TcNode).kid!!.kid!!.tag = "deeper"
+            Assert.assertEquals("deeper", v.tag)
+            (o as TcNode).kid!!.n = 5
+            Assert.assertEquals(5, a.kid!!.n)
+            Assert.assertEquals("nt", (o as TcNode).kid!!.name())
+            var list = new List<TcNode>()
+            list.add(a)
+            Assert.assertEquals("t", (list.get(0) as TcNode).kid!!.tag)
+            Assert.assertEquals("ndeeper", (list.get(0) as TcNode).kid!!.kid!!.name())
+            (o as TcNode).n += 3
+            Assert.assertEquals(3, a.n)
+            var x: TcNode = a
+            (x as TcNode).kid!!.tag = "via local"
+            Assert.assertEquals("via local", a.kid!!.tag)
+        }
+
+        test nullLinkAfterACastThrows() {
+            var b = new TcNode()
+            var ob: Any = b
+            var msg = ""
+            try {
+                (ob as TcNode).kid!!.tag = "x"
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+            var oo: Any = new TcOther()
+            var thrown = false
+            try {
+                (oo as TcNode).tag = "x"
+            } catch (e: Exception) {
+                thrown = true
+            }
+            Assert.assertTrue(thrown)
+        }
+    }
+}
