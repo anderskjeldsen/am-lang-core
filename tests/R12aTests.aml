@@ -1,0 +1,146 @@
+namespace Tests {
+
+    // Redmine #799: a safe call on a nullable generic LOCAL or PARAMETER
+    // (`l?.getSize() ?? -1` with l: List<Int>?) rendered the unspecialised
+    // `Am_Collections_List_f_getSize_0` in V2 (a gcc error); v1 was right.
+    // The same for a user generic class, a generic interface, a chain of
+    // several links and a template part.
+
+    interface R12aGetter<T> {
+        fun fetch(): T
+    }
+
+    class R12aIntGetter: R12aGetter<Int> {
+        var n: Int = 7
+        fun fetch(): Int {
+            return this.n
+        }
+    }
+
+    class R12aBox<T>(var v: T) {
+        import Am.Lang
+        import Am.Collections
+
+        fun get(): T {
+            return this.v
+        }
+
+        // A nullable List<T> local inside generic code.
+        fun inner(): Int {
+            var o: List<T>? = null
+            var a = o?.getSize() ?? -1
+            o = List.newList<T>()
+            o!!.add(this.v)
+            return a * 10 + (o?.getSize() ?? -1)
+        }
+    }
+
+    class R12aHolder {
+        import Am.Lang
+        import Am.Collections
+        var items: List<Int>? = null
+        var box: R12aBox<String>? = null
+    }
+
+    class R12aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        static fun sizeOf(p: List<Int>?): Int {
+            return p?.getSize() ?? -1
+        }
+
+        static fun boxText(p: R12aBox<String>?): String {
+            return "p=${p?.get() ?? "none"}"
+        }
+
+        test nullGenericLocal() {
+            var l: List<Int>? = null
+            var q = l?.getSize() ?? -1
+            Assert.assertEquals(-1, q)
+            Assert.assertEquals("size -1", "size ${l?.getSize() ?? -1}")
+            l?.getSize()
+            l?.add(3)
+            Assert.assertEquals(-1, l?.get(0) ?? -1)
+            Assert.assertEquals(-1, sizeOf(l))
+        }
+
+        test setGenericLocal() {
+            var l: List<Int>? = List.newList<Int>()
+            l!!.add(4)
+            var q = l?.getSize() ?? -1
+            Assert.assertEquals(1, q)
+            Assert.assertEquals("size 1", "size ${l?.getSize() ?? -1}")
+            l?.add(5)
+            Assert.assertEquals(2, l?.getSize() ?? -1)
+            Assert.assertEquals(5, l?.get(1) ?? -1)
+            Assert.assertEquals(2, sizeOf(l))
+        }
+
+        test userGenericClass() {
+            var b: R12aBox<String>? = null
+            Assert.assertEquals("b=|", "b=${b?.get() ?? ""}|${b?.v ?? ""}")
+            Assert.assertEquals("p=none", boxText(b))
+            b = new R12aBox<String>("x")
+            Assert.assertEquals("b=x|x", "b=${b?.get() ?? ""}|${b?.v ?? ""}")
+            Assert.assertEquals("p=x", boxText(b))
+            Assert.assertEquals(-9, b!!.inner())
+        }
+
+        test chains() {
+            var h: R12aHolder? = null
+            Assert.assertEquals(-1, h?.items?.getSize() ?? -1)
+            Assert.assertEquals("hb=", "hb=${h?.box?.get() ?? ""}")
+            h = new R12aHolder()
+            Assert.assertEquals(-1, h?.items?.getSize() ?? -1)
+            var l = List.newList<Int>()
+            l.add(1)
+            h!!.items = l
+            Assert.assertEquals(1, h?.items?.getSize() ?? -1)
+            h!!.box = new R12aBox<String>("y")
+            Assert.assertEquals("hb=y", "hb=${h?.box?.get() ?? ""}")
+            var bl: R12aBox<List<Int>>? = new R12aBox<List<Int>>(l)
+            Assert.assertEquals(1, bl?.get()?.getSize() ?? -1)
+            Assert.assertEquals(1, bl?.v?.getSize() ?? -1)
+            bl = null
+            Assert.assertEquals(-1, bl?.get()?.getSize() ?? -1)
+        }
+
+        test genericInterface() {
+            var g: R12aGetter<Int>? = null
+            Assert.assertEquals(-1, g?.fetch() ?? -1)
+            g = new R12aIntGetter()
+            Assert.assertEquals(7, g?.fetch() ?? -1)
+            Assert.assertEquals("g=7", "g=${g?.fetch() ?? -1}")
+        }
+
+        test inLambda() {
+            var cap: List<Int>? = List.newList<Int>()
+            cap!!.add(2)
+            var f: () => Int = () => cap?.getSize() ?? -1
+            Assert.assertEquals(1, f())
+        }
+
+        // The safe calls leave nothing alive behind them.
+        static fun leftAlive(): Long {
+            var l: List<Int>? = List.newList<Int>()
+            l!!.add(1)
+            var before = Arc.getAllocationCount()
+            var s = 0
+            for (i = 0 until 10) {
+                s = s + (l?.getSize() ?? -1)
+                var t = "n${l?.getSize() ?? -1}"
+                s = s + t.length()
+            }
+            var after = Arc.getAllocationCount()
+            if (s != 30) { return -1L }
+            return after - before
+        }
+
+        test noLeak() {
+            Assert.assertEquals(0L, leftAlive())
+        }
+    }
+}
