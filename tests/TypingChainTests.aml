@@ -87,6 +87,39 @@ namespace Tests {
         import Am.Lang
     }
 
+    // Review of #834 and #796: two non-generic extensions of one name, each
+    // called on its own receiver; an inherited `v: T` is the base's T.
+    class TcFoo {
+        import Am.Lang
+        var tag: String = "foo"
+    }
+    class TcBar {
+        import Am.Lang
+        var n: Int = 7
+        var tag: String = "bar"
+    }
+    class TcExtFoo {
+        import Am.Lang
+        ext fun tcDescribe(f: TcFoo): String { return "foo:" + f.tag }
+    }
+    class TcExtBar {
+        import Am.Lang
+        ext fun tcDescribe(b: TcBar): String { return "bar:" + b.tag + b.n.toString() }
+    }
+    class TcA {
+        import Am.Lang
+        fun who(): String { return "A" }
+    }
+    class TcB {
+        import Am.Lang
+        fun who(): String { return "B" }
+    }
+    class TcSub<T>(a: TcA) : TcBox<TcA>(a) {
+        import Am.Lang
+        fun show(): String { return v.who() }
+        fun viaThis(): String { return this.v.who() }
+    }
+
     class TypingChainTests {
         import Am.Lang
         import Am.Collections
@@ -181,6 +214,19 @@ namespace Tests {
             Assert.assertEquals(28, n.tcDbl().tcDbl())
             Assert.assertEquals("xxxw", "x".toString().tcThrice<String>("w"))
             Assert.assertEquals("q", "q".toString().toString())
+        }
+
+        test sameNamedExtensionsOnTheirReceivers() {
+            Assert.assertEquals("bar:bar7", new TcBar().tcDescribe())
+            Assert.assertEquals("foo:foo", new TcFoo().tcDescribe())
+            var b = new TcBar()
+            Assert.assertEquals("bar:bar7", b.tcDescribe())
+        }
+
+        test inheritedTypeParameterMemberIsTheBasesT() {
+            var s = new TcSub<TcB>(new TcA())
+            Assert.assertEquals("A", s.show())
+            Assert.assertEquals("A", s.viaThis())
         }
 
         test memberCallOnAnIntrinsic() {
