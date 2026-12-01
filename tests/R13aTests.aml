@@ -1,0 +1,132 @@
+namespace Tests {
+
+    // Redmine #800: a nullable template part in a lambda written in generic
+    // code is checked per instantiation (#798). The accepted forms, `?? d`
+    // and `!!`, on captured T? / T locals and parameters, lambda parameters
+    // typed with T, `this` fields and nested lambdas, in a generic class, a
+    // generic function and a generic method of a generic class, print the
+    // value or the default under both compilers. T is String where it is
+    // used nullable: a T? parameter with T = Int is a gcc error in V2 (#801).
+
+    class R13aBox<T>(var v: T) {
+        import Am.Lang
+
+        fun caps(p: T, q: T?): String {
+            var vv: T? = q
+            var s: String? = null
+            var f: () => String = () => "a${vv ?? p}${s ?? "-"}${p}${q ?? this.v}"
+            return f()
+        }
+
+
+
+        fun nested(q: T?): String {
+            var f: () => String = () => {
+                var g: () => String = () => "d${q ?? this.v}"
+                return g()
+            }
+            return f()
+        }
+
+        fun bang(q: T?): String {
+            var f: () => String = () => "e${q!!}"
+            return f()
+        }
+
+        fun gm<U>(u: U, uq: U?): String {
+            var f: () => String = () => "g${u}${uq ?? u}"
+            return f()
+        }
+    }
+
+    // Instantiated with Int too: no T? parameter or local (#801).
+    class R13aBoth<T>(var v: T) {
+        import Am.Lang
+
+        var fv: T? = null
+
+        fun field(): String {
+            var f: () => String = () => "b${this.fv ?? this.v}"
+            return f()
+        }
+
+        fun lparams(d: T): String {
+            var f: (T, T?) => String = (x: T, y: T?) => "c${x}${y ?? d}"
+            return f(this.v, null) + "|" + f(this.v, this.v)
+        }
+    }
+
+    class R13aGen {
+        import Am.Lang
+
+        static fun plain<T>(x: T?, d: T): String {
+            var f: () => String = () => "h${x ?? d}"
+            return f()
+        }
+
+        static fun nest<T>(x: T?, d: T): String {
+            var f: () => String = () => {
+                var g: () => String = () => "i${x ?? d}"
+                return g()
+            }
+            return f()
+        }
+    }
+
+    class R13aTests {
+        import Am.Lang
+        import Am.Tests
+
+        test classLambdaCaptures() {
+            var ns: String? = null
+            var a = new R13aBox<String>("v")
+            Assert.assertEquals("ap-pv", a.caps("p", ns))
+            Assert.assertEquals("aq-pq", a.caps("p", "q"))
+        }
+
+        test classLambdaField() {
+            var a = new R13aBoth<String>("v")
+            Assert.assertEquals("bv", a.field())
+            a.fv = "f"
+            Assert.assertEquals("bf", a.field())
+            var b = new R13aBoth<Int>(7)
+            Assert.assertEquals("b7", b.field())
+            b.fv = 3
+            Assert.assertEquals("b3", b.field())
+        }
+
+        test classLambdaParameters() {
+            var a = new R13aBoth<String>("v")
+            Assert.assertEquals("cvd|cvv", a.lparams("d"))
+            var b = new R13aBoth<Int>(7)
+            Assert.assertEquals("c75|c77", b.lparams(5))
+        }
+
+        test nestedLambda() {
+            var ns: String? = null
+            var a = new R13aBox<String>("v")
+            Assert.assertEquals("dv", a.nested(ns))
+            Assert.assertEquals("dq", a.nested("q"))
+        }
+
+        test assertedInLambda() {
+            var a = new R13aBox<String>("v")
+            Assert.assertEquals("eq", a.bang("q"))
+        }
+
+        test genericMethodLambda() {
+            var ns: String? = null
+            var a = new R13aBox<String>("v")
+            Assert.assertEquals("gxx", a.gm<String>("x", ns))
+            Assert.assertEquals("gxy", a.gm<String>("x", "y"))
+        }
+
+        test genericFunctionLambda() {
+            var ns: String? = null
+            Assert.assertEquals("hd", R13aGen.plain<String>(ns, "d"))
+            Assert.assertEquals("hx", R13aGen.plain<String>("x", "d"))
+            Assert.assertEquals("id", R13aGen.nest<String>(ns, "d"))
+            Assert.assertEquals("ix", R13aGen.nest<String>("x", "d"))
+        }
+    }
+}
