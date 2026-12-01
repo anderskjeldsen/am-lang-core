@@ -100,6 +100,8 @@ namespace Tests {
         import Am.Collections
         fun first(): Int { return arr[0] }
         fun setFirst(n: Int) { arr[0] = n }
+        fun setSecondThis(n: Int) { this.arr[1] = n }
+        fun second(): Int { return this.arr[1] }
         fun total(): Int {
             var t = 0
             each (i in items) { t = t + i }
@@ -132,6 +134,7 @@ namespace Tests {
     class GimNullIntSub<T>(a: Int?) : GimBox<Int?>(a) {
         import Am.Lang
         fun isNull(): Bool { return v == null }
+        fun isNullThis(): Bool { return this.v == null }
         fun put(x: Int?) { v = x }
     }
 
@@ -243,6 +246,11 @@ namespace Tests {
             Assert.assertEquals(11, s.total())
             Assert.assertEquals(11, s.totalThis())
             Assert.assertEquals(6, s.item())
+            s.setSecondThis(4)
+            Assert.assertEquals(4, s.second())
+            s.arr[0] = 9
+            Assert.assertEquals(9, s.first())
+            Assert.assertEquals(9, s.arr[0])
         }
 
         test grandparentAndNonGenericSubclass() {
@@ -279,6 +287,15 @@ namespace Tests {
             Assert.assertTrue(n.isNull())
             n.put(4)
             Assert.assertFalse(n.isNull())
+            // a stored 0 is no null (it read `object_value == NULL`)
+            var z = new GimNullIntSub<String>(0)
+            Assert.assertFalse(z.isNull())
+            Assert.assertFalse(z.isNullThis())
+            z.put(null)
+            Assert.assertTrue(z.isNull())
+            Assert.assertTrue(z.isNullThis())
+            z.put(0)
+            Assert.assertFalse(z.isNull())
             Assert.assertFalse(new GimNullStrSub<Int>("abc").isNull())
             Assert.assertTrue(new GimNullStrSub<Int>(null).isNull())
             var t = new GimNullableT<String>(null)
