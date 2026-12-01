@@ -258,6 +258,15 @@ namespace Tests {
             words[0][1] = "b"
             Assert.assertEquals("ab", words[0][0] + words[0][1])
             Assert.assertEquals(1, words[0][1].length())
+            // A row: walked, and called on, as an Int[] / String[].
+            var rowSum = 0
+            each (v in g[0]) { rowSum = rowSum + v }
+            Assert.assertEquals(5, rowSum)
+            Assert.assertEquals(2, g[0].length().toInt())
+            var lens = ""
+            each (w in words[0]) { lens = lens + w.length().toString() }
+            Assert.assertEquals("11", lens)
+            Assert.assertEquals(2, words[0].length().toInt())
         }
 
         test anAnyParameterCanBeReassigned() {
