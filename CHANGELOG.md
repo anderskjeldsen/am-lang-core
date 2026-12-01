@@ -11,6 +11,8 @@ Changes since v0.16.0.
 
 ### Added
 
+- **CallLinkCheckTests** (2026-12-01, Redmine #827, #829, #830). Calls V2 now checks on every chain link and per instantiation, in the forms that stay accepted, with their values under v1 and V2: null for nullable slots on later links (`h.maybes.add(null)`, `h.me().opt(null)`, `ClcGen.join(null, "b")`), later links with their full argument count, a default and named arguments (`"abc".length().toString().substring(0, 1)`, `l.firstOr<String>("abc").substring(1, 2)`, `h.me().two(1)`, `h.me().pair(b = 2, a = 1)`), a function-typed property after a call, and null in `ClcBox<String?>`, `ClcBox<Int?>` and `ClcGen.pass<String?>`.
+
 - **PrimitiveIsTests.primitiveIsNotObject** (2026-11-30, Redmine #754). `i is Object` on an Int or a Double is false and `i is Any` true; V2 gave primitives the base Object.
 - **StructAnyBoxTests** (2026-11-29, Redmine #709). A struct stored in an Any is a copy taken at the store, read back through `(a as Struct<T>).get()`: an Any local's declaration and reassignment, an Any field, static and array element, an Any return and argument, and a struct field (`pair.p as Any`); `Struct<T>.set()` replaces the boxed value. V2 stored the struct pointer itself (gcc errors) and its `get()`/`set()` had empty bodies. The tests don't compare two boxes: v1's `Struct<T>.equals` is broken under the nothrow ABI (Redmine #713).
 
