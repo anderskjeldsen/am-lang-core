@@ -1,0 +1,225 @@
+namespace Tests {
+
+    // Redmine #848: a lambda passed as a base-constructor argument takes the
+    // base constructor parameter's function type, as a `new B(…)` argument
+    // does. V2 rendered an expression body without its return (`() => 9`
+    // returned 0); v1 rejected the class ("Function not found: B").
+    class BclBase(var c: () => Int) {
+        import Am.Lang
+    }
+
+    class BclConst : BclBase(() => 9) {
+        import Am.Lang
+    }
+
+    class BclCapture(var k: Int) : BclBase(() => k + 1) {
+        import Am.Lang
+    }
+
+    class BclBlock : BclBase(() => {
+        var x = 4
+        return x * 2
+    }) {
+        import Am.Lang
+    }
+
+    class BclPairBase(var f: (x: Int, y: Int) => Int) {
+        import Am.Lang
+    }
+
+    class BclPair : BclPairBase((x, y) => x * y + 1) {
+        import Am.Lang
+    }
+
+    class BclNullableBase(var g: (() => Int)?) {
+        import Am.Lang
+    }
+
+    class BclNullable : BclNullableBase(() => 7) {
+        import Am.Lang
+    }
+
+    class BclNullResultBase(var q: () => Int?) {
+        import Am.Lang
+    }
+
+    class BclNullResult : BclNullResultBase(() => 12) {
+        import Am.Lang
+    }
+
+    class BclNullResultNone : BclNullResultBase(() => null) {
+        import Am.Lang
+    }
+
+    class BclGenericBase<T>(var h: () => T) {
+        import Am.Lang
+        fun get(): T {
+            return this.h()
+        }
+    }
+
+    class BclGenericInt : BclGenericBase<Int>(() => 55) {
+        import Am.Lang
+    }
+
+    class BclGenericPassed<U>(var u: U) : BclGenericBase<U>(() => u) {
+        import Am.Lang
+    }
+
+    class BclNullableArg(var x: String?) : BclGenericBase<String?>(() => x) {
+        import Am.Lang
+    }
+
+    class BclNullablePassed<U>(var u: U?) : BclGenericBase<U?>(() => u) {
+        import Am.Lang
+    }
+
+    class BclMapBase<T>(var m: (v: T) => T) {
+        import Am.Lang
+        fun apply(v: T): T {
+            return this.m(v)
+        }
+    }
+
+    class BclMapInt : BclMapBase<Int>((v) => v + 100) {
+        import Am.Lang
+    }
+
+    class BclTextBase(var s: () => String) {
+        import Am.Lang
+    }
+
+    class BclText(var pre: String) : BclTextBase(() => pre + "str") {
+        import Am.Lang
+    }
+
+    class BclVoidBase(var r: () => void) {
+        import Am.Lang
+    }
+
+    class BclVoid : BclVoidBase(() => BaseCtorLambdaTests.bump()) {
+        import Am.Lang
+    }
+
+    // Redmine #855: a non-null base-constructor parameter given a null throws,
+    // naming the argument's line, and the temporaries the earlier arguments
+    // made (`a + b`) are released.
+    class BclCheckedBase(var a: String, var k: String) {
+        import Am.Lang
+    }
+
+    class BclChecked(var x: String?) : BclCheckedBase("a" + BaseCtorLambdaTests.suffix(), x) {
+        import Am.Lang
+    }
+
+    // Each value is read through a local: V2 types a function-typed property
+    // called straight on `new` (`new B(() => 9).c()`) as an object, a bug of
+    // its own.
+    class BaseCtorLambdaTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static var bumps: Int = 0
+
+        static fun bump() {
+            BaseCtorLambdaTests.bumps = BaseCtorLambdaTests.bumps + 1
+        }
+
+        static fun suffix(): String {
+            return "b".toUpperCase()
+        }
+
+        test expressionBodyReturnsItsValue() {
+            var s = new BclConst()
+            Assert.assertEquals(9, s.c())
+        }
+
+        test expressionBodyCapturesAConstructorParameter() {
+            var s = new BclCapture(41)
+            Assert.assertEquals(42, s.c())
+        }
+
+        test blockBodyReturnsItsValue() {
+            var s = new BclBlock()
+            Assert.assertEquals(8, s.c())
+        }
+
+        test lambdaParametersTakeTheFunctionTypesTypes() {
+            var s = new BclPair()
+            Assert.assertEquals(13, s.f(3, 4))
+        }
+
+        test nullableFunctionTypeParameter() {
+            var n = new BclNullable()
+            Assert.assertEquals(7, n.g!!())
+        }
+
+        test nullableResultIsReturned() {
+            var n = new BclNullResult()
+            var v = n.q()
+            Assert.assertEquals(12, v!!)
+            var none = new BclNullResultNone()
+            var w = none.q()
+            Assert.assertTrue(w == null)
+        }
+
+        test genericBaseWithATypeArgument() {
+            var gi = new BclGenericInt()
+            Assert.assertEquals(55, gi.get())
+            var mi = new BclMapInt()
+            Assert.assertEquals(105, mi.apply(5))
+        }
+
+        test genericBaseWithTheSubclassTypeParameter() {
+            var pi = new BclGenericPassed<Int>(3)
+            Assert.assertEquals(3, pi.get())
+            var ps = new BclGenericPassed<String>("s")
+            Assert.assertEquals("s", ps.get())
+        }
+
+        test nullableTypeArgumentReturnsNull() {
+            var a = new BclNullableArg(null)
+            Assert.assertTrue(a.get() == null)
+            var b = new BclNullableArg("v")
+            Assert.assertEquals("v", b.get()!!)
+            var c = new BclNullablePassed<String>(null)
+            Assert.assertTrue(c.get() == null)
+        }
+
+        test stringResultCapturingAParameter() {
+            var s = new BclText("pre-")
+            Assert.assertEquals("pre-str", s.s())
+        }
+
+        test voidBodyRuns() {
+            BaseCtorLambdaTests.bumps = 0
+            var v = new BclVoid()
+            v.r()
+            Assert.assertEquals(1, BaseCtorLambdaTests.bumps)
+        }
+
+        static fun makeChecked(x: String?): String {
+            try {
+                var c = new BclChecked(x)
+                return c.a + c.k
+            } catch (e: Exception) {
+                return e.message
+            }
+        }
+
+        test nullArgumentThrowsWithItsLine() {
+            Assert.assertEquals("aBq", BaseCtorLambdaTests.makeChecked("q"))
+            var msg = BaseCtorLambdaTests.makeChecked(null)
+            Assert.assertTrue(msg.indexOf("NullArgumentError") >= 0)
+            Assert.assertTrue(msg.indexOf("line 0") < 0)
+        }
+
+        test nullArgumentReleasesTheOtherArguments() {
+            BaseCtorLambdaTests.makeChecked(null)
+            var before = Arc.getAllocationCount()
+            BaseCtorLambdaTests.makeChecked(null)
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}

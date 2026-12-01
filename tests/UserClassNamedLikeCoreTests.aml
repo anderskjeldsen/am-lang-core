@@ -1,0 +1,88 @@
+namespace Tests.NamedCore {
+    // Redmine #847: classes named like core classes (Debug, List, File) in a
+    // namespace of the program. Code that imports this namespace calls these;
+    // core (Exception's frames use Am.Lang.Diagnostics.Debug) keeps its own.
+    // V2 collected each header by the short name alone: one of the two users
+    // included the other class's header (a gcc error).
+    class Debug {
+        import Am.Lang
+        static var quiet: Bool = false
+        static fun info(n: Int): Int {
+            if (Debug.quiet) { return 0 }
+            return n
+        }
+    }
+
+    class List {
+        import Am.Lang
+        var count: Int = 0
+        fun push() {
+            this.count = this.count + 1
+        }
+        static fun make(): List {
+            return new List()
+        }
+    }
+
+    class File {
+        import Am.Lang
+        static fun name(): String {
+            return "named-file"
+        }
+    }
+}
+
+namespace Tests {
+    class UserClassNamedLikeCoreTests {
+        import Am.Lang
+        import Am.Tests
+        import Tests.NamedCore
+
+        test aUserDebugIsCalled() {
+            Debug.quiet = false
+            Assert.assertEquals(3, Debug.info(3))
+            Debug.quiet = true
+            Assert.assertEquals(0, Debug.info(3))
+            Debug.quiet = false
+        }
+
+        test aUserListIsMade() {
+            var l: List = List.make()
+            l.push()
+            var l2 = new List()
+            l2.push()
+            l2.push()
+            Assert.assertEquals(1, l.count)
+            Assert.assertEquals(2, l2.count)
+        }
+
+        test aUserFileIsCalled() {
+            Assert.assertEquals("named-file", File.name())
+        }
+
+        test coreKeepsItsOwnClasses() {
+            var msg = ""
+            try {
+                throw new Exception("named-boom")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("named-boom", msg)
+        }
+    }
+
+    class UserClassNamedLikeCoreCoreSide {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+        import Am.IO
+
+        test coreListAndFileStillResolve() {
+            var xs = new List<String>()
+            xs.add("core-list")
+            Assert.assertEquals("core-list", xs.get(0))
+            var f = new File("does-not-exist-847")
+            Assert.assertFalse(f.exists())
+        }
+    }
+}
