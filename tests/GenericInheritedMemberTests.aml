@@ -1,0 +1,335 @@
+namespace Tests {
+
+    // Redmine #856, #857, #849: generic members V2 typed by the wrong class or
+    // could not compile at all (v1 built and ran each). An inherited `v: T` is
+    // T of the class that declares it, through the base chain's written type
+    // arguments, never the subclass's own T (#856: `Sub<T> : Box<String>` used
+    // as Sub<Bool> read the slot as a Bool, `v += 5` on an Int slot added to a
+    // pointer; #857: a grandparent's or a non-generic subclass's `v.toString()`
+    // dispatched on the enclosing class). Nested generic arguments with the
+    // class's own T (`List<List<T>>`, `Map<T, List<T>>`, `T[][]`) crashed V2
+    // with endless recursion (#849). The direct generic base, an own T member,
+    // nullable arguments and a struct argument are counter-cases.
+
+    class GimThing(var n: Int) {
+        import Am.Lang
+        override fun toString(): String { return "thing" + n.toString() }
+    }
+
+    struct GimPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class GimBox<T>(var v: T) {
+        import Am.Lang
+    }
+
+    class GimNBox<T>(var v: T?) {
+        import Am.Lang
+    }
+
+    // #856: a fixed argument under a subclass with a T of its own.
+    class GimStrSub<T>(a: String) : GimBox<String>(a) {
+        import Am.Lang
+        fun get(): String { return v }
+        fun getThis(): String { return this.v }
+        fun put(x: String) { v = x }
+        fun putThis(x: String) { this.v = x }
+        fun append(x: String) { v += x }
+        fun template(): String { return "[${v}]" }
+        fun len(): Int { return v.length() }
+    }
+
+    class GimIntSub<T>(a: Int) : GimBox<Int>(a) {
+        import Am.Lang
+        fun get(): Int { return v }
+        fun add5() { v += 5 }
+        fun incr() { v = v + 1 }
+        fun plusPlus() { v++ }
+    }
+
+    // #856: an argument built from the subclass's T.
+    class GimListSub<T>(a: List<T>) : GimBox<List<T>>(a) {
+        import Am.Lang
+        import Am.Collections
+        fun size(): Int { return v.getSize() }
+        fun first(): T { return v.get(0) }
+        fun replace(x: List<T>) { v = x }
+    }
+
+    // #857: a grandparent's member, and a non-generic subclass.
+    class GimMid<T>(a: GimThing) : GimBox<GimThing>(a) {
+        import Am.Lang
+    }
+
+    class GimGrand<T>(a: GimThing) : GimMid<T>(a) {
+        import Am.Lang
+        fun show(): String { return v.toString() }
+        fun get(): GimThing { return v }
+        fun template(): String { return "<${v}>" }
+        fun n(): Int { return v.n }
+    }
+
+    class GimPlain(a: GimThing) : GimBox<GimThing>(a) {
+        import Am.Lang
+        fun show(): String { return v.toString() }
+        fun n(): Int { return v.n }
+        fun put(x: GimThing) { v = x }
+    }
+
+    class GimPassMid<T>(x: T) : GimBox<T>(x) {
+        import Am.Lang
+    }
+
+    class GimStrLeaf<U>(x: String) : GimPassMid<String>(x) {
+        import Am.Lang
+        fun show(): String { return v.toString() }
+        fun len(): Int { return v.length() }
+    }
+
+    // #856: inherited members whose type is built from T: an array and a list.
+    class GimArrBox<T>(var arr: T[], var items: List<T>) {
+        import Am.Lang
+        import Am.Collections
+    }
+
+    class GimArrSub<T>(a: Int[], l: List<Int>) : GimArrBox<Int>(a, l) {
+        import Am.Lang
+        import Am.Collections
+        fun first(): Int { return arr[0] }
+        fun setFirst(n: Int) { arr[0] = n }
+        fun setSecondThis(n: Int) { this.arr[1] = n }
+        fun second(): Int { return this.arr[1] }
+        fun total(): Int {
+            var t = 0
+            each (i in items) { t = t + i }
+            return t
+        }
+        fun totalThis(): Int {
+            var t = 0
+            each (i in this.items) { t = t + i }
+            return t
+        }
+        fun item(): Int { return items.get(1) }
+    }
+
+    // Counter-cases: T passed straight through, an own T member next to an
+    // inherited one, nullable arguments, a struct argument.
+    class GimPassLeaf<U>(x: U) : GimPassMid<U>(x) {
+        import Am.Lang
+        fun show(): String { return v.toString() }
+        fun get(): U { return v }
+        fun put(x: U) { v = x }
+        fun template(): String { return "(${v})" }
+    }
+
+    class GimOwn<T>(var w: T, s: String) : GimBox<String>(s) {
+        import Am.Lang
+        fun ownShow(): String { return w.toString() }
+        fun inherited(): String { return v }
+    }
+
+    class GimNullIntSub<T>(a: Int?) : GimBox<Int?>(a) {
+        import Am.Lang
+        fun isNull(): Bool { return v == null }
+        fun isNullThis(): Bool { return this.v == null }
+        fun put(x: Int?) { v = x }
+    }
+
+    class GimNullStrSub<T>(a: String?) : GimBox<String?>(a) {
+        import Am.Lang
+        fun isNull(): Bool { return v == null }
+    }
+
+    class GimNullableT<T>(a: Int?) : GimNBox<Int>(a) {
+        import Am.Lang
+        fun isNull(): Bool { return v == null }
+        fun orZero(): Int { return v ?? 0 }
+        fun bump() { v = (v ?? 0) + 10 }
+    }
+
+    class GimPtSub<T>(a: GimPt) : GimBox<GimPt>(a) {
+        import Am.Lang
+        fun sum(): Int { return v.x + v.y }
+        fun setX(n: Int) { v.x = n }
+        fun replace(p: GimPt) { v = p }
+    }
+
+    // #849: nested arguments with the class's own T.
+    class GimGrid<T>(var fill: T) {
+        import Am.Lang
+        import Am.Collections
+        var rows: List<List<T>> = new List<List<T>>()
+        var byKey: Map<T, List<T>> = new HashMap<T, List<T>>()
+        fun addRow() {
+            var r = new List<T>()
+            r.add(fill)
+            rows.add(r)
+        }
+        fun count(): Int { return rows.getSize() }
+        fun first(): T { return rows.get(0).get(0) }
+        fun put(k: T) {
+            var l = new List<T>()
+            l.add(k)
+            l.add(fill)
+            byKey.set(k, l)
+        }
+        fun keyed(k: T): Int { return byKey.get(k).getSize() }
+    }
+
+    class GimGrid2<T>(var fill: T) {
+        import Am.Lang
+        var cells: T[][] = new T[][3]
+        fun n(): Int { return cells.length() }
+        fun local(): Int {
+            var c = new T[][2]
+            return c.length()
+        }
+    }
+
+    class GenericInheritedMemberTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        test inheritedMemberWithFixedArgument() {
+            var s = new GimStrSub<Bool>("hello")
+            Assert.assertEquals("hello", s.get())
+            Assert.assertEquals("hello", s.getThis())
+            s.put("world")
+            Assert.assertEquals("world", s.get())
+            s.append("!")
+            Assert.assertEquals("world!", s.get())
+            Assert.assertEquals("[world!]", s.template())
+            Assert.assertEquals(6, s.len())
+            s.putThis("x")
+            Assert.assertEquals("x", s.getThis())
+        }
+
+        test inheritedIntMemberArithmetic() {
+            var i = new GimIntSub<String>(10)
+            Assert.assertEquals(10, i.get())
+            i.add5()
+            Assert.assertEquals(15, i.get())
+            i.incr()
+            Assert.assertEquals(16, i.get())
+            i.plusPlus()
+            Assert.assertEquals(17, i.get())
+        }
+
+        test inheritedMemberWithArgumentFromOwnT() {
+            var l = new List<Int>()
+            l.add(7)
+            l.add(8)
+            var w = new GimListSub<Int>(l)
+            Assert.assertEquals(2, w.size())
+            Assert.assertEquals(7, w.first())
+            var l2 = new List<Int>()
+            l2.add(9)
+            w.replace(l2)
+            Assert.assertEquals(1, w.size())
+            Assert.assertEquals(9, w.first())
+        }
+
+        test inheritedArrayAndListMembers() {
+            var a = new Int[2]
+            a[0] = 3
+            var l = new List<Int>()
+            l.add(5)
+            l.add(6)
+            var s = new GimArrSub<String>(a, l)
+            Assert.assertEquals(3, s.first())
+            s.setFirst(8)
+            Assert.assertEquals(8, s.first())
+            Assert.assertEquals(11, s.total())
+            Assert.assertEquals(11, s.totalThis())
+            Assert.assertEquals(6, s.item())
+            s.setSecondThis(4)
+            Assert.assertEquals(4, s.second())
+            s.arr[0] = 9
+            Assert.assertEquals(9, s.first())
+            Assert.assertEquals(9, s.arr[0])
+        }
+
+        test grandparentAndNonGenericSubclass() {
+            var g = new GimGrand<Bool>(new GimThing(1))
+            Assert.assertEquals("thing1", g.show())
+            Assert.assertEquals(1, g.get().n)
+            Assert.assertEquals("<thing1>", g.template())
+            Assert.assertEquals(1, g.n())
+            var p = new GimPlain(new GimThing(2))
+            Assert.assertEquals("thing2", p.show())
+            Assert.assertEquals(2, p.n())
+            p.put(new GimThing(3))
+            Assert.assertEquals(3, p.n())
+            var leaf = new GimStrLeaf<Bool>("leaf")
+            Assert.assertEquals("leaf", leaf.show())
+            Assert.assertEquals(4, leaf.len())
+        }
+
+        test passThroughAndOwnTCounterCases() {
+            var p = new GimPassLeaf<Int>(5)
+            Assert.assertEquals("5", p.show())
+            p.put(6)
+            Assert.assertEquals(6, p.get())
+            Assert.assertEquals("(6)", p.template())
+            var ps = new GimPassLeaf<String>("s")
+            Assert.assertEquals("s", ps.show())
+            var o = new GimOwn<Int>(3, "own")
+            Assert.assertEquals("3", o.ownShow())
+            Assert.assertEquals("own", o.inherited())
+        }
+
+        test nullableArgumentCounterCases() {
+            var n = new GimNullIntSub<String>(null)
+            Assert.assertTrue(n.isNull())
+            n.put(4)
+            Assert.assertFalse(n.isNull())
+            // a stored 0 is no null (it read `object_value == NULL`)
+            var z = new GimNullIntSub<String>(0)
+            Assert.assertFalse(z.isNull())
+            Assert.assertFalse(z.isNullThis())
+            z.put(null)
+            Assert.assertTrue(z.isNull())
+            Assert.assertTrue(z.isNullThis())
+            z.put(0)
+            Assert.assertFalse(z.isNull())
+            Assert.assertFalse(new GimNullStrSub<Int>("abc").isNull())
+            Assert.assertTrue(new GimNullStrSub<Int>(null).isNull())
+            var t = new GimNullableT<String>(null)
+            Assert.assertTrue(t.isNull())
+            Assert.assertEquals(0, t.orZero())
+            t.bump()
+            Assert.assertEquals(10, t.orZero())
+        }
+
+        test structArgumentCounterCase() {
+            var q1: GimPt = { x: 1, y: 2 }
+            var pt = new GimPtSub<Int>(q1)
+            Assert.assertEquals(3, pt.sum())
+            pt.setX(10)
+            Assert.assertEquals(12, pt.sum())
+            var q2: GimPt = { x: 100, y: 200 }
+            pt.replace(q2)
+            Assert.assertEquals(300, pt.sum())
+        }
+
+        test nestedArgumentsWithOwnT() {
+            var g = new GimGrid<String>("x")
+            g.addRow()
+            g.addRow()
+            Assert.assertEquals(2, g.count())
+            Assert.assertEquals("x", g.first())
+            g.put("k")
+            Assert.assertEquals(2, g.keyed("k"))
+            var gi = new GimGrid<Int>(4)
+            gi.addRow()
+            Assert.assertEquals(4, gi.first())
+            var a = new GimGrid2<Int>(1)
+            Assert.assertEquals(3, a.n())
+            Assert.assertEquals(2, a.local())
+        }
+    }
+}
