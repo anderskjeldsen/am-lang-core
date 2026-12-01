@@ -6,7 +6,8 @@ namespace Tests {
     // typed with T, `this` fields and nested lambdas, in a generic class, a
     // generic function and a generic method of a generic class, print the
     // value or the default under both compilers. T is String where it is
-    // used nullable: a T? parameter with T = Int is a gcc error in V2 (#801).
+    // used nullable, and Int too since a T? parameter with T = Int compiles
+    // in V2 (#801; it was a gcc error).
 
     class R13aBox<T>(var v: T) {
         import Am.Lang
@@ -119,6 +120,23 @@ namespace Tests {
             var a = new R13aBox<String>("v")
             Assert.assertEquals("gxx", a.gm<String>("x", ns))
             Assert.assertEquals("gxy", a.gm<String>("x", "y"))
+        }
+
+        // #801: the same lambdas with T = Int.
+        test intInstantiations() {
+            var ni: Int? = null
+            var a = new R13aBox<Int>(9)
+            Assert.assertEquals("a1-19", a.caps(1, ni))
+            Assert.assertEquals("a2-12", a.caps(1, 2))
+            Assert.assertEquals("d9", a.nested(ni))
+            Assert.assertEquals("d4", a.nested(4))
+            Assert.assertEquals("e5", a.bang(5))
+            Assert.assertEquals("g77", a.gm<Int>(7, ni))
+            Assert.assertEquals("g78", a.gm<Int>(7, 8))
+            Assert.assertEquals("h6", R13aGen.plain<Int>(ni, 6))
+            Assert.assertEquals("h3", R13aGen.plain<Int>(3, 6))
+            Assert.assertEquals("i6", R13aGen.nest<Int>(ni, 6))
+            Assert.assertEquals("i3", R13aGen.nest<Int>(3, 6))
         }
 
         test genericFunctionLambda() {

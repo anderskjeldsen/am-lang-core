@@ -1,0 +1,348 @@
+namespace Tests {
+
+    // Redmine #801: a `T?` parameter, local, field or return with T a
+    // primitive, an enum or a struct (`R14aBox<Int>`, `pick<Pt>`) is the
+    // argument written nullable: an `Int?` / `Color?` is a nullable_value, a
+    // `Pt?` a Struct<Pt> box. V2 rendered a `T?` parameter as the plain C type
+    // (`int var_q`), so a null argument could not arrive and the bodies were
+    // gcc errors. Each case runs with null and with a value, under both
+    // compilers.
+
+    enum R14aColor {
+        import Am.Lang
+
+        red = 1
+        blue = 2
+    }
+
+    struct R14aPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    interface R14aHolder<T> {
+        import Am.Lang
+
+        fun hold(q: T?): T?
+    }
+
+    class R14aBox<T>(var v: T) : R14aHolder<T> {
+        import Am.Lang
+
+        var fq: T? = null
+        var sr: T? = null
+
+        fun param(q: T?): T {
+            return q ?? this.v
+        }
+
+        fun local(q: T?): T {
+            var vv: T? = q
+            return vv ?? this.v
+        }
+
+        fun isNull(q: T?): Bool {
+            return q == null
+        }
+
+        fun notNull(q: T?): Bool {
+            return q != null
+        }
+
+        fun bang(q: T?): T {
+            return q!!
+        }
+
+        fun ret(q: T?): T? {
+            return q
+        }
+
+        fun retNull(): T? {
+            return null
+        }
+
+        fun wrap(x: T): T? {
+            var r: T? = x
+            return r
+        }
+
+        fun setF(q: T?) {
+            this.fq = q
+        }
+
+        fun getF(): T? {
+            return this.fq
+        }
+
+        fun fieldOr(): T {
+            return this.fq ?? this.v
+        }
+
+        fun lam(q: T?): T {
+            var f: () => T = () => q ?? this.v
+            return f()
+        }
+
+        fun lamLocal(q: T?): Bool {
+            var vv: T? = q
+            var f: () => Bool = () => vv == null
+            return f()
+        }
+
+        fun lamParam(): T {
+            var f: (T?) => T = (z: T?) => z ?? this.v
+            return f(null)
+        }
+
+        fun callInner(q: T?): T {
+            return this.param(q)
+        }
+
+        fun gm<U>(u: U?, d: U): U {
+            return u ?? d
+        }
+
+        override fun hold(q: T?): T? {
+            return q
+        }
+
+        suspend fun sp(q: T?) {
+            this.sr = q
+        }
+    }
+
+    class R14aGen {
+        import Am.Lang
+
+        static fun pick<T>(x: T?, d: T): T {
+            return x ?? d
+        }
+
+        static fun isN<T>(x: T?): Bool {
+            return x == null
+        }
+
+        static fun id<T>(x: T?): T? {
+            return x
+        }
+
+        static fun lam<T>(x: T?, d: T): T {
+            var f: () => T = () => x ?? d
+            return f()
+        }
+
+        static fun pt(x: Int, y: Int): R14aPt {
+            var p: R14aPt = { x: x, y: y }
+            return p
+        }
+    }
+
+    class R14aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        test intParameters() {
+            var ni: Int? = null
+            var n3: Int? = 3
+            var b = new R14aBox<Int>(7)
+            Assert.assertEquals(7, b.param(ni))
+            Assert.assertEquals(3, b.param(n3))
+            Assert.assertEquals(4, b.param(4))
+            Assert.assertEquals(7, b.param(null))
+            Assert.assertEquals(7, b.local(ni))
+            Assert.assertEquals(3, b.local(n3))
+            Assert.assertTrue(b.isNull(ni))
+            Assert.assertFalse(b.isNull(n3))
+            Assert.assertFalse(b.notNull(ni))
+            Assert.assertTrue(b.notNull(5))
+            Assert.assertEquals(3, b.bang(n3))
+            Assert.assertEquals(7, b.callInner(ni))
+            Assert.assertEquals(3, b.callInner(n3))
+        }
+
+        test intReturnsAndFields() {
+            var ni: Int? = null
+            var n3: Int? = 3
+            var b = new R14aBox<Int>(7)
+            var r1: Int? = b.ret(ni)
+            var r2: Int? = b.ret(n3)
+            Assert.assertTrue(r1 == null)
+            Assert.assertEquals(3, r2 ?? -1)
+            Assert.assertTrue(b.retNull() == null)
+            Assert.assertEquals(8, b.ret(8)!!)
+            Assert.assertEquals(9, b.wrap(9) ?? -1)
+            Assert.assertTrue(b.getF() == null)
+            Assert.assertEquals(7, b.fieldOr())
+            b.setF(n3)
+            Assert.assertEquals(3, b.getF() ?? -1)
+            Assert.assertEquals(3, b.fq ?? -2)
+            Assert.assertEquals(3, b.fieldOr())
+            b.setF(ni)
+            Assert.assertEquals(-1, b.getF() ?? -1)
+        }
+
+        test intLambdas() {
+            var ni: Int? = null
+            var n3: Int? = 3
+            var b = new R14aBox<Int>(7)
+            Assert.assertEquals(7, b.lam(ni))
+            Assert.assertEquals(3, b.lam(n3))
+            Assert.assertTrue(b.lamLocal(ni))
+            Assert.assertFalse(b.lamLocal(n3))
+            Assert.assertEquals(7, b.lamParam())
+        }
+
+        test intGenericFunctions() {
+            var ni: Int? = null
+            var n3: Int? = 3
+            var b = new R14aBox<Int>(7)
+            Assert.assertEquals(1, b.gm<Int>(ni, 1))
+            Assert.assertEquals(3, b.gm<Int>(n3, 1))
+            Assert.assertEquals(5, R14aGen.pick<Int>(ni, 5))
+            Assert.assertEquals(3, R14aGen.pick<Int>(n3, 5))
+            Assert.assertTrue(R14aGen.isN<Int>(ni))
+            Assert.assertFalse(R14aGen.isN<Int>(n3))
+            var r3: Int? = R14aGen.id<Int>(ni)
+            Assert.assertTrue(r3 == null)
+            Assert.assertEquals(3, R14aGen.id<Int>(n3) ?? -1)
+            Assert.assertEquals(5, R14aGen.lam<Int>(ni, 5))
+            Assert.assertEquals(3, R14aGen.lam<Int>(n3, 5))
+        }
+
+        test throughInterface() {
+            var ni: Int? = null
+            var b = new R14aBox<Int>(7)
+            var h: R14aHolder<Int> = b
+            Assert.assertTrue(h.hold(ni) == null)
+            Assert.assertEquals(5, h.hold(5) ?? -1)
+            Assert.assertTrue(b.hold(ni) == null)
+        }
+
+        test suspendParameter() {
+            var ni: Int? = null
+            var b = new R14aBox<Int>(7)
+            b.sp(4)
+            Assert.assertEquals(4, b.sr ?? -1)
+            b.sp(ni)
+            Assert.assertTrue(b.sr == null)
+        }
+
+        test otherPrimitives() {
+            var nl: Long? = null
+            var l3: Long? = 3L
+            var bl = new R14aBox<Long>(7L)
+            Assert.assertEquals("7 3 7 true 3 true 7 7 1 5 3", "${bl.param(nl)} ${bl.param(l3)} ${bl.local(nl)} ${bl.isNull(nl)} ${bl.bang(l3)} ${bl.ret(nl) == null} ${bl.lam(nl)} ${bl.lamParam()} ${bl.gm<Long>(nl, 1L)} ${R14aGen.pick<Long>(nl, 5L)} ${R14aGen.lam<Long>(l3, 5L)}")
+            bl.setF(l3)
+            var gl: Long? = bl.getF()
+            Assert.assertEquals(3L, gl ?? -1L)
+            var nb: Bool? = null
+            var bt: Bool? = true
+            var bb = new R14aBox<Bool>(false)
+            Assert.assertEquals("false true false true true false true true", "${bb.param(nb)} ${bb.param(bt)} ${bb.local(nb)} ${bb.isNull(nb)} ${bb.bang(bt)} ${bb.lam(nb)} ${R14aGen.pick<Bool>(nb, true)} ${R14aGen.id<Bool>(nb) == null}")
+        }
+
+        test doubles() {
+            var nd: Double? = null
+            var d3: Double? = 2.5
+            var bd = new R14aBox<Double>(1.5)
+            Assert.assertEquals("1.5 2.5 1.5 true 2.5 1.5 0.5 2.5", "${bd.param(nd)} ${bd.param(d3)} ${bd.local(nd)} ${bd.isNull(nd)} ${bd.bang(d3)} ${bd.lam(nd)} ${R14aGen.pick<Double>(nd, 0.5)} ${R14aGen.id<Double>(d3) ?? 0.0}")
+        }
+
+        test enums() {
+            var nc: R14aColor? = null
+            var cb: R14aColor? = R14aColor.blue
+            var bc = new R14aBox<R14aColor>(R14aColor.red)
+            var c1: R14aColor = bc.param(nc)
+            var c2: R14aColor = bc.param(cb)
+            var c3: R14aColor = bc.lam(nc)
+            var c4: R14aColor = R14aGen.pick<R14aColor>(nc, R14aColor.blue)
+            var c5: R14aColor? = bc.ret(nc)
+            var c6: R14aColor? = bc.ret(cb)
+            Assert.assertTrue(c1 == R14aColor.red)
+            Assert.assertTrue(c2 == R14aColor.blue)
+            Assert.assertTrue(c3 == R14aColor.red)
+            Assert.assertTrue(c4 == R14aColor.blue)
+            Assert.assertTrue(c5 == null)
+            Assert.assertTrue(c6 == R14aColor.blue)
+            Assert.assertFalse(bc.isNull(cb))
+            Assert.assertTrue(bc.isNull(nc))
+        }
+
+        test structs() {
+            var np: R14aPt? = null
+            var p0 = R14aGen.pt(1, 2)
+            var p9: R14aPt? = R14aGen.pt(8, 9)
+            var bp = new R14aBox<R14aPt>(p0)
+            var q1: R14aPt = bp.param(np)
+            var q2: R14aPt = bp.local(p9)
+            var q3: R14aPt = R14aGen.pick<R14aPt>(np, p0)
+            var q4: R14aPt? = bp.ret(np)
+            var q5: R14aPt = bp.lam(np)
+            var q6: R14aPt = bp.lam(p9)
+            var q7: R14aPt = bp.bang(p9)
+            var q8: R14aPt = R14aGen.lam<R14aPt>(p9, p0)
+            var q9: R14aPt = bp.lamParam()
+            Assert.assertEquals("1 9 1 true 2 8 9 8 2", "${q1.x} ${q2.y} ${q3.x} ${q4 == null} ${q5.y} ${q6.x} ${q7.y} ${q8.x} ${q9.y}")
+            Assert.assertTrue(bp.isNull(np))
+            Assert.assertFalse(bp.isNull(p9))
+            Assert.assertTrue(R14aGen.isN<R14aPt>(np))
+            Assert.assertTrue(bp.lamLocal(np))
+            Assert.assertFalse(bp.lamLocal(p9))
+            var r1: R14aPt? = bp.ret(p9)
+            Assert.assertEquals(9, r1!!.y)
+            var r2: R14aPt? = R14aGen.id<R14aPt>(p9)
+            Assert.assertEquals(8, r2!!.x)
+            Assert.assertTrue(bp.retNull() == null)
+            Assert.assertEquals(2, bp.wrap(p0)!!.y)
+        }
+
+        // A `T?` field of a Box<Pt> holds a box of its own: changing the
+        // struct it was set from, or the one read back, leaves it alone.
+        test structFieldsAreValues() {
+            var p9: R14aPt? = R14aGen.pt(8, 9)
+            var bp = new R14aBox<R14aPt>(R14aGen.pt(1, 2))
+            Assert.assertTrue(bp.getF() == null)
+            Assert.assertEquals(1, bp.fieldOr().x)
+            bp.setF(p9)
+            p9!!.x = 50
+            Assert.assertEquals(8, bp.getF()!!.x)
+            var g: R14aPt? = bp.getF()
+            g!!.y = 60
+            Assert.assertEquals(9, bp.fieldOr().y)
+            Assert.assertEquals(8, bp.fq!!.x)
+            var h: R14aHolder<R14aPt> = bp
+            Assert.assertTrue(h.hold(null) == null)
+            Assert.assertEquals(50, h.hold(p9)!!.x)
+        }
+
+        private static fun churn() {
+            var ni: Int? = null
+            var b = new R14aBox<Int>(7)
+            b.setF(ni)
+            b.lam(ni)
+            R14aGen.lam<Int>(ni, 5)
+            var np: R14aPt? = null
+            var p9: R14aPt? = R14aGen.pt(8, 9)
+            var bp = new R14aBox<R14aPt>(R14aGen.pt(1, 2))
+            bp.setF(p9)
+            bp.getF()
+            bp.param(np)
+            bp.lam(p9)
+            bp.ret(p9)
+            R14aGen.pick<R14aPt>(np, R14aGen.pt(3, 4))
+            R14aGen.id<R14aPt>(p9)
+            R14aGen.lam<R14aPt>(np, R14aGen.pt(3, 4))
+        }
+
+        test noLeaks() {
+            R14aTests.churn()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                R14aTests.churn()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
