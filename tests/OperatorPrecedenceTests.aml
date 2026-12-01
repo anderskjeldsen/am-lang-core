@@ -1,9 +1,9 @@
 namespace Tests {
 
     // Mixed binary operators without parentheses, evaluated (Redmine #394:
-    // v2 bound `==` and `!=` tighter than `+` and `-`). Runs under v1 and v2;
-    // both group as v1 does. The values come through a call so nothing folds
-    // to a constant.
+    // v2 bound `==` and `!=` tighter than `+` and `-`; #483, #484: `&&` before
+    // `||`, and `&`, `^`, `|`, `??` in C / Kotlin order). Runs under v1 and v2.
+    // The values come through a call so nothing folds to a constant.
     class OperatorPrecedenceTests {
         import Am.Lang
         import Am.Tests
@@ -17,6 +17,18 @@ namespace Tests {
         }
 
         static fun ns(x: String?): String? {
+            return x
+        }
+
+        static fun b(x: Bool): Bool {
+            return x
+        }
+
+        static fun ni(x: Int?): Int? {
+            return x
+        }
+
+        static fun nb(x: Bool?): Bool? {
             return x
         }
 
@@ -117,8 +129,7 @@ namespace Tests {
             Assert.assertTrue((s ?? "x") == "a")
             Assert.assertTrue((none ?? "x") == "x")
             Assert.assertTrue("p" + (none ?? "x") == "px")
-            // v1 has no precedence check for `??`: its right operand is the
-            // rest of the expression, `s ?? ("x" + "y")`.
+            // `??` binds looser than `+`: `s ?? ("x" + "y")`.
             Assert.assertEquals("a", s ?? "x" + "y")
             Assert.assertEquals("xy", none ?? "x" + "y")
         }
@@ -139,25 +150,374 @@ namespace Tests {
             Assert.assertFalse(a + b > d || f)
         }
 
-        // These pin v1's grouping, which differs from C and Kotlin: `&&` and
-        // `||` nest to the right (`f && f || t` is `f && (f || t)`), and `&`,
-        // `|`, `^` take the rest of the expression (`6 + 3 & 1` is
-        // `6 + (3 & 1)`, `f == f & f` is `f == (f & f)`). v2 groups the same.
-        static test andOrAndBitwiseGroupAsV1() {
+        // The binary operators, tightest to loosest (#483, #484): `* / %`,
+        // `+ -`, `<< >>`, `??`, `< <= > >=`, `== !=`, `&`, `^`, `|`, `&&`,
+        // `||`. All left-associative except `??`. Until 0.17.0 v1 (and v2, for
+        // parity) nested `&&`/`||` to the right (`f && f || t` was false) and
+        // let `&`, `|`, `^` and `??` take the rest of the expression
+        // (`6 + 3 & 1` was 7).
+        static test andOrAndBitwiseFollowCOrder() {
             var a = OperatorPrecedenceTests.n(1)
             var b = OperatorPrecedenceTests.n(2)
             var c = OperatorPrecedenceTests.n(3)
             var six = OperatorPrecedenceTests.n(6)
             var t = a == 1
             var f = a == 2
-            Assert.assertFalse(f && f || t)
-            Assert.assertFalse(a == b && f || t)
-            Assert.assertEquals(7, six + c & a)
+            Assert.assertTrue(f && f || t)
+            Assert.assertTrue(t || f && f)
+            Assert.assertFalse(f || t && f)
+            Assert.assertTrue(a == b && f || t)
+            Assert.assertEquals(1, six + c & a)
             Assert.assertEquals(4, six & c + a)
             Assert.assertEquals(1, a | c ^ b)
             Assert.assertEquals(4, six ^ c & b)
-            Assert.assertTrue(f == f & f)
+            Assert.assertFalse(f == f & f)
             Assert.assertFalse(f & f == f)
+            Assert.assertTrue(f & f || t)
+            Assert.assertFalse(t | f && f)
+            Assert.assertTrue(f || t & t)
+            Assert.assertTrue(t && f | t)
         }
+
+        // The examples the order was decided on.
+        static test decidedExamples() {
+            var r = OperatorPrecedenceTests.n(1)
+            var g = OperatorPrecedenceTests.n(2)
+            var bl = OperatorPrecedenceTests.n(3)
+            var x = OperatorPrecedenceTests.n(4)
+            var sixteen = OperatorPrecedenceTests.n(16)
+            var none = OperatorPrecedenceTests.ns(null)
+            var sa = OperatorPrecedenceTests.ns("a")
+            var nn = OperatorPrecedenceTests.ni(null)
+            Assert.assertEquals(66051, r << 16 | g << 8 | bl)
+            Assert.assertEquals(66051, r << 16 | g << 8 | 3)
+            Assert.assertEquals(66051, r << sixteen | g << 8 | bl)
+            Assert.assertTrue((x & 1) == 0)
+            Assert.assertEquals("xy", none ?? "x" + "y")
+            Assert.assertEquals("a", sa ?? "x" + "y")
+            Assert.assertTrue(sa ?? "x" == "a")
+            Assert.assertTrue(none ?? "x" == "x")
+            Assert.assertFalse(none ?? "x" == "a")
+            Assert.assertTrue(nn ?? 0 < 5)
+            Assert.assertEquals(3, nn ?? 1 + 2)
+        }
+
+        // A literal right operand groups like a variable one: it used to stop
+        // at `%` and the shifts, so `2 + 7 % 3` was `(2 + 7) % 3`.
+        static test literalOperandsGroupLikeVariables() {
+            var two = OperatorPrecedenceTests.n(2)
+            var one = OperatorPrecedenceTests.n(1)
+            Assert.assertEquals(3, 2 + 7 % 3)
+            Assert.assertEquals(3, two + 7 % 3)
+            Assert.assertTrue(1 < 1 << 2)
+            Assert.assertTrue(one < 1 << 2)
+            Assert.assertEquals(1, 6 + 3 & 1)
+            Assert.assertEquals(1, 1 | 3 ^ 2)
+            Assert.assertEquals(20, 2 * 3 + 4 << 1)
+            Assert.assertEquals(16384, 1 << 2 + 3 * 4)
+        }
+
+        // Same level: left to right, except `??`.
+        static test sameLevelAssociativity() {
+            var one = OperatorPrecedenceTests.n(1)
+            var two = OperatorPrecedenceTests.n(2)
+            var three = OperatorPrecedenceTests.n(3)
+            var six = OperatorPrecedenceTests.n(6)
+            var five = OperatorPrecedenceTests.n(5)
+            var twelve = OperatorPrecedenceTests.n(12)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertEquals(0, six / three % two + one - one)
+            Assert.assertEquals(3, twelve >> two << one >> one)
+            Assert.assertTrue(one < two == t)
+            Assert.assertTrue(t == f != t)
+            Assert.assertEquals(4, twelve & six & five)
+            Assert.assertEquals(15, twelve | six | one | two)
+            Assert.assertEquals(9, twelve ^ six ^ three)
+            var none = OperatorPrecedenceTests.ns(null)
+            var sa = OperatorPrecedenceTests.ns("a")
+            Assert.assertEquals("z", none ?? none ?? "z")
+            Assert.assertEquals("a", none ?? sa ?? "z")
+            Assert.assertEquals("a", sa ?? none ?? "z")
+        }
+
+        // `^^` is `^`: a Bool xor, both operands evaluated, at `^`'s level.
+        // It used to crash the v1 renderer.
+        static test doubleCaretIsXor() {
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            var x1: Bool = t ^^ f
+            var x2: Bool = t ^^ t
+            var x3: Bool = t ^^ t || t
+            var x4: Bool = f && t ^^ t
+            Assert.assertTrue(x1)
+            Assert.assertFalse(x2)
+            Assert.assertTrue(x3)
+            Assert.assertFalse(x4)
+        }
+
+        // Every pair of the operators that take Bools, in both orders, and
+        // longer `&&` / `||` mixes, against the parenthesised form for all
+        // inputs.
+        static test boolMixTruthTables() {
+            var i = 0
+            while (i < 16) {
+                var a = (i & 8) != 0
+                var b = (i & 4) != 0
+                var c = (i & 2) != 0
+                var d = (i & 1) != 0
+                Assert.assertTrue((a == b == c) == ((a == b) == c))
+                Assert.assertTrue((a == b != c) == ((a == b) != c))
+                Assert.assertTrue((a == b & c) == ((a == b) & c))
+                Assert.assertTrue((a == b ^ c) == ((a == b) ^ c))
+                Assert.assertTrue((a == b | c) == ((a == b) | c))
+                Assert.assertTrue((a == b && c) == ((a == b) && c))
+                Assert.assertTrue((a == b || c) == ((a == b) || c))
+                Assert.assertTrue((a != b == c) == ((a != b) == c))
+                Assert.assertTrue((a != b != c) == ((a != b) != c))
+                Assert.assertTrue((a != b & c) == ((a != b) & c))
+                Assert.assertTrue((a != b ^ c) == ((a != b) ^ c))
+                Assert.assertTrue((a != b | c) == ((a != b) | c))
+                Assert.assertTrue((a != b && c) == ((a != b) && c))
+                Assert.assertTrue((a != b || c) == ((a != b) || c))
+                Assert.assertTrue((a & b == c) == (a & (b == c)))
+                Assert.assertTrue((a & b != c) == (a & (b != c)))
+                Assert.assertTrue((a & b & c) == ((a & b) & c))
+                Assert.assertTrue((a & b ^ c) == ((a & b) ^ c))
+                Assert.assertTrue((a & b | c) == ((a & b) | c))
+                Assert.assertTrue((a & b && c) == ((a & b) && c))
+                Assert.assertTrue((a & b || c) == ((a & b) || c))
+                Assert.assertTrue((a ^ b == c) == (a ^ (b == c)))
+                Assert.assertTrue((a ^ b != c) == (a ^ (b != c)))
+                Assert.assertTrue((a ^ b & c) == (a ^ (b & c)))
+                Assert.assertTrue((a ^ b ^ c) == ((a ^ b) ^ c))
+                Assert.assertTrue((a ^ b | c) == ((a ^ b) | c))
+                Assert.assertTrue((a ^ b && c) == ((a ^ b) && c))
+                Assert.assertTrue((a ^ b || c) == ((a ^ b) || c))
+                Assert.assertTrue((a | b == c) == (a | (b == c)))
+                Assert.assertTrue((a | b != c) == (a | (b != c)))
+                Assert.assertTrue((a | b & c) == (a | (b & c)))
+                Assert.assertTrue((a | b ^ c) == (a | (b ^ c)))
+                Assert.assertTrue((a | b | c) == ((a | b) | c))
+                Assert.assertTrue((a | b && c) == ((a | b) && c))
+                Assert.assertTrue((a | b || c) == ((a | b) || c))
+                Assert.assertTrue((a && b == c) == (a && (b == c)))
+                Assert.assertTrue((a && b != c) == (a && (b != c)))
+                Assert.assertTrue((a && b & c) == (a && (b & c)))
+                Assert.assertTrue((a && b ^ c) == (a && (b ^ c)))
+                Assert.assertTrue((a && b | c) == (a && (b | c)))
+                Assert.assertTrue((a && b && c) == ((a && b) && c))
+                Assert.assertTrue((a && b || c) == ((a && b) || c))
+                Assert.assertTrue((a || b == c) == (a || (b == c)))
+                Assert.assertTrue((a || b != c) == (a || (b != c)))
+                Assert.assertTrue((a || b & c) == (a || (b & c)))
+                Assert.assertTrue((a || b ^ c) == (a || (b ^ c)))
+                Assert.assertTrue((a || b | c) == (a || (b | c)))
+                Assert.assertTrue((a || b && c) == (a || (b && c)))
+                Assert.assertTrue((a || b || c) == ((a || b) || c))
+                Assert.assertTrue((a && b || c && d) == ((a && b) || (c && d)))
+                Assert.assertTrue((a || b && c || d) == ((a || (b && c)) || d))
+                Assert.assertTrue((a && b && c || d) == (((a && b) && c) || d))
+                Assert.assertTrue((a || b || c && d) == ((a || b) || (c && d)))
+                Assert.assertTrue((a | b && c | d) == ((a | b) && (c | d)))
+                Assert.assertTrue((a & b || c & d) == ((a & b) || (c & d)))
+                Assert.assertTrue((a ^ b | c & d) == ((a ^ b) | (c & d)))
+                Assert.assertTrue((a == b & c != d) == ((a == b) & (c != d)))
+                Assert.assertTrue((a || b ^ c && d) == (a || ((b ^ c) && d)))
+                i = i + 1
+            }
+        }
+
+        // Arithmetic, shifts and `??` inside a comparison inside `&&` / `||`.
+        static test arithmeticInsideLogic() {
+            var one = OperatorPrecedenceTests.n(1)
+            var two = OperatorPrecedenceTests.n(2)
+            var three = OperatorPrecedenceTests.n(3)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            var nn = OperatorPrecedenceTests.ni(null)
+            Assert.assertTrue(one + one == two && t)
+            Assert.assertTrue(f || one * three > two)
+            Assert.assertTrue(t && one << one == two || f)
+            Assert.assertTrue(f && one > two || three - one == two)
+            Assert.assertTrue(nn ?? 2 == two && t)
+            Assert.assertTrue(f || nn ?? 1 < two)
+            Assert.assertTrue((one & three) == one && (two | one) == three)
+        }
+
+        // `* / %` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test mulAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var two = OperatorPrecedenceTests.n(2)
+            var three = OperatorPrecedenceTests.n(3)
+            var n5 = OperatorPrecedenceTests.ni(5)
+            Assert.assertEquals(3, two * one + one)
+            Assert.assertEquals(3, one + one * two)
+            Assert.assertEquals(1, two * one >> one)
+            Assert.assertEquals(8, one << one * three)
+            Assert.assertEquals(5, n5 ?? one * two)
+            Assert.assertFalse(one * one < one)  // the other grouping is a type error
+            Assert.assertFalse(one < one * one)  // the other grouping is a type error
+            Assert.assertTrue(one * one == one)  // the other grouping is a type error
+            Assert.assertTrue(one == one * one)  // the other grouping is a type error
+            Assert.assertEquals(0, two * one & one)
+            Assert.assertEquals(0, one & one * two)
+            Assert.assertEquals(3, two * one ^ one)
+            Assert.assertEquals(3, one ^ one * two)
+            Assert.assertEquals(3, two * one | one)
+            Assert.assertEquals(3, one | one * two)
+        }
+
+        // `+ -` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test addAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var n5 = OperatorPrecedenceTests.ni(5)
+            Assert.assertEquals(4, one + one << one)
+            Assert.assertEquals(4, one << one + one)
+            Assert.assertEquals(5, n5 ?? one + one)
+            Assert.assertFalse(one + one < one)  // the other grouping is a type error
+            Assert.assertTrue(one < one + one)  // the other grouping is a type error
+            Assert.assertFalse(one + one == one)  // the other grouping is a type error
+            Assert.assertFalse(one == one + one)  // the other grouping is a type error
+            Assert.assertEquals(0, one + one & one)
+            Assert.assertEquals(0, one & one + one)
+            Assert.assertEquals(3, one + one ^ one)
+            Assert.assertEquals(3, one ^ one + one)
+            Assert.assertEquals(3, one + one | one)
+            Assert.assertEquals(3, one | one + one)
+        }
+
+        // `<< >>` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test shiftAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var n5 = OperatorPrecedenceTests.ni(5)
+            Assert.assertEquals(5, n5 ?? one << one)
+            Assert.assertFalse(one << one < one)  // the other grouping is a type error
+            Assert.assertTrue(one < one << one)  // the other grouping is a type error
+            Assert.assertFalse(one << one == one)  // the other grouping is a type error
+            Assert.assertFalse(one == one << one)  // the other grouping is a type error
+            Assert.assertEquals(0, one << one & one)
+            Assert.assertEquals(0, one & one << one)
+            Assert.assertEquals(3, one << one ^ one)
+            Assert.assertEquals(3, one ^ one << one)
+            Assert.assertEquals(3, one << one | one)
+            Assert.assertEquals(3, one | one << one)
+        }
+
+        // `??` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test elvisAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var two = OperatorPrecedenceTests.n(2)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            var nn = OperatorPrecedenceTests.ni(null)
+            var n5 = OperatorPrecedenceTests.ni(5)
+            var bn = OperatorPrecedenceTests.nb(null)
+            var bt = OperatorPrecedenceTests.nb(true)
+            var bf = OperatorPrecedenceTests.nb(false)
+            Assert.assertFalse(nn ?? one < one)  // the other grouping is a type error
+            Assert.assertFalse(one < nn ?? one)  // the other grouping is a type error
+            Assert.assertFalse(bt ?? t == f)
+            Assert.assertTrue(one == nn ?? one)  // the other grouping is a type error
+            Assert.assertEquals(1, n5 ?? one & one)
+            Assert.assertEquals(1, one & nn ?? one)  // the other grouping is a type error
+            Assert.assertEquals(4, n5 ?? one ^ one)
+            Assert.assertEquals(0, one ^ nn ?? one)  // the other grouping is a type error
+            Assert.assertEquals(7, n5 ?? one | two)
+            Assert.assertEquals(1, one | nn ?? one)  // the other grouping is a type error
+            Assert.assertFalse(bt ?? t && f)
+            Assert.assertTrue(t && bn ?? t)  // the other grouping is a type error
+            Assert.assertTrue(bf ?? t || t)
+            Assert.assertTrue(t || bn ?? t)  // the other grouping is a type error
+        }
+
+        // `< <= > >=` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test relAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var t = OperatorPrecedenceTests.b(true)
+            Assert.assertFalse(one < one == t)  // the other grouping is a type error
+            Assert.assertFalse(t == one < one)  // the other grouping is a type error
+            Assert.assertFalse(one < one & t)  // the other grouping is a type error
+            Assert.assertFalse(t & one < one)  // the other grouping is a type error
+            Assert.assertTrue(one < one ^ t)  // the other grouping is a type error
+            Assert.assertTrue(t ^ one < one)  // the other grouping is a type error
+            Assert.assertTrue(one < one | t)  // the other grouping is a type error
+            Assert.assertTrue(t | one < one)  // the other grouping is a type error
+            Assert.assertFalse(one < one && t)  // the other grouping is a type error
+            Assert.assertFalse(t && one < one)  // the other grouping is a type error
+            Assert.assertTrue(one < one || t)  // the other grouping is a type error
+            Assert.assertTrue(t || one < one)  // the other grouping is a type error
+        }
+
+        // `== !=` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test eqAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertFalse(f == t & f)
+            Assert.assertFalse(f & t == f)
+            Assert.assertFalse(one == one ^ t)  // the other grouping is a type error
+            Assert.assertFalse(t ^ one == one)  // the other grouping is a type error
+            Assert.assertTrue(f == t | t)
+            Assert.assertTrue(t | t == f)
+            Assert.assertFalse(f == t && f)
+            Assert.assertFalse(f && t == f)
+            Assert.assertTrue(f == t || t)
+            Assert.assertTrue(t || t == f)
+        }
+
+        // `&` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test bandAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var two = OperatorPrecedenceTests.n(2)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertEquals(3, one & one ^ two)
+            Assert.assertEquals(1, one ^ one & two)
+            Assert.assertEquals(3, one & one | two)
+            Assert.assertEquals(1, one | one & two)
+            Assert.assertTrue(f & t || t)
+            Assert.assertTrue(t || t & f)
+        }
+
+        // `^` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test bxorAgainstLooserLevels() {
+            var one = OperatorPrecedenceTests.n(1)
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertEquals(1, one ^ one | one)
+            Assert.assertEquals(1, one | one ^ one)
+            Assert.assertFalse(t ^ t && f)
+            Assert.assertFalse(f && t ^ t)
+            Assert.assertTrue(t ^ t || t)
+            Assert.assertTrue(t || t ^ t)
+        }
+
+        // `|` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test borAgainstLooserLevels() {
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertFalse(t | t && f)
+            Assert.assertFalse(f && t | t)
+        }
+
+        // `&&` against each looser level, both orders: `a X b Y c`
+        // with X the tighter is `(a X b) Y c`, and `a Y b X c` is `a Y (b X c)`.
+        static test andAgainstLooserLevels() {
+            var t = OperatorPrecedenceTests.b(true)
+            var f = OperatorPrecedenceTests.b(false)
+            Assert.assertTrue(f && t || t)
+            Assert.assertTrue(t || t && f)
+        }
+
     }
 }
