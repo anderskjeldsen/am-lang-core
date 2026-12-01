@@ -1,0 +1,89 @@
+namespace Tests {
+
+    // Redmine #823: a member access or call straight after an explicitly
+    // generic call. V2 dispatched the link after an extension call returning
+    // its own type parameter (`l.firstOr<String>("y").println()`) on the
+    // enclosing class (a gcc error, `<Class>_f_println_0_T`), and an extension
+    // on a non-generic receiver with an explicit type argument
+    // (`"s".r15aPick<R15aKid>(k).hello()`) wasn't dispatched at all. Static,
+    // instance and extension calls, longer chains, property links, and the
+    // chain inside an expression, under both compilers.
+    class R15aKid {
+        import Am.Lang
+        var name: String = "kid"
+        fun hello(): String { return "hi " + this.name }
+    }
+
+    class R15aGen {
+        import Am.Lang
+        import Am.Collections
+        var items: List<String> = new List<String>()
+        static fun sid<T>(x: T): T { return x }
+        fun iid<T>(x: T): T { return x }
+    }
+
+    class R15aExt {
+        import Am.Lang
+        ext fun r15aPick<T>(s: String, x: T): T { return x }
+    }
+
+    class R15aTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Collections
+        import Am.Tests
+
+        test extensionCallThenMember() {
+            var l = new List<String>()
+            Assert.assertEquals(4, l.firstOr<String>("abcd").length())
+            Assert.assertEquals("4", l.firstOr<String>("abcd").length().toString())
+            Assert.assertEquals("ar", l.firstOr<String>("arg").substring(0, 2))
+            var n = l.firstOr<String>("zz").length()
+            Assert.assertEquals(2, n)
+            l.add("first")
+            Assert.assertEquals(5, l.firstOr<String>("y").length())
+            var g = new R15aGen()
+            Assert.assertEquals(4, g.items.firstOr<String>("prop").length())
+            Assert.assertEquals("x2", "x" + l.firstOr<String>("yz").length().toString().substring(0, 0) + "2")
+            var cmp = l.firstOr<String>("q").length() == 5
+            Assert.assertTrue(cmp)
+        }
+
+        test extensionCallOfObjectThenMember() {
+            var kl = new List<R15aKid>()
+            Assert.assertEquals(3, kl.firstOr<R15aKid>(new R15aKid()).name.length())
+            Assert.assertEquals("hi kid", kl.firstOr<R15aKid>(new R15aKid()).hello())
+            var m = kl.firstOr<R15aKid>(new R15aKid()).hello()
+            Assert.assertEquals("hi kid", m)
+        }
+
+        test extensionOnNonGenericReceiverThenMember() {
+            Assert.assertEquals("hi kid", "s".r15aPick<R15aKid>(new R15aKid()).hello())
+            Assert.assertEquals(2, "s".r15aPick<String>("pk").length())
+        }
+
+        test staticAndInstanceCallThenMember() {
+            Assert.assertEquals("ar", R15aGen.sid<String>("arg").substring(0, 2))
+            Assert.assertEquals("6", R15aGen.sid<R15aKid>(new R15aKid()).hello().length().toString())
+            Assert.assertEquals("kid", R15aGen.sid<R15aKid>(new R15aKid()).name)
+            var g = new R15aGen()
+            Assert.assertEquals("hi kid", g.iid<R15aKid>(new R15aKid()).hello())
+            var l = new List<String>()
+            Assert.assertEquals("ab", R15aGen.sid<String>(l.firstOr<String>("abc").substring(0, 2)))
+        }
+
+        test chainAfterGenericCallDoesNotLeak() {
+            var kl = new List<R15aKid>()
+            var k = new R15aKid()
+            var total = 0
+            total += kl.firstOr<R15aKid>(k).hello().length()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                total += kl.firstOr<R15aKid>(k).hello().length()
+                total += "s".r15aPick<R15aKid>(k).name.length()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+            Assert.assertEquals(96, total)
+        }
+    }
+}
