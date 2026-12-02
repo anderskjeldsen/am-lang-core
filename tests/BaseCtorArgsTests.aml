@@ -1,0 +1,70 @@
+namespace Tests {
+
+    // Redmine #870: a base-constructor call's arguments are an argument list
+    // like `new B(..)`'s: defaults, named arguments, and commas inside type
+    // arguments, array literals and calls. V2 passed only the written
+    // arguments (a gcc error for a left-out default), and split the list at
+    // every comma outside parentheses (`new HashMap<String, Int>()` became
+    // two arguments).
+    class BcaBase(var a: Int, var b: String = "d", var c: Int = 3) {
+        import Am.Lang
+        fun text(): String {
+            return a.toString() + b + c.toString()
+        }
+    }
+
+    class BcaDefaults : BcaBase(1) {
+        import Am.Lang
+    }
+
+    class BcaOneDefault : BcaBase(2, "x") {
+        import Am.Lang
+    }
+
+    class BcaNamed : BcaBase(c = 9, a = 4) {
+        import Am.Lang
+    }
+
+    class BcaTrailingComma : BcaBase(5, "t", 6,) {
+        import Am.Lang
+    }
+
+    class BcaParam(var p: Int) : BcaBase(p * 2, b = "n") {
+        import Am.Lang
+    }
+
+    class BcaGenericBase<T>(var v: T, var xs: Int[], var m: Am.Collections.HashMap<String, Int>, var n: Int = 7) {
+        import Am.Lang
+    }
+
+    class BcaGeneric<U>(q: String) : BcaGenericBase<String>(q, [1, 2, 3], new Am.Collections.HashMap<String, Int>()) {
+        import Am.Lang
+    }
+
+    class BaseCtorArgsTests {
+        import Am.Lang
+        import Am.Tests
+
+        test leftOutArgumentsTakeTheirDefaults() {
+            Assert.assertEquals("1d3", new BcaDefaults().text())
+            Assert.assertEquals("2x3", new BcaOneDefault().text())
+        }
+
+        test namedArgumentsGoToTheirParameters() {
+            Assert.assertEquals("4d9", new BcaNamed().text())
+            Assert.assertEquals("10n3", new BcaParam(5).text())
+        }
+
+        test aTrailingCommaEndsTheList() {
+            Assert.assertEquals("5t6", new BcaTrailingComma().text())
+        }
+
+        test commasInsideAnArgumentDontSplitIt() {
+            var g = new BcaGeneric<Int>("hi")
+            Assert.assertEquals("hi", g.v)
+            Assert.assertEquals(3, g.xs[2])
+            Assert.assertEquals(7, g.n)
+            Assert.assertEquals(0, g.m.getSize())
+        }
+    }
+}
