@@ -1,0 +1,78 @@
+namespace Tests {
+
+    // Redmine #863: `each (x in items)` in a lambda, `items: List<T>` declared
+    // by a generic base (`EilSub<T> : EilHolder<Int>`). In a lambda the member
+    // is read through the captured outer `this`, and V2 typed the item by the
+    // subclass's T: in EilSub<String> `t = t + x` added an aobject* (a gcc
+    // error on linux, only a warning on amiga-gcc 13).
+    class EilHolder<T> {
+        import Am.Lang
+        import Am.Collections
+        var items: List<T> = new List<T>()
+    }
+
+    class EilSub<T> : EilHolder<Int> {
+        import Am.Lang
+        import Am.Collections
+        fun sumBare(): Int {
+            var f: () => Int = () => {
+                var t = 0
+                each (x in items) { t = t + x }
+                return t
+            }
+            return f()
+        }
+        fun sumThis(): Int {
+            var f: () => Int = () => {
+                var t = 0
+                each (x in this.items) { t = t + x }
+                return t
+            }
+            return f()
+        }
+        fun sumNested(): Int {
+            var f: () => Int = () => {
+                var g: () => Int = () => {
+                    var t = 0
+                    each (x in items) { t = t + x }
+                    return t
+                }
+                return g()
+            }
+            return f()
+        }
+    }
+
+    class EilPlain : EilHolder<String> {
+        import Am.Lang
+        fun joined(): String {
+            var f: () => String = () => {
+                var s = ""
+                each (x in items) { s = s + x }
+                return s
+            }
+            return f()
+        }
+    }
+
+    class EachInheritedInLambdaTests {
+        import Am.Lang
+        import Am.Tests
+
+        test itemTakesTheDeclaringClassesTypeArgument() {
+            var h = new EilSub<String>()
+            h.items.add(2)
+            h.items.add(5)
+            Assert.assertEquals(7, h.sumBare())
+            Assert.assertEquals(7, h.sumThis())
+            Assert.assertEquals(7, h.sumNested())
+        }
+
+        test nonGenericSubclass() {
+            var p = new EilPlain()
+            p.items.add("a")
+            p.items.add("b")
+            Assert.assertEquals("ab", p.joined())
+        }
+    }
+}

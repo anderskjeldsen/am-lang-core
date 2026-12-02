@@ -1,0 +1,116 @@
+namespace Tests {
+
+    // Redmine #864: `is` and `as` on a member typed by a type parameter, the
+    // class's own (`IotBox<T>`) or a base's (`IotIntSub<T> : IotBox<Int>`), bare
+    // or through `this`, per instantiation. V2 tested a bare inherited `v is
+    // Int` as `is_descendant_of(&Am_Lang_Bool, &Am_Lang_Int)` (always false:
+    // the operand's type was the Bool an earlier bind stamped on it), failed
+    // in gcc on `this.v is Int` with T = Int (a class_ptr read off an int),
+    // and carried IotBox<Any>'s Any flag into IotBox<Int>.
+    class IotBox<T>(var v: T) {
+        import Am.Lang
+        fun bareIsInt(): Bool { return v is Int }
+        fun thisIsInt(): Bool { return this.v is Int }
+        fun bareIsString(): Bool { return v is String }
+        fun thisIsString(): Bool { return this.v is String }
+    }
+
+    class IotIntBox<T>(var v: T) {
+        import Am.Lang
+        fun bareAsInt(): Int { return v as Int }
+        fun thisAsInt(): Int { return this.v as Int }
+    }
+
+    class IotIntSub<T>(a: Int) : IotBox<Int>(a) {
+        import Am.Lang
+        fun subBareIsInt(): Bool { return v is Int }
+        fun subThisIsInt(): Bool { return this.v is Int }
+        fun subBareIsString(): Bool { return v is String }
+        fun subAsInt(): Int { return (v as Int) + (this.v as Int) }
+    }
+
+    class IotStringSub<T>(a: String) : IotBox<String>(a) {
+        import Am.Lang
+        fun subBareIsInt(): Bool { return v is Int }
+        fun subBareIsString(): Bool { return v is String }
+        fun subThisIsString(): Bool { return this.v is String }
+        fun subAsString(): String { return (v as String) + (this.v as String) }
+    }
+
+    class IotGrand<U> : IotIntSub<U>(8) {
+        import Am.Lang
+        fun grandIsInt(): Bool { return v is Int && this.v is Int }
+    }
+
+    class IotAnyMember(var v: Any) {
+        import Am.Lang
+        fun bareIsInt(): Bool { return v is Int }
+        fun thisIsInt(): Bool { return this.v is Int }
+        fun plusOne(): Int {
+            if (v is Int) { return (v as Int) + 1 }
+            return 0
+        }
+    }
+
+    class IsOnTypeParamMemberTests {
+        import Am.Lang
+        import Am.Tests
+
+        test ownMemberPerInstantiation() {
+            var bi = new IotBox<Int>(1)
+            Assert.assertTrue(bi.bareIsInt())
+            Assert.assertTrue(bi.thisIsInt())
+            Assert.assertFalse(bi.bareIsString())
+            Assert.assertFalse(bi.thisIsString())
+            var bs = new IotBox<String>("s")
+            Assert.assertFalse(bs.bareIsInt())
+            Assert.assertFalse(bs.thisIsInt())
+            Assert.assertTrue(bs.bareIsString())
+            Assert.assertTrue(bs.thisIsString())
+        }
+
+        test ownMemberTypedAny() {
+            var ba = new IotBox<Any>(4)
+            Assert.assertTrue(ba.bareIsInt())
+            Assert.assertTrue(ba.thisIsInt())
+            Assert.assertFalse(ba.bareIsString())
+            var bb = new IotBox<Any>("z")
+            Assert.assertFalse(bb.bareIsInt())
+            Assert.assertTrue(bb.thisIsString())
+        }
+
+        test ownMemberAs() {
+            var bi = new IotIntBox<Int>(6)
+            Assert.assertEquals(6, bi.bareAsInt())
+            Assert.assertEquals(6, bi.thisAsInt())
+            var ba = new IotIntBox<Any>(7)
+            Assert.assertEquals(7, ba.bareAsInt())
+            Assert.assertEquals(7, ba.thisAsInt())
+        }
+
+        test inheritedMember() {
+            var s = new IotIntSub<String>(5)
+            Assert.assertTrue(s.subBareIsInt())
+            Assert.assertTrue(s.subThisIsInt())
+            Assert.assertFalse(s.subBareIsString())
+            Assert.assertEquals(10, s.subAsInt())
+            var ss = new IotStringSub<Int>("x")
+            Assert.assertFalse(ss.subBareIsInt())
+            Assert.assertTrue(ss.subBareIsString())
+            Assert.assertTrue(ss.subThisIsString())
+            Assert.assertEquals("xx", ss.subAsString())
+            var g = new IotGrand<Bool>()
+            Assert.assertTrue(g.grandIsInt())
+        }
+
+        test anyMember() {
+            var a = new IotAnyMember(3)
+            Assert.assertTrue(a.bareIsInt())
+            Assert.assertTrue(a.thisIsInt())
+            Assert.assertEquals(4, a.plusOne())
+            var b = new IotAnyMember("q")
+            Assert.assertFalse(b.bareIsInt())
+            Assert.assertEquals(0, b.plusOne())
+        }
+    }
+}
