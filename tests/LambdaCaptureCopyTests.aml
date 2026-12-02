@@ -1,12 +1,9 @@
 namespace Tests {
 
-    // Redmine #720: a lambda works on its own copy of a capture it writes,
-    // taken from the value captured at creation at the start of each call, as
-    // v1 does. V2 wrote the capture slot, so a change in one call was seen by
-    // the next (`n++ return n` gave 3, then 4). A reassigned object capture
-    // is not counted here: v1 borrows the slot's reference into its copy and
-    // the reassignment releases it (#726); V2's copy owns one (V2 suite
-    // aLambdaWritesItsOwnCopyOfACapture checks the C).
+    // Redmine #720: a lambda sees the value a capture had when the lambda was
+    // made, and a change in one call is not seen by the next. Since #882 a
+    // captured variable is const inside the lambda (writing it is a compile
+    // error), so these write a local copy taken from the capture.
 
     enum LccColor {
         import Am.Lang
@@ -25,7 +22,11 @@ namespace Tests {
 
         test eachCallStartsFromTheCapturedValue() {
             var n = 2
-            var f: () => Int = () => { n++ return n }
+            var f: () => Int = () => {
+                var m = n
+                m++
+                return m
+            }
             n = 9
             Assert.assertEquals(339, f() * 100 + f() * 10 + n)
         }
@@ -35,11 +36,14 @@ namespace Tests {
             var b: Long = 10L
             var c: Int? = 5
             var f: () => Int = () => {
-                a += 2
-                b = b + 1L
-                c = c!! + 1
-                ++a
-                return a * 1000 + b.toInt() * 10 + c!!
+                var a2 = a
+                var b2 = b
+                var c2 = c
+                a2 += 2
+                b2 = b2 + 1L
+                c2 = c2!! + 1
+                ++a2
+                return a2 * 1000 + b2.toInt() * 10 + c2!!
             }
             Assert.assertEquals(4116, f())
             Assert.assertEquals(4116, f())
@@ -51,9 +55,9 @@ namespace Tests {
         test aNestedLambdaCapturesTheCurrentValue() {
             var n = 1
             var f: () => Int = () => {
-                n = 5
-                var g: () => Int = () => { return n }
-                n = 6
+                var m = n + 4
+                var g: () => Int = () => { return m }
+                m = 6
                 return g()
             }
             Assert.assertEquals(5, f())
@@ -63,8 +67,9 @@ namespace Tests {
         test aWriteInALoopStaysInTheCall() {
             var total = 0
             var f: (Int) => Int = (k: Int) => {
-                for (i = 0 until k) { total += i }
-                return total
+                var t = total
+                for (i = 0 until k) { t += i }
+                return t
             }
             Assert.assertEquals(3, f(3))
             Assert.assertEquals(6, f(4))
@@ -82,8 +87,9 @@ namespace Tests {
         test anEnumCaptureIsCopied() {
             var c = LccColor.red
             var f: () => Int = () => {
-                if (c == LccColor.red) {
-                    c = LccColor.green
+                var cc = c
+                if (cc == LccColor.red) {
+                    cc = LccColor.green
                     return 1
                 }
                 return 2
@@ -94,8 +100,9 @@ namespace Tests {
         test aReassignedObjectCaptureIsCopied() {
             var s = "a"
             var f: () => String = () => {
-                s = s + "b"
-                return s
+                var s2 = s
+                s2 = s2 + "b"
+                return s2
             }
             Assert.assertEquals("ab", f())
             Assert.assertEquals("ab", f())
