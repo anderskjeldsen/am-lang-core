@@ -38,6 +38,15 @@ namespace Tests {
             p.x = 70
             return p.x
         }
+        // In an inner block, `p = q` gives p a copy of q of its own: neither
+        // the caller's struct nor q changes.
+        static fun rebindInBlock(p: SshPt, q: SshPt, c: Bool): Int {
+            if (c) {
+                p = q
+                p.x = 80
+            }
+            return p.x
+        }
     }
 
     // #886 (Anders, 2026-12-02): struct assignment between locals and
@@ -60,6 +69,55 @@ namespace Tests {
             c = b
             c.y++
             Assert.assertEquals(3, a.y)
+        }
+
+        // Anders, 2026-12-02: a store into a variable declared outside the
+        // current block copies; within the block it shares.
+        test aStoreIntoAnOuterVariableCopies() {
+            var first: SshPt = { x: -1, y: 0 }
+            var last: SshPt = { x: -1, y: 0 }
+            for (i = 0 until 3) {
+                var t: SshPt = { x: i, y: 0 }
+                if (i == 0) { first = t }
+                last = t
+                var same = t
+                same.y = 5
+                Assert.assertEquals(5, t.y)
+                t.x = 100
+            }
+            Assert.assertEquals(0, first.x)
+            Assert.assertEquals(2, last.x)
+            Assert.assertEquals(0, last.y)
+            // nested ifs
+            var a: SshPt = { x: 1, y: 1 }
+            var b: SshPt = { x: 0, y: 0 }
+            if (a.x == 1) {
+                if (a.y == 1) {
+                    b = a
+                    b.x = 9
+                }
+            }
+            Assert.assertEquals(1, a.x)
+            Assert.assertEquals(9, b.x)
+            // sibling blocks: an outer copy is not an alias of either
+            var keep: SshPt = { x: 0, y: 0 }
+            if (a.x == 1) {
+                var s: SshPt = { x: 11, y: 0 }
+                keep = s
+            }
+            if (a.x == 1) {
+                var s: SshPt = { x: 22, y: 0 }
+                s.y = 3
+            }
+            Assert.assertEquals(11, keep.x)
+            Assert.assertEquals(0, keep.y)
+            // a parameter assigned in an inner block gets its own copy
+            var p: SshPt = { x: 1, y: 0 }
+            var q: SshPt = { x: 2, y: 0 }
+            Assert.assertEquals(80, SshHolder.rebindInBlock(p, q, true))
+            Assert.assertEquals(1, p.x)
+            Assert.assertEquals(2, q.x)
+            Assert.assertEquals(1, SshHolder.rebindInBlock(p, q, false))
         }
 
         test aLiteralMakesANewStruct() {

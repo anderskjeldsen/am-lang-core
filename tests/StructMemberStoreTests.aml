@@ -343,16 +343,18 @@ namespace Tests {
             var i = 0
             while (i < 3) {
                 var t: SmsPoint = { x: i, y: i * 10 }
+                // last is declared outside the loop body: a copy
                 last = t
                 t.x = 100
                 i++
             }
-            Assert.assertEquals(100, last.x)
+            Assert.assertEquals(2, last.x)
             Assert.assertEquals(20, last.y)
         }
 
-        // A local that shares one from an inner block keeps it after the block.
-        test aSharedInnerLocalOutlivesItsBlock() {
+        // A store into a local declared outside the block copies, so it keeps
+        // the value after the block.
+        test anOuterLocalGetsACopyOfAnInnerOne() {
             var outer: SmsPoint
             if (outer.x == 0) {
                 var inner: SmsPoint = { x: 7, y: 8 }
@@ -361,7 +363,7 @@ namespace Tests {
             }
             var filler: SmsPoint = { x: 1, y: 1 }
             Assert.assertEquals(7, outer.x)
-            Assert.assertEquals(9, outer.y)
+            Assert.assertEquals(8, outer.y)
             Assert.assertEquals(1, filler.x)
         }
 
