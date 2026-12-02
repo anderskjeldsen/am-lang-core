@@ -1,0 +1,163 @@
+namespace Tests {
+
+    struct SshPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+        fun get(): Int { return x }
+        fun sum(): Int { return get() + this.y }
+        fun inc(): Int {
+            x++
+            return x
+        }
+    }
+
+    struct SshLine {
+        import Am.Lang
+        var a: SshPt
+        var b: SshPt
+        fun len(): Int { return b.get() - a.get() }
+    }
+
+    class SshHolder {
+        import Am.Lang
+        var pt: SshPt
+        const cpt: SshPt = { x: 4, y: 5 }
+        static var spt: SshPt
+        var arr: SshPt[] = new SshPt[2]
+
+        static fun setX(p: SshPt, v: Int) { p.x = v }
+        static fun incAll(p: SshPt) {
+            p.x++
+            p.y += 10
+            p.inc()
+        }
+        static fun ret(p: SshPt): SshPt { return p }
+        static fun rebind(p: SshPt, q: SshPt): Int {
+            p = q
+            p.x = 70
+            return p.x
+        }
+    }
+
+    // #886 (Anders, 2026-12-02): struct assignment between locals and
+    // parameters shares the struct; only a literal `{...}` makes a new one.
+    // Stores into a field, array element or static copy, `return` returns a
+    // copy, a lambda captures a copy when it is made. A const struct (#883)
+    // and a lambda's captured one are copied when passed as an argument.
+    class StructSharingTests {
+        import Am.Lang
+        import Am.Tests
+
+        test localsShare() {
+            var a: SshPt = { x: 1, y: 2 }
+            var b = a
+            b.x = 5
+            Assert.assertEquals(5, a.x)
+            b.inc()
+            Assert.assertEquals(6, a.x)
+            var c: SshPt = { x: 0, y: 0 }
+            c = b
+            c.y++
+            Assert.assertEquals(3, a.y)
+        }
+
+        test aLiteralMakesANewStruct() {
+            var a: SshPt = { x: 1, y: 2 }
+            var b = a
+            b = { x: 9, y: 9 }
+            Assert.assertEquals(1, a.x)
+            Assert.assertEquals(9, b.x)
+            var c: SshPt = { x: a.x, y: a.y }
+            c.x = 3
+            Assert.assertEquals(1, a.x)
+        }
+
+        test parametersAreTheCallersStruct() {
+            var a: SshPt = { x: 1, y: 2 }
+            SshHolder.setX(a, 8)
+            Assert.assertEquals(8, a.x)
+            SshHolder.incAll(a)
+            Assert.assertEquals(10, a.x)
+            Assert.assertEquals(12, a.y)
+            var q: SshPt = { x: 0, y: 0 }
+            Assert.assertEquals(70, SshHolder.rebind(a, q))
+            Assert.assertEquals(10, a.x)
+            Assert.assertEquals(70, q.x)
+        }
+
+        test storesAndReturnsCopy() {
+            var a: SshPt = { x: 1, y: 2 }
+            var h = new SshHolder()
+            h.pt = a
+            h.arr[1] = a
+            SshHolder.spt = a
+            a.x = 50
+            Assert.assertEquals(1, h.pt.x)
+            Assert.assertEquals(1, h.arr[1].x)
+            Assert.assertEquals(1, SshHolder.spt.x)
+            var r = SshHolder.ret(a)
+            r.x = 7
+            Assert.assertEquals(50, a.x)
+            var f = h.pt
+            f.x = 3
+            Assert.assertEquals(1, h.pt.x)
+            var e = h.arr[1]
+            e.x = 3
+            Assert.assertEquals(1, h.arr[1].x)
+        }
+
+        test aLambdaCapturesACopyWhenMade() {
+            var a: SshPt = { x: 1, y: 2 }
+            var f: () => Int = () => { return a.x * 10 + a.sum() }
+            a.x = 4
+            Assert.assertEquals(13, f())
+            Assert.assertEquals(13, f())
+            // a capture passed to a function that writes its parameter is copied
+            var g: () => Int = () => {
+                SshHolder.setX(a, 99)
+                return a.x
+            }
+            Assert.assertEquals(4, g())
+            Assert.assertEquals(4, g())
+            Assert.assertEquals(4, a.x)
+        }
+
+        test constStructsCanBeReadAndCopied() {
+            const p: SshPt = { x: 2, y: 3 }
+            Assert.assertEquals(2, p.x)
+            Assert.assertEquals(2, p.get())
+            Assert.assertEquals(5, p.sum())
+            var q = p
+            q.x = 9
+            q.inc()
+            Assert.assertEquals(2, p.x)
+            Assert.assertEquals(10, q.x)
+            SshHolder.setX(p, 77)
+            Assert.assertEquals(2, p.x)
+            SshHolder.incAll(p)
+            Assert.assertEquals(2, p.x)
+            const l: SshLine = { a: { x: 1, y: 0 }, b: { x: 6, y: 0 } }
+            Assert.assertEquals(5, l.len())
+            Assert.assertEquals(6, l.b.get())
+            var h = new SshHolder()
+            Assert.assertEquals(4, h.cpt.get())
+            Assert.assertEquals(9, h.cpt.sum())
+            var c = h.cpt
+            c.inc()
+            Assert.assertEquals(4, h.cpt.x)
+            Assert.assertEquals(5, c.x)
+        }
+
+        test aConstCapturedByALambda() {
+            const p: SshPt = { x: 2, y: 3 }
+            var f: () => Int = () => {
+                var own = p
+                own.inc()
+                return own.x + p.get()
+            }
+            Assert.assertEquals(5, f())
+            Assert.assertEquals(5, f())
+        }
+    }
+}

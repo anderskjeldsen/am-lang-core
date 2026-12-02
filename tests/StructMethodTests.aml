@@ -23,8 +23,9 @@ namespace Tests {
         fun sum(): Int { return x + this.y }
         fun twice(): Int { return sum() * 2 }
         fun copy(): SmtPoint { return this }
+        // `var r = this` would share `this` (#886): a literal makes a new one.
         fun moved(dx: Int): SmtPoint {
-            var r = this
+            var r: SmtPoint = { x: x, y: y }
             r.x += dx
             return r
         }
@@ -75,8 +76,8 @@ namespace Tests {
             spt.bump()
         }
 
-        // A struct parameter is copied on entry because a method call on it
-        // can change it (#531), so the caller's struct is left alone.
+        // A struct parameter is the caller's struct (#886; #531 copied it
+        // on entry), so a method call on it changes the caller's.
         static fun onParam(p: SmtPoint): Int {
             p.setX(99)
             return p.x
@@ -229,22 +230,26 @@ namespace Tests {
             Assert.assertEquals(2, c.inc())
         }
 
-        test structParameterIsCopiedWhenMethodWrites() {
+        test aMethodCallOnAStructParameterChangesTheCallers() {
             var a: SmtPoint
             a.x = 1
             a.y = 2
             Assert.assertEquals(99, SmtHolder.onParam(a))
-            Assert.assertEquals(1, a.x)
-            Assert.assertEquals(6, SmtHolder.readParam(a))
+            Assert.assertEquals(99, a.x)
+            Assert.assertEquals(202, SmtHolder.readParam(a))
         }
 
-        test localCopyIsIndependent() {
+        // #886: `var b = a` shares a; a field read (`h.ipt`) is a copy.
+        test aLocalSharesButAFieldReadIsACopy() {
             var a: SmtPoint
             a.setX(1)
             var b = a
             b.setX(2)
-            Assert.assertEquals(1, a.x)
+            Assert.assertEquals(2, a.x)
             Assert.assertEquals(2, b.x)
+            var lit: SmtPoint = { x: a.x, y: a.y }
+            lit.setX(3)
+            Assert.assertEquals(2, a.x)
             var h = new SmtHolder()
             h.ipt.setX(5)
             var c = h.ipt
