@@ -401,8 +401,9 @@ namespace Tests {
             a!!.x = 7
             Assert.assertEquals(1, f())
             var g = () => {
-                a!!.x++
-                return a!!.x
+                var b: NswPt = a!!
+                b.x++
+                return b.x
             }
             Assert.assertEquals(8, g())
             Assert.assertEquals(8, g())

@@ -42,31 +42,35 @@ namespace Tests {
 
         fun makeWith(o: SlcPoint): () => Int {
             return () => {
-                o.y++
-                return o.y + this.x
+                var oc = o
+                oc.y++
+                return oc.y + this.x
             }
         }
     }
 
     // A lambda captures a struct by value, as v1 does (#708, #710): it gets a
-    // copy when it is made, each call works on its own copy of that, and the
-    // original is not changed by the lambda nor the lambda by the original.
+    // copy when it is made, and the original is not changed by the lambda nor
+    // the lambda by the original. Since #882 a captured struct is const inside
+    // the lambda, so the bodies write a local copy of it.
     class StructLambdaCaptureTests {
         import Am.Lang
         import Am.Tests
 
         static fun bumper(p: SlcPoint): () => Int {
             return () => {
-                p.x = p.x + 3
-                return p.x
+                var q = p
+                q.x = q.x + 3
+                return q.x
             }
         }
 
         test aLocalIsCapturedByValue() {
             var p: SlcPoint = { x: 1, y: 2 }
             var fn: () => Int = () => {
-                p.x++
-                return p.x
+                var q = p
+                q.x++
+                return q.x
             }
             p.x = 9
             var a = fn()
@@ -107,8 +111,9 @@ namespace Tests {
         test aNestedStructField() {
             var pr: SlcPair = { p: { x: 4, y: 5 }, k: 6 }
             var fn: () => Int = () => {
-                pr.p.x++
-                return pr.p.x + pr.k
+                var c = pr
+                c.p.x++
+                return c.p.x + c.k
             }
             Assert.assertEquals(11, fn())
             Assert.assertEquals(11, fn())
@@ -119,8 +124,9 @@ namespace Tests {
             var p: SlcPoint = { x: 1, y: 2 }
             var fn: () => Int = () => {
                 var q: SlcPoint = { x: 7, y: 8 }
-                p = q
-                return p.x
+                var r = p
+                r = q
+                return r.x
             }
             Assert.assertEquals(7, fn())
             Assert.assertEquals(1, p.x)
@@ -140,8 +146,9 @@ namespace Tests {
             for (i = 0 until 3) {
                 p.x = i
                 var fl: () => Int = () => {
-                    p.x++
-                    return p.x
+                    var c = p
+                    c.x++
+                    return c.x
                 }
                 total = total + fl() * 10 + fl()
             }
@@ -152,8 +159,9 @@ namespace Tests {
             var p: SlcPoint = { x: 0, y: 2 }
             var fn: () => Int = () => {
                 var g: () => Int = () => {
-                    p.y++
-                    return p.y
+                    var py = p
+                    py.y++
+                    return py.y
                 }
                 return g() + g() + p.y
             }

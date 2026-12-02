@@ -206,14 +206,15 @@ namespace Tests {
             Assert.assertEquals(-4L, Arc.getAllocationCount() - before)
         }
 
-        // A captured local written in a lambda, read back in the same run
-        // after the statement's temp is gone (v2 freed it under the slot). No
-        // counts: v1 keeps a copy per run and leaks it (v2 replaces the slot).
+        // A lambda's local copy of a capture, written and read back in the
+        // same run after the statement's temp is gone (v2 once freed it under
+        // the slot). Since #882 the capture itself can't be written.
         test capturedLocalWrittenInLambda() {
             var x = RsBox.made("first")
             var f = (t: String) => {
-                x = RsBox.made(t)
-                return x.tag
+                var y = x
+                y = RsBox.made(t)
+                return y.tag
             }
             Assert.assertEquals("a", f("a"))
             Assert.assertEquals("b", f("b"))
@@ -224,7 +225,8 @@ namespace Tests {
         test capturedAnyWrittenInLambda() {
             var a: Any = 5
             var f = (t: String) => {
-                a = RsBox.made(t)
+                var b: Any = a
+                b = RsBox.made(t)
                 return t
             }
             Assert.assertEquals("a", f("a"))

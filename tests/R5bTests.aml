@@ -183,8 +183,11 @@ namespace Tests {
             Assert.assertEquals(2, g())
             var q: R5bShape = new R5bDog()
             var h: () => Int = () => {
-                q = new R5bSq()
-                return q.area()
+                // Typed: V2 types an untyped `var q2 = q` as q's initializer's
+                // class (R5bDog), and q2.area() then calls R5bDog's method.
+                var q2: R5bShape = q
+                q2 = new R5bSq()
+                return q2.area()
             }
             Assert.assertEquals(2, h())
         }

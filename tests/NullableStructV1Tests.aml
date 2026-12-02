@@ -419,15 +419,17 @@ namespace Tests {
         test aLambdaCapturesACopy() {
             var q: NsvPt? = NsvHelpers.pt(1, 2)
             var f = () => {
-                q!!.x = 33
-                return q!!.x
+                var c: NsvPt = q!!
+                c.x = 33
+                return c.x
             }
             Assert.assertEquals(33, f())
             Assert.assertEquals(1, q!!.x)
             // Each call starts from the value the lambda was made with (#708/#720).
             var inc = () => {
-                q!!.x++
-                return q!!.x
+                var c: NsvPt = q!!
+                c.x++
+                return c.x
             }
             Assert.assertEquals(2, inc())
             Assert.assertEquals(2, inc())
