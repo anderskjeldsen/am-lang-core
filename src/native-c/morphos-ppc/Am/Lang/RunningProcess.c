@@ -202,6 +202,8 @@ struct rp_state {
     BOOL any_open;
 
     volatile BOOL child_exited;
+    // isAlive() polls in a row that did not find the child's task (RP_GONE_POLLS).
+    LONG missed_polls;
     volatile BOOL shutdown_requested;
 
     // The child's task, for the liveness poll in isAlive(). MorphOS has no
@@ -374,6 +376,9 @@ struct _running_process_data {
 // Child stack. Never grown by the OS, so too small is a memory-corrupting
 // crash rather than a clean failure. 256K matches the amigaos backend and is
 // what ixemul programs (GNU make, the SDK's Unix tools) need.
+// How many isAlive() polls in a row must miss the child's task before it counts
+// as gone; a task that has really gone stays gone.
+#define RP_GONE_POLLS 5
 #define RP_DEFAULT_CHILD_STACK 262144
 #define RP_MIN_CHILD_STACK      8192
 #define RP_LOCK_POOL_SIZE 6
@@ -1108,6 +1113,21 @@ function_result Am_Lang_RunningProcess__native_release_0(aobject * const this) {
     return __result;
 }
 
+// NP_CommandName accepts at most 104 characters. Keep a short full path
+// for argv[0]; for a longer path, use the filename without changing LoadSeg.
+static void rp_command_name(const char *binary, char name[105])
+{
+    int i = 0;
+    while (i < 104 && binary[i] != 0) i++;
+    if (binary[i] != 0) binary = (const char *) FilePart((STRPTR) binary);
+    i = 0;
+    while (i < 104 && binary[i] != 0) {
+        name[i] = binary[i];
+        i++;
+    }
+    name[i] = 0;
+}
+
 // Split "cmd args..." into the binary path and the argument tail
 // (used as NP_Arguments). The arg tail is NEWLINE-terminated as
 // libnix expects — without the trailing \n libnix's ReadArgs-style
@@ -1115,10 +1135,22 @@ function_result Am_Lang_RunningProcess__native_release_0(aobject * const this) {
 static void rp_split_cmd(const char * src, char * cmd_out, int cmd_max,
                                           char * args_out, int args_max) {
     int p = 0;
-    while (src[p] != 0 && src[p] != ' ' && src[p] != '\t' && p < cmd_max - 1) {
-        cmd_out[p] = src[p]; p++;
+    int c = 0;
+    if (src[0] == '"') {
+        // A quoted program name -- a path with a space in it, "Ram Disk:t/app"
+        // -- is the text between the quotes. Unquoted, the split stopped at the
+        // space and LoadSeg was asked for `"Ram`.
+        p = 1;
+        while (src[p] != 0 && src[p] != '"' && c < cmd_max - 1) {
+            cmd_out[c++] = src[p++];
+        }
+        if (src[p] == '"') p++;
+    } else {
+        while (src[p] != 0 && src[p] != ' ' && src[p] != '\t' && c < cmd_max - 1) {
+            cmd_out[c++] = src[p++];
+        }
     }
-    cmd_out[p] = 0;
+    cmd_out[c] = 0;
     while (src[p] == ' ' || src[p] == '\t') p++;
     int a = 0;
     while (src[p] != 0 && a < args_max - 2) {
@@ -1549,6 +1581,8 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     LONG child_stack = (d->pending_stack > 0) ? d->pending_stack : RP_DEFAULT_CHILD_STACK;
     if (child_stack < RP_MIN_CHILD_STACK) child_stack = RP_MIN_CHILD_STACK;
     rp_log_event("[rp] child stack =", child_stack);
+    char child_command_name[105];
+    rp_command_name(g_cmd_buf, child_command_name);
     struct Process * child = CreateNewProcTags(
         NP_Seglist,     (ULONG) seg,
         NP_FreeSeglist, TRUE,
@@ -1566,7 +1600,12 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         // stay at the conventional 0.
         NP_Priority,    (ULONG) 0,
         NP_Name,        (ULONG) "amStudioChild",
+        NP_CommandName, (ULONG) child_command_name,
         NP_StackSize,   (ULONG) child_stack,
+        // NP_StackSize is the 68k stack. PPC code, which is what we start, runs on
+        // this one; left out it is 32 KB, and a language server ran off its end,
+        // corrupted memory and vanished at random.
+        NP_PPCStackSize, (ULONG) child_stack,
         (child_home_lock != 0 ? NP_HomeDir : TAG_IGNORE), (ULONG) child_home_lock,
         (child_cwd_lock != 0 ? NP_CurrentDir : TAG_IGNORE), (ULONG) child_cwd_lock,
         NP_CopyVars,    TRUE,
@@ -1610,14 +1649,9 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
             // after its banner. Mirror what a shell-spawned process gets.
             cli->cli_Interactive    = 1;
             cli->cli_Background     = 0;
-            static UBYTE s_cmd_name_bstr[36];
-            int slen = 0;
-            while (slen < 30 && g_cmd_buf[slen] != 0) {
-                s_cmd_name_bstr[slen + 1] = g_cmd_buf[slen];
-                slen++;
-            }
-            s_cmd_name_bstr[0] = (UBYTE) slen;
-            cli->cli_CommandName = MKBADDR(s_cmd_name_bstr);
+            // DOS owns and frees cli_CommandName. NP_CommandName supplies it; a
+            // static buffer put here made every exit free memory that was never
+            // allocated ("TLSF_FreeMem: wrong size").
             rp_log_event("[rp] CLI patched, cli=", (LONG) cli);
         } else {
             rp_log_event("[rp] no CLI on child (pr_CLI=", (LONG) child->pr_CLI);
@@ -1824,14 +1858,21 @@ __exit: ;
 static BOOL rp_task_exists(struct Task * task) {
     if (task == NULL) return FALSE;
     if (SysBase->ThisTask == task) return TRUE;
+    // Disable, not just the caller's Forbid: an interrupt that signals the task
+    // moves it from TaskWait to TaskReady. Between the two walks below that put
+    // it on neither, and a healthy child was reported as exited -- some 13 times
+    // a second for a child waking from a 10 ms timer.
+    BOOL found = FALSE;
     struct Node * n;
-    for (n = SysBase->TaskReady.lh_Head; n->ln_Succ != NULL; n = n->ln_Succ) {
-        if ((struct Task *) n == task) return TRUE;
+    Disable();
+    for (n = SysBase->TaskReady.lh_Head; !found && n->ln_Succ != NULL; n = n->ln_Succ) {
+        if ((struct Task *) n == task) found = TRUE;
     }
-    for (n = SysBase->TaskWait.lh_Head; n->ln_Succ != NULL; n = n->ln_Succ) {
-        if ((struct Task *) n == task) return TRUE;
+    for (n = SysBase->TaskWait.lh_Head; !found && n->ln_Succ != NULL; n = n->ln_Succ) {
+        if ((struct Task *) n == task) found = TRUE;
     }
-    return FALSE;
+    Enable();
+    return found;
 }
 
 function_result Am_Lang_RunningProcess_isAlive_0(aobject * const this) {
@@ -1841,13 +1882,16 @@ function_result Am_Lang_RunningProcess_isAlive_0(aobject * const this) {
     if (d != NULL && d->state != NULL) {
         Forbid();
         struct rp_state * stp = d->state;
-        if (!stp->child_exited && stp->child_task != NULL
-                && !rp_task_exists(stp->child_task)) {
-            // Gone without an ACTION_END (ixemul exit path): mark it
-            // exited the same way the packet handler would.
-            stp->child_exited = TRUE;
-            stp->in.writer_closed = TRUE;
-            stp->child_task = NULL;
+        if (!stp->child_exited && stp->child_task != NULL) {
+            if (rp_task_exists(stp->child_task)) {
+                stp->missed_polls = 0;
+            } else if (++stp->missed_polls >= RP_GONE_POLLS) {
+                // Gone without an ACTION_END (ixemul exit path): mark it
+                // exited the same way the packet handler would.
+                stp->child_exited = TRUE;
+                stp->in.writer_closed = TRUE;
+                stp->child_task = NULL;
+            }
         }
         BOOL exited = stp->child_exited;
         ULONG queued = stp->out.count;

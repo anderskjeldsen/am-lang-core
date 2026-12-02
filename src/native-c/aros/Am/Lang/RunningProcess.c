@@ -998,10 +998,22 @@ function_result Am_Lang_RunningProcess__native_release_0(aobject * const this) {
 static void rp_split_cmd(const char * src, char * cmd_out, int cmd_max,
                                           char * args_out, int args_max) {
     int p = 0;
-    while (src[p] != 0 && src[p] != ' ' && src[p] != '\t' && p < cmd_max - 1) {
-        cmd_out[p] = src[p]; p++;
+    int c = 0;
+    if (src[0] == '"') {
+        // A quoted program name -- a path with a space in it, "Ram Disk:t/app"
+        // -- is the text between the quotes. Unquoted, the split stopped at the
+        // space and LoadSeg was asked for `"Ram`.
+        p = 1;
+        while (src[p] != 0 && src[p] != '"' && c < cmd_max - 1) {
+            cmd_out[c++] = src[p++];
+        }
+        if (src[p] == '"') p++;
+    } else {
+        while (src[p] != 0 && src[p] != ' ' && src[p] != '\t' && c < cmd_max - 1) {
+            cmd_out[c++] = src[p++];
+        }
     }
-    cmd_out[p] = 0;
+    cmd_out[c] = 0;
     while (src[p] == ' ' || src[p] == '\t') p++;
     int a = 0;
     while (src[p] != 0 && a < args_max - 2) {
