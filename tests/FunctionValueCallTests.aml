@@ -1,0 +1,150 @@
+namespace Tests {
+
+    // A call of the function value a call returned (#869): `fs.get(0).get(0)(4)`,
+    // `mk()(4)`, `h.getF()(4)`. v1 dropped the call and the expression was its
+    // argument (4); v2 failed to parse it or read the function object as the value.
+    class FunctionValueCallHolder(var f: (x: Int) => Int) {
+        import Am.Lang
+
+        fun getF(): (x: Int) => Int {
+            return f
+        }
+    }
+
+    class FunctionValueCallGen<T>(var v: T) {
+        import Am.Lang
+
+        fun maker(): (x: T) => String {
+            return (x) => "gen:" + x.toString()
+        }
+
+        fun use(): String {
+            return maker()(v)
+        }
+    }
+
+    class FunctionValueCallTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun times10(): (x: Int) => Int {
+            return (x) => x * 10
+        }
+
+        static fun curried(): (a: Int) => (b: Int) => Int {
+            return (a) => (b) => a * 100 + b
+        }
+
+        static fun exclaim(): (s: String) => String {
+            return (s) => s + "!"
+        }
+
+        static fun maybe(): ((x: Int) => Int)? {
+            return (x) => x + 2
+        }
+
+        static fun holder(): FunctionValueCallHolder {
+            return new FunctionValueCallHolder((x) => x - 1)
+        }
+
+        static fun plus1000(v: Int): Int {
+            return v + 1000
+        }
+
+        test nestedListElementCalled() {
+            var fs = new List<List<(x: Int) => Int>>()
+            var inner = new List<(x: Int) => Int>()
+            inner.add((x) => x + 1)
+            fs.add(inner)
+            var r: Int = fs.get(0).get(0)(4)
+            Assert.assertEquals(5, r)
+            var g = fs.get(0).get(0)
+            Assert.assertEquals(5, g(4))
+            Assert.assertEquals("5", fs.get(0).get(0)(4).toString())
+        }
+
+        test listElementCalled() {
+            var fs = new List<(x: Int) => Int>()
+            fs.add((x) => x * 3)
+            var r: Int = fs.get(0)(4)
+            Assert.assertEquals(12, r)
+        }
+
+        test staticFunctionResultCalled() {
+            var a: Int = FunctionValueCallTests.times10()(4)
+            Assert.assertEquals(40, a)
+            var b: Int = times10()(5)
+            Assert.assertEquals(50, b)
+        }
+
+        test methodResultCalled() {
+            var h = new FunctionValueCallHolder((x) => x - 1)
+            var a: Int = h.getF()(4)
+            Assert.assertEquals(3, a)
+            var b: Int = holder().getF()(10)
+            Assert.assertEquals(9, b)
+            var hs = new List<FunctionValueCallHolder>()
+            hs.add(h)
+            var c: Int = hs.get(0).getF()(6)
+            Assert.assertEquals(5, c)
+            var d: Int = hs.get(0).f(7)
+            Assert.assertEquals(6, d)
+        }
+
+        test curriedCalls() {
+            var r: Int = curried()(3)(4)
+            Assert.assertEquals(304, r)
+        }
+
+        test objectResultAndChainAfterCall() {
+            var s: String = exclaim()("hi")
+            Assert.assertEquals("hi!", s)
+            Assert.assertEquals(3, exclaim()("ab").length())
+            Assert.assertEquals("x!", "${exclaim()("x")}")
+        }
+
+        test nonNullAssertedFunctionCalled() {
+            var r: Int = maybe()!!(4)
+            Assert.assertEquals(6, r)
+        }
+
+        test resultAsArgumentAndOperand() {
+            Assert.assertEquals(1020, plus1000(times10()(2)))
+            var t = times10()(1) + times10()(2)
+            Assert.assertEquals(30, t)
+        }
+
+        test inLambdaLoopAndCondition() {
+            var l = (y: Int) => FunctionValueCallTests.times10()(y) + 1
+            Assert.assertEquals(21, l(2))
+            var k = 0
+            while (k < 50 && times10()(k) < 30) {
+                k = k + 1
+            }
+            Assert.assertEquals(3, k)
+            var hit = false
+            if (times10()(1) == 10) {
+                hit = true
+            }
+            Assert.assertTrue(hit)
+        }
+
+        test genericClassCallsItsOwnFunctionValue() {
+            var g = new FunctionValueCallGen<Int>(7)
+            Assert.assertEquals("gen:7", g.use())
+        }
+
+        test statementCall() {
+            var fs = new List<(s: String) => String>()
+            var seen = new List<String>()
+            fs.add((s) => {
+                seen.add(s)
+                return s
+            })
+            fs.get(0)("a")
+            Assert.assertEquals(1, seen.getSize())
+            Assert.assertEquals("a", seen.get(0))
+        }
+    }
+}

@@ -1,0 +1,95 @@
+namespace Tests {
+
+    // A function value typed with a class's T, T given a nullable primitive
+    // (#872): `new G<Int?>(() => 5).get()` with `get(): T { return h() }`. V2 read
+    // the call's result as an object (`.value.object_value` of an int) and crashed;
+    // a lambda given `() => null` returned an object null that `== null` on the
+    // Int? didn't see; an Int? argument to a `(v: T) => T` value was a gcc error.
+    class NptfGetter<T>(var h: () => T) {
+        import Am.Lang
+
+        fun get(): T {
+            return h()
+        }
+
+        fun getThis(): T {
+            return this.h()
+        }
+
+        fun viaLocal(): T {
+            var f = h
+            return f()
+        }
+
+        fun callAndDrop() {
+            h()
+        }
+    }
+
+    class NptfApplier<T>(var f: (v: T) => T) {
+        import Am.Lang
+
+        fun apply(v: T): T {
+            return f(v)
+        }
+    }
+
+    class NullablePrimitiveTypeArgFunctionTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullableIntResult() {
+            var g = new NptfGetter<Int?>(() => 5)
+            var v = g.get()
+            Assert.assertTrue(v != null)
+            Assert.assertEquals(5, v!!)
+            Assert.assertEquals(5, g.getThis()!!)
+            Assert.assertEquals(5, g.viaLocal()!!)
+            g.callAndDrop()
+        }
+
+        test nullableIntNullResult() {
+            var g = new NptfGetter<Int?>(() => null)
+            var v = g.get()
+            Assert.assertTrue(v == null)
+            Assert.assertTrue(g.getThis() == null)
+            Assert.assertTrue(g.viaLocal() == null)
+            Assert.assertEquals(7, g.get() ?? 7)
+            g.callAndDrop()
+        }
+
+        test zeroIsNotNull() {
+            var g = new NptfGetter<Int?>(() => 0)
+            var v = g.get()
+            Assert.assertTrue(v != null)
+            Assert.assertEquals(0, v!!)
+        }
+
+        test nonNullIntAndLong() {
+            var g = new NptfGetter<Int>(() => 7)
+            Assert.assertEquals(7, g.get())
+            var l = new NptfGetter<Long?>(() => 9L)
+            var lv = l.get()
+            Assert.assertTrue(lv != null)
+            Assert.assertTrue(lv!! == 9L)
+        }
+
+        test objectTypeArgumentUnchanged() {
+            var s = new NptfGetter<String?>(() => "x")
+            Assert.assertEquals("x", s.get()!!)
+            var n = new NptfGetter<String?>(() => null)
+            Assert.assertTrue(n.get() == null)
+        }
+
+        test nullableIntArgument() {
+            var p = new NptfApplier<Int?>((v) => v)
+            var nine = p.apply(9)
+            Assert.assertTrue(nine != null)
+            Assert.assertEquals(9, nine!!)
+            Assert.assertTrue(p.apply(null) == null)
+            var q = new NptfApplier<Int?>((v) => if (v == null) -1 else v!! + 1)
+            Assert.assertEquals(-1, q.apply(null)!!)
+            Assert.assertEquals(4, q.apply(3)!!)
+        }
+    }
+}
