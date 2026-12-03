@@ -267,7 +267,7 @@ struct CommandLineInterface * __effective_path_cli(void)
 		int best_n = 0;
 		struct Node * n;
 		Forbid();
-		__consider_path_owner((struct Node *) SysBase->ThisTask, &best, &best_n);
+		__consider_path_owner((struct Node *) FindTask(NULL), &best, &best_n);   /* not SysBase->ThisTask: wrong on amigaos-wos */
 		for (n = SysBase->TaskReady.lh_Head; n->ln_Succ != NULL; n = n->ln_Succ) {
 			__consider_path_owner(n, &best, &best_n);
 		}

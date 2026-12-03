@@ -641,7 +641,7 @@ static BOOL rp_task_exists(struct Task * t) {
     // Disable, not Forbid: an interrupt that signals the task moves it from
     // TaskWait to TaskReady, and between the two walks it was on neither.
     Disable();
-    if (t == SysBase->ThisTask) {
+    if (t == FindTask(NULL)) {   /* not SysBase->ThisTask: wrong on amigaos-wos */
         found = TRUE;
     } else {
         struct Node * n;
@@ -1533,9 +1533,13 @@ static void rp_handler_entry(void) {
 // the spawn's Forbid BEFORE its first Permit, so immediate exits are found.
 // Match the active child_task, not child_task_ever (Exec can reuse addresses),
 // and pin the state while the callback uses it across scheduling points.
+#ifdef __WARPOS__
+static void rp_child_exit_ppc(LONG status, LONG data)
+#else
 static void __saveds rp_child_exit(
     register LONG status __asm("d0"),
     register LONG data   __asm("d1"))
+#endif
 {
     (void) data;
     struct Task *self = FindTask(NULL);
@@ -1966,6 +1970,42 @@ static BPTR rp_loadseg_with_path(const char * name) {
     return seg;  // 0 on failure
 }
 
+#ifdef __WARPOS__
+// WarpOS: the OS can only call 68k code. NP_ExitCode and the handler's
+// NP_Entry get 68k stubs (wos_callback_create) that enter the PPC; the handler
+// then runs there on a stack of its own. Made once, never freed: a process may
+// be inside them at any time.
+#include <wos/wos.h>
+static ULONG rp_child_exit_cb(ULONG * regs, void * unused)
+{
+    (void) unused;
+    rp_child_exit_ppc((LONG) regs[WOS_D0], (LONG) regs[WOS_D1]);
+    return 0;
+}
+static ULONG rp_handler_entry_cb(ULONG * regs, void * unused)
+{
+    (void) regs; (void) unused;
+    rp_handler_entry();
+    return 0;
+}
+static APTR rp_child_exit_code(void)
+{
+    static APTR code = NULL;
+    if (code == NULL) code = wos_callback_create(rp_child_exit_cb, NULL, 0);
+    return code;
+}
+static APTR rp_handler_entry_code(void)
+{
+    static APTR code = NULL;
+    if (code == NULL) code = wos_callback_create(rp_handler_entry_cb, NULL, 65536);
+    return code;
+}
+#define rp_child_exit (rp_child_exit_code())
+#define RP_HANDLER_ENTRY (rp_handler_entry_code())
+#else
+#define RP_HANDLER_ENTRY rp_handler_entry
+#endif
+
 function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobject * command, aobject * workingDir) {
     function_result __result = { .has_return_value = false };
 
@@ -2072,7 +2112,7 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     // Spawn handler Process.
     Forbid();
     st->handler_proc = CreateNewProcTags(
-        NP_Entry,     (ULONG) rp_handler_entry,
+        NP_Entry,     (ULONG) RP_HANDLER_ENTRY,
         NP_Name,      (ULONG) RP_TTY_TASK_NAME,
         NP_StackSize, 8192,
         TAG_DONE);

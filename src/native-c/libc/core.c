@@ -2478,6 +2478,9 @@ static void __amlc_bind_isolate(aisolate * const iso) {
     pthread_once(&__amlc_iso_key_once, __amlc_make_iso_key);
     pthread_setspecific(__amlc_iso_key, iso);
 }
+#elif defined(__WARPOS__)
+aisolate * __amlc_isolate_current(void) { return (aisolate *) wos_thread_self()->userdata; }
+static void __amlc_bind_isolate(aisolate * const iso) { wos_thread_self()->userdata = (void *) iso; }
 #elif defined(AMLC_AMIGA_FAMILY)
 aisolate * __amlc_isolate_current(void) { return (aisolate *) FindTask(NULL)->tc_UserData; }
 static void __amlc_bind_isolate(aisolate * const iso) { FindTask(NULL)->tc_UserData = (APTR) iso; }
@@ -2735,6 +2738,9 @@ static unsigned long __amlc_stack_size(void) {
 #if defined(__MORPHOS__)
     // A native PPC task runs on its PPC stack, not the 68k one in tc_SP*.
     NewGetTaskAttrsA(NULL, &have, sizeof(have), TASKINFOTYPE_STACKSIZE, NULL);
+#elif defined(__WARPOS__)
+    // The thread's PPC stack; the 68k task's stack only carries the OS calls.
+    have = wos_stack_size();
 #else
     struct Task * self = FindTask(NULL);
     have = (unsigned long) ((char *) self->tc_SPUpper - (char *) self->tc_SPLower);

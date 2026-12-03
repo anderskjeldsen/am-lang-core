@@ -215,9 +215,13 @@ static void am_cap_log_result(const char *binary, const char *resolved, BOOL com
 // the stack and gets garbage (same note as rp_child_exit in
 // RunningProcess.c). Deliberately minimal: no DOS calls, no logging,
 // nothing that could block a process already tearing down.
+#ifdef __WARPOS__
+static void am_cap_child_exit_ppc(LONG status, LONG data)
+#else
 static void __saveds am_cap_child_exit(
     register LONG status __asm("d0"),
     register LONG data   __asm("d1"))
+#endif
 {
 	(void) data;
 	am_cap_ctx *ctx = am_cap_find_current();
@@ -225,6 +229,25 @@ static void __saveds am_cap_child_exit(
 	ctx->rc = status;
 	ctx->done = TRUE;
 }
+
+#ifdef __WARPOS__
+// WarpOS: the OS can only call 68k code, so NP_ExitCode gets a 68k stub
+// (wos_callback_create) that enters the PPC with the 68k registers. Made once.
+#include <wos/wos.h>
+static ULONG am_cap_child_exit_cb(ULONG * regs, void * unused)
+{
+	(void) unused;
+	am_cap_child_exit_ppc((LONG) regs[WOS_D0], (LONG) regs[WOS_D1]);
+	return 0;
+}
+static APTR am_cap_child_exit_code(void)
+{
+	static APTR code = NULL;
+	if (code == NULL) code = wos_callback_create(am_cap_child_exit_cb, NULL, 0);
+	return code;
+}
+#define am_cap_child_exit (am_cap_child_exit_code())
+#endif
 
 // Per-capture task label, for diagnostics only. Programs may rename their
 // task, so its name must never be used to decide whether capture is done.
@@ -247,7 +270,7 @@ static BOOL am_cap_task_exists(const struct Task *child)
 	BOOL found = FALSE;
 	if (child == NULL) return FALSE;
 	Forbid();
-	if (child == SysBase->ThisTask) {
+	if (child == FindTask(NULL)) {   /* not SysBase->ThisTask: wrong on amigaos-wos */
 		found = TRUE;
 	} else {
 		struct Node *node;

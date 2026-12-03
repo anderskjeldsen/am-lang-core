@@ -113,6 +113,42 @@ aobject * Am_Threading_Thread__native_copy_0(aobject * const src, void * const c
 	return dst;
 }
 
+#ifdef __WARPOS__
+#include <wos/wos.h>
+void Am_Threading_Thread__InitTask();
+// The OS can only start 68k code. A new process therefore starts in a small 68k
+// stub (wos_callback_create) that enters the PPC, where the worker then runs on
+// a PPC stack of the size asked for; the process's 68k stack carries the OS
+// calls only. A stub cannot be freed while a process may still be inside it, so
+// they are kept, one per stack size in use.
+static ULONG wos_thread_entry(ULONG * regs, void * data)
+{
+	(void) regs; (void) data;
+	Am_Threading_Thread__InitTask();
+	return 0;
+}
+#define WOS_ENTRIES 16
+static struct { ULONG stack; APTR code; } wos_entries[WOS_ENTRIES];
+static APTR wos_entry_for(ULONG stack)
+{
+	APTR code = NULL;
+	Forbid();
+	for (int i = 0; i < WOS_ENTRIES; i++) {
+		if (wos_entries[i].code != NULL && wos_entries[i].stack == stack) { code = wos_entries[i].code; break; }
+		if (wos_entries[i].code == NULL) {
+			code = wos_callback_create(wos_thread_entry, NULL, stack);
+			wos_entries[i].stack = stack;
+			wos_entries[i].code = code;
+			break;
+		}
+	}
+	Permit();
+	if (code == NULL) code = wos_callback_create(wos_thread_entry, NULL, stack);   // table full
+	return code;
+}
+#define WOS_68K_STACK 32768
+#endif
+
 // Tells the parent that this worker's run() ended with `exception` (#467):
 // builds a ThreadFailedException on this worker (Thread.failureNotice) and
 // deep-copies it into the parent's mailbox, where the parent's receive()
@@ -259,10 +295,23 @@ function_result Am_Threading_Thread_start_0(aobject * const this)
 	BPTR parent_in = parent_proc->pr_CIS;
 	BPTR parent_err = parent_proc->pr_CES;
 
+#ifdef __WARPOS__
+	APTR fptr = wos_entry_for(iso->stack_size);
+	if (fptr == NULL) {
+		bind_handle(this, NULL);
+		__amlc_isolate_release(iso);
+		__throw_out_of_memory_exception(&__result, "Thread.start entry stub");
+		return __result;
+	}
+	struct TagItem tags[] = {
+		NP_Entry, (ULONG) fptr,
+		NP_StackSize, WOS_68K_STACK,
+#else
 	void (*fptr)() = Am_Threading_Thread__InitTask;
 	struct TagItem tags[] = {
 		NP_Entry, (ULONG) fptr,
 		NP_StackSize, iso->stack_size,
+#endif
 		NP_Name, (ULONG) name_strptr,
 		NP_Priority, (ULONG) priority,
 		NP_Output, (ULONG) parent_out,

@@ -551,6 +551,11 @@ struct _aisolate {
 #if defined(__AROS__) || defined(AM_PLATFORM_NINTENDO_PPC) || defined(AM_PLATFORM_XENON) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9)
 aisolate * __amlc_isolate_current(void);
 #define __amlc_isolate() (__amlc_isolate_current())
+#elif defined(__WARPOS__)
+    // WarpOS: the program runs on the PPC and SysBase->ThisTask is whatever 68k
+    // task runs meanwhile. The runtime keeps a per-thread block in r2.
+    #include <wos/wos.h>
+    #define __amlc_isolate() ((aisolate *) wos_thread_self()->userdata)
 #elif defined(__MORPHOS__) || defined(__AMIGA__) || defined(AMIGA) || defined(PLATFORM_AMIGAOS)
     // AMLC_ISOLATE_VIA_FINDTASK: code that may run on an Emu68 worker core,
     // where SysBase->ThisTask is the task running on the OTHER core.

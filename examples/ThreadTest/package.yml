@@ -25,7 +25,15 @@ platforms:
       - -noixemul
     additionalLinkerFlags:
       - -noixemul
+  - id: "amigaos-wos"
+    extends: amigaos
+    gccCommand: "ppc-warpos-gcc -O2"
 buildTargets:
+  - id: "amigaos-wos_docker"
+    platform: "amigaos-wos"
+    dockerBuild:
+      image: warpos-dev:latest
+      buildPath: /host
   - id: "linux-x64"
     platform: "linux-x64"
   - id: "amigaos-docker"

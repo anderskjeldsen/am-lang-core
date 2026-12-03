@@ -197,6 +197,19 @@ platforms:
       - -noixemul
     additionalLinkerFlags:
       - -noixemul
+  # AmigaOS 3.x with a PowerPC card and WarpOS (powerpc.library V15+): the
+  # program runs on the PowerPC, and every AmigaOS library call is carried out
+  # by the 68k CPU (Run68K). Built with ppc-warpos-gcc from ../warpos-dev (the
+  # warpos-dev docker image): a powerpc gcc with newlib and the NDK headers.
+  #
+  # Extends amigaos: same OS, same API, same natives (src/native-c/amigaos).
+  # What differs is guarded with __WARPOS__ in those natives: no real Forbid()
+  # (a lock between the program's own threads instead), the current thread is
+  # found through r2 and not SysBase->ThisTask, and the OS can only call back
+  # into 68k code, so process entries go through wos_callback_create().
+  - id: amigaos-wos
+    extends: amigaos
+    gccCommand: ppc-warpos-gcc -O2
   - id: aros-arm64
     extends: aros
     # The real GNU aarch64-aros-gcc 6.5.0, targeting the raspi-aarch64 SDK -
@@ -479,6 +492,12 @@ buildTargets:
   - id: amigaos
     platform: amigaos
     features: ["floatingPoint"]
+  - id: amigaos-wos_docker
+    platform: amigaos-wos
+    features: ["floatingPoint"]
+    dockerBuild:
+      image: warpos-dev:latest
+      buildPath: /host
   # No floatingPoint: Double, Float and Math are left out of the build and the
   # value union loses its double/float members, so the generated C needs no
   # soft-float helpers at all. For a stock 68000 with no coprocessor.
