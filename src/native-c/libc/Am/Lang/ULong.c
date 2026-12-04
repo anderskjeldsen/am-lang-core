@@ -18,7 +18,7 @@ function_result Am_Lang_ULong_toString_0(nullable_value const this)
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
 
-	aobject * str_obj = __allocate_object_with_extra_size(&Am_Lang_String, sizeof(string_holder) + 20);
+	aobject * str_obj = __allocate_object_with_extra_size(&Am_Lang_String, sizeof(string_holder) + 21); // 20 digits and the end
 	string_holder *holder = (string_holder *) ((char *) str_obj + sizeof(aobject));
 	str_obj->object_properties.class_object_properties.object_data.value.custom_value = holder;
 	char * new_str = (char *) ((char *) holder + sizeof(string_holder));

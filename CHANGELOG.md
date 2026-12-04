@@ -42,6 +42,7 @@ Changes since v0.16.0.
 
 ### Fixed
 
+- **ULong.toString() wrote one byte past its buffer** (2026-12-04, Redmine #912) for values of 20 digits, from 10000000000000000000. On AmigaOS that corrupted the memory list, and the program hung or ran out of memory.
 - **RunningProcess: a running child is no longer reported as exited on AmigaOS and MorphOS** (2026-12-02, Redmine #891). `isAlive()` walked exec's ready and waiting lists under `Forbid()`, which doesn't stop interrupts: one that signalled the child between the two walks moved it from one list to the other, and it was found on neither. Tucan Studio then dropped a healthy language server ("exited with code 0"). The walk runs under `Disable()` now, and MorphOS also wants five misses in a row. In the MorphOS 3.20 emulator: 770 misses a minute before, none in about 20 million checks after.
 - **RunningProcess, MorphOS: the stack size applies to PPC code, and a child's exit no longer frees foreign memory** (2026-12-02, Redmine #891). Only `NP_StackSize` (the 68k stack) was set, so PPC children ran on the default 32 KB whatever `setStackSize` said; `NP_PPCStackSize` is set too. `cli_CommandName` pointed at a static buffer that DOS frees at exit ("TLSF_FreeMem: wrong size"); `NP_CommandName` supplies the name instead.
 - **RunningProcess: a quoted program path works on AmigaOS, MorphOS and AROS** (2026-12-02, Redmine #889). `"Ram Disk:t/app" args` was split at the first space, and LoadSeg was asked for `"Ram`. AROS is untested.
