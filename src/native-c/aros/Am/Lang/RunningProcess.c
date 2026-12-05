@@ -51,7 +51,7 @@
 
 #include <libc/core.h>
 #include <Am/Lang/RunningProcess.h>
-#include <aros-arm64/Am/Lang/RunningProcess.h>
+#include <aros/Am/Lang/RunningProcess.h>
 #include <Am/Lang/ClassRef.h>
 #include <Am/Lang/String.h>
 #include <Am/Lang/Object.h>

@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Threading/Thread.h>
-#include <aros-x86-64/Am/Threading/Thread.h>
+#include <aros/Am/Threading/Thread.h>
 #include <Am/Lang/ClassRef.h>
 #include <Am/Lang/Long.h>
 #include <Am/Lang/Object.h>

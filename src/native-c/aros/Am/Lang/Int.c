@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Lang/Int.h>
-#include <aros-x86-64/Am/Lang/Int.h>
+#include <aros/Am/Lang/Int.h>
 #include <Am/Lang/Any.h>
 #include <Am/Lang/String.h>
 #include <Am/Lang/Byte.h>

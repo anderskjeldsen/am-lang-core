@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/IO/Process.h>
-#include <aros-x86-64/Am/IO/Process.h>
+#include <aros/Am/IO/Process.h>
 #include <Am/Lang/ClassRef.h>
 #include <Am/Lang/Int.h>
 #include <Am/Lang/String.h>

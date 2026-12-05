@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/IO/BinaryStream.h>
-#include <aros-x86-64/Am/IO/BinaryStream.h>
+#include <aros/Am/IO/BinaryStream.h>
 #include <Am/IO/Stream.h>
 #include <Am/Lang/Array.h>
 #include <Am/Lang/Byte.h>

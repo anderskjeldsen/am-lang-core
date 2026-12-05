@@ -161,9 +161,9 @@ platforms:
 
   - id: aros-x86-64
     extends: aros
-    # The standard AROS cross-compiler name — provided both by
-    # amigadev/crosstools:x86_64-aros and by our ../aros-x64-dev:sdk shim
-    # image (host x86_64 gcc + the SDK off the pc-x86_64 ISO).
+    # The standard AROS cross-compiler name — provided by the
+    # aros-x86_64-native:latest image (am-ide/docker/aros-x86_64), which
+    # builds x86_64-aros-gcc 13.5.0 from current AROS sources.
     gccCommand: x86_64-aros-gcc -O2
   # AROS on 64-bit ARM (the raspi-aarch64 target - Raspberry Pi 3/4/5).
   # Inherits aros.h/aros.c from aros-x86-64, the same way linux-arm64v8

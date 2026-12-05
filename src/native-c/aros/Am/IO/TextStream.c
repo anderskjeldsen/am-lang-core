@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/IO/TextStream.h>
-#include <aros-x86-64/Am/IO/TextStream.h>
+#include <aros/Am/IO/TextStream.h>
 #include <Am/IO/Stream.h>
 #include <Am/Lang/Object.h>
 #include <Am/Lang/UInt.h>
