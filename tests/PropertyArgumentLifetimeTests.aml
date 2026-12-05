@@ -1,0 +1,28 @@
+namespace Tests {
+    class PropertyArgumentItem {}
+
+    class PropertyArgumentHolder {
+        import Am.Lang.Diagnostics
+
+        var item: PropertyArgumentItem?
+
+        fun fill() { this.item = new PropertyArgumentItem() }
+
+        fun clearAndObserve(value: PropertyArgumentItem?): Long {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            return before - Arc.getAllocationCount()
+        }
+    }
+
+    class PropertyArgumentLifetimeTests {
+        import Am.Tests
+
+        test argumentSurvivesClearingItsOnlyOwningProperty() {
+            var holder = new PropertyArgumentHolder()
+            holder.fill()
+            var freedDuringCall = holder.clearAndObserve(holder.item)
+            Assert.assertEquals(0L, freedDuringCall)
+        }
+    }
+}
