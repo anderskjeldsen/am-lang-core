@@ -1,0 +1,174 @@
+namespace Tests {
+
+    // A function-typed property called directly on a `new` receiver is typed by
+    // the property's function type (#871, #915): the call result and the
+    // inferred local are the fn type's return — an Int? (nullable_value) when it
+    // returns a nullable primitive, so `d == null` is the PRIMITIVE_NULL flag
+    // (0 is not null), `q()!!` on null throws, and a trailing link types the
+    // whole chain. V2 declared `int var_d` (so `d == null` was true for 0 and
+    // `q()!!` on null didn't throw) and `int var_z` for `.c().toString()`.
+    class FnPropNR(var q: () => Int?) {
+        import Am.Lang
+    }
+
+    class FnPropFnB(var c: () => Int) {
+        import Am.Lang
+    }
+
+    class FnPropGB<T>(var g: () => T) {
+        import Am.Lang
+    }
+
+    class FnPropNewReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        test zeroIsNotNull() {
+            var d = new FnPropNR(() => 0).q()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(0, d!!)
+            Assert.assertEquals(0, d ?? 5)
+        }
+
+        test nullIsNullAndThrows() {
+            var n = new FnPropNR(() => null).q()
+            Assert.assertTrue(n == null)
+            Assert.assertEquals(5, n ?? 5)
+            var threw = false
+            try {
+                new FnPropNR(() => null).q()!!
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test nonNullValueCoalesce() {
+            var m = new FnPropNR(() => 7).q()
+            Assert.assertEquals(7, m ?? 5)
+        }
+
+        test trailingLinkTypesTheChain() {
+            var z = new FnPropFnB(() => 12).c().toString()
+            Assert.assertEquals("12", z)
+        }
+
+        test genericFnPropNullableArg() {
+            var gn = new FnPropGB<Int?>(() => null).g()
+            Assert.assertTrue(gn == null)
+            var gv = new FnPropGB<Int?>(() => 3).g()
+            Assert.assertEquals(3, gv!!)
+        }
+    }
+
+    // #866: a member typed by T bound to a nullable primitive/reference is
+    // treated like a declared T? on `??` and `!!` — with null AND zero values.
+    class NtpBox<T>(var v: T) {
+        import Am.Lang
+    }
+
+    class NtpInt<T>(a: Int?) : NtpBox<Int?>(a) {
+        import Am.Lang
+        fun orZero(): Int { return v ?? 0 }
+        fun str(): String { return v!!.toString() }
+        fun setIt(x: Int?) { v = x }
+    }
+
+    class NtpOwn<T>(var v: T) {
+        import Am.Lang
+        fun orZero(): T { return v ?? 0 }
+        fun getV(): T { return v }
+    }
+
+    class NullableTypeParamMemberOpsTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullCoalesceAndBang() {
+            var n = new NtpInt<String>(null)
+            Assert.assertEquals(0, n.orZero())
+            var threw = false
+            try {
+                n.str()
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test zeroIsNotNull() {
+            var n = new NtpInt<String>(0)
+            Assert.assertEquals(0, n.orZero())
+            Assert.assertEquals("0", n.str())
+            n.setIt(42)
+            Assert.assertEquals(42, n.orZero())
+            Assert.assertEquals("42", n.str())
+        }
+
+        test ownMemberBangOnCallResult() {
+            var o = new NtpOwn<Int?>(null)
+            Assert.assertEquals(0, o.orZero()!!)
+            var threw = false
+            try {
+                new NtpOwn<Int?>(null).getV()!!
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+            var z = new NtpOwn<Int?>(0)
+            Assert.assertEquals(0, z.getV()!!)
+            Assert.assertEquals(0, z.orZero()!!)
+        }
+    }
+
+    // #868: a lambda block returning an inherited member works; a local or
+    // parameter of the same name inside the lambda shadows the member (v1 and
+    // the merge base type `() => { var v = 2000000000; return v }` as Int, not
+    // the member's Long; `(v: Int) => { return v }` with a member `v` is the
+    // parameter's Int).
+    class ShadowBox<T>(var v: T) {
+        import Am.Lang
+    }
+
+    class ShadowSub<T>(a: Int) : ShadowBox<Int>(a) {
+        import Am.Lang
+        fun lamInherited(): () => Int {
+            var f = () => { return v }
+            return f
+        }
+    }
+
+    class ShadowHolder(var v: Long) {
+        import Am.Lang
+        fun lamLocalShadow(): () => Int {
+            var f = () => { var v = 2000000000  return v }
+            return f
+        }
+        fun lamParamShadow(): (v: Int) => Int {
+            var g = (v: Int) => { return v }
+            return g
+        }
+    }
+
+    class LambdaShadowTests {
+        import Am.Lang
+        import Am.Tests
+
+        test inheritedMemberReturn() {
+            var s = new ShadowSub<String>(7)
+            Assert.assertEquals(7, s.lamInherited()())
+        }
+
+        test localShadowsMember() {
+            var h = new ShadowHolder(5L)
+            var f = h.lamLocalShadow()
+            Assert.assertEquals(2000000000, f())
+        }
+
+        test paramShadowsMember() {
+            var h = new ShadowHolder(5L)
+            var g = h.lamParamShadow()
+            Assert.assertEquals(42, g(42))
+        }
+    }
+}
