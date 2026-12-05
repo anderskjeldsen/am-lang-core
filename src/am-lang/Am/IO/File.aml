@@ -10,6 +10,9 @@ namespace Am.IO
      * written in source in one style — "./assets/../data" — goes through fromUnixPath() (or
      * fromAmigaPath(), fromWindowsPath()) first; toUnixPath() turns a host path back into one that
      * reads the same everywhere, for a config file or a URL.
+     * On AmigaOS, AROS and MorphOS a path with a "." or ".." part also works as it is: it is
+     * converted before it reaches the system. A leading or doubled "/" keeps its AmigaDOS
+     * meaning (the parent directory).
      * The recursive operations deliberately do not follow symbolic links — they reproduce or
      * unlink the link itself — because following one would take the operation outside the tree you
      * asked about.

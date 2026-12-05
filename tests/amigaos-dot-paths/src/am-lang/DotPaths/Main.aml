@@ -1,0 +1,117 @@
+namespace DotPaths {
+    // "." and ".." in paths on AmigaOS. run.sh lays out DH1: and starts the
+    // program with DH1:work/proj as the current directory.
+    class Main {
+        import Am.Lang
+        import Am.IO
+
+        private static var failures: Int = 0
+
+        private static fun check(ok: Bool, label: String) {
+            if (ok) {
+                ("PASS " + label).println()
+            } else {
+                Main.failures = Main.failures + 1
+                ("FAIL " + label).println()
+            }
+        }
+
+        private static fun exists(path: String, expected: Bool) {
+            Main.check(new File(path).exists() == expected, "exists '" + path + "' is " + expected.toString())
+        }
+
+        private static fun canonical(path: String, expected: String) {
+            var actual = Process.canonicalPath(path)
+            Main.check(actual == expected, "canonicalPath '" + path + "' is '" + actual + "', expected '" + expected + "'")
+        }
+
+        private static fun readText(path: String): String {
+            var stream = new FileStream(new File(path), FileAccess.readOnly)
+            var buffer = new UByte[64]
+            var count = stream.read(buffer, 0L, 64UI)
+            stream.close()
+            var sb = new StringBuilder()
+            var i = 0
+            while (i < count.toInt()) {
+                sb.addChar(buffer[i].toUShort())
+                i++
+            }
+            return sb.toString()
+        }
+
+        private static fun writeText(path: String) {
+            var stream = new FileStream(new File(path), FileAccess.writeOnly)
+            stream.writeByte(111)
+            stream.writeByte(107)
+            stream.close()
+        }
+
+        static fun main(args: String[]) {
+            // "." and ".." parts
+            Main.exists("../../framework/marker", true)
+            Main.exists("../sibling/marker", true)
+            Main.exists("./sub/marker", true)
+            Main.exists("sub/../sub/marker", true)
+            Main.exists("sub/./marker", true)
+            Main.exists("..", true)
+            Main.exists("../", true)
+            Main.exists(".", true)
+            Main.exists("./", true)
+            Main.exists("sub/..", true)
+            Main.exists("DH1:work/proj/../sibling/marker", true)
+            Main.exists("FW:./marker", true)
+            Main.exists("../missing", false)
+
+            // AmigaDOS forms keep their meaning
+            Main.exists("//framework/marker", true)
+            Main.exists("/sibling/marker", true)
+            Main.exists("/marker", true)
+            Main.exists("//marker", true)
+            Main.exists(":framework/marker", true)
+            Main.exists("DH1:framework/marker", true)
+            Main.exists("FW:marker", true)
+            Main.exists("sub/marker", true)
+            Main.exists("/sub", false)
+
+            Main.canonical("../../framework", "DH1:framework")
+            Main.canonical("..", "DH1:work")
+            Main.canonical("/", "DH1:work")
+            Main.canonical("/sibling", "DH1:work/sibling")
+
+            Main.check(new File("../sibling").isDirectory(), "isDirectory")
+            Main.check(new File("../sibling/marker").getSize() == 2L, "getSize")
+            Main.check(new File("../sibling").list().length() == 1, "list")
+            Main.check(new File(".").list().length() >= 1, "list '.'")
+            Main.check(new File("..").listDirectoryNames().length() == 2, "listDirectoryNames '..'")
+            Main.check(new File("../sibling").listEntries().length() == 1, "listEntries")
+            var stat = new Long[3]
+            Main.check(File.statEntry("../sibling", "marker", stat), "statEntry")
+
+            Main.check(File.createDirectory("../made"), "createDirectory")
+            Main.exists("DH1:work/made", true)
+            Main.writeText("../made/a")
+            Main.check(Main.readText("DH1:work/made/a") == "ok", "write through '..'")
+            Main.check(Main.readText("./../made/a") == "ok", "read through '..'")
+            Main.check(new File("../made/a").copy("../made/b"), "copy")
+            Main.check(new File("../made/b").move("../made/c"), "move")
+            Main.exists("DH1:work/made/c", true)
+            Main.check(new File("../made/a").delete(), "delete a")
+            Main.check(new File("../made/c").delete(), "delete c")
+            Main.check(new File("../made").delete(), "delete directory")
+            Main.exists("DH1:work/made", false)
+
+            var listing = Process.runAndCaptureOutputInDir("C:List marker", "../sibling")
+            Main.check(listing.indexOf("marker") >= 0 && listing.indexOf("1 file") >= 0, "runAndCaptureOutputInDir")
+
+            Main.check(File.setCurrentDirectory("../sibling"), "setCurrentDirectory")
+            Main.exists("marker", true)
+            Main.exists("../proj/sub/marker", true)
+
+            if (Main.failures == 0) {
+                "AMIGAOS-DOT-PATHS PASSED".println()
+            } else {
+                ("FAILURES " + Main.failures.toString()).println()
+            }
+        }
+    }
+}

@@ -65,6 +65,7 @@ static void am_file_quiet_end(void * old)
 #include <stdlib.h>
 #include <time.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #ifdef __amigaos__
 #include <proto/dos.h>
@@ -153,7 +154,8 @@ function_result Am_IO_File_setCurrentDirectory_0(aobject * path)
 	if (path == NULL) return __result;
 
 	string_holder *path_string_holder = (string_holder *) ((char *) path + sizeof(aobject));
-	__result.return_value.value.bool_value = (chdir(path_string_holder->string_value) == 0);
+	AM_OS_PATH(os_path, path_string_holder->string_value);
+	__result.return_value.value.bool_value = (chdir(os_path) == 0);
 	return __result;
 }
 
@@ -183,13 +185,14 @@ function_result Am_IO_File_listNative_0(aobject * const this, aobject * folderFi
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 
 	DIR *d;
 	struct dirent *dir;
-	d = opendir(am_file_dir_path(filename_string_holder->string_value));
+	d = opendir(am_file_dir_path(os_filename));
 	if (!d) {
 		char msg[1024];
-		snprintf(msg, sizeof(msg), "Failed to open directory '%s': %s", filename_string_holder->string_value, strerror(errno));
+		snprintf(msg, sizeof(msg), "Failed to open directory '%s': %s", os_filename, strerror(errno));
 		__throw_simple_exception_copy(msg, "in Am_IO_File_listNative_0", &__result);
 		goto __exit;
 	}
@@ -244,7 +247,8 @@ function_result Am_IO_File_listEntriesNative_0(aobject * const this, aobject * f
 	bool __returning = false;
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
-	const char *dir_path = am_file_dir_path(filename_string_holder->string_value);
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
+	const char *dir_path = am_file_dir_path(os_filename);
 #ifdef __amigaos__
 	BPTR lock = Lock((CONST_STRPTR) dir_path, ACCESS_READ);
 	if (lock == (BPTR) NULL) {
@@ -304,7 +308,8 @@ function_result Am_IO_File_listDirsNative_0(aobject * const this, aobject * fold
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
-	const char *dir_path = am_file_dir_path(filename_string_holder->string_value);
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
+	const char *dir_path = am_file_dir_path(os_filename);
 
 #ifdef __amigaos__
 	// dos.library walk: Lock + Examine + ExNext gives every entry's
@@ -405,11 +410,12 @@ function_result Am_IO_File_isSymbolicLink_0(aobject * const this)
 #else
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 
 	struct stat s;
 	AM_FILE_QUIET_BEGIN;
 	__result.return_value.value.bool_value =
-		(lstat(filename_string_holder->string_value, &s) == 0 && S_ISLNK(s.st_mode));
+		(lstat(os_filename, &s) == 0 && S_ISLNK(s.st_mode));
 	AM_FILE_QUIET_END;
 #endif
 
@@ -430,9 +436,10 @@ function_result Am_IO_File_readLinkNative_0(aobject * const this)
 #else
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 
 	char buffer[PATH_MAX + 1];
-	ssize_t len = readlink(filename_string_holder->string_value, buffer, PATH_MAX);
+	ssize_t len = readlink(os_filename, buffer, PATH_MAX);
 	if (len < 0) {
 		__result.return_value.value.object_value = NULL;
 	} else {
@@ -468,11 +475,12 @@ function_result Am_IO_File_statEntry_0(aobject * dirPath, aobject * name, aobjec
 	}
 	struct stat s;
 	int ok;
+	AM_OS_PATH(os_joined, path);
 	AM_FILE_QUIET_BEGIN;
 #ifdef AM_NO_SYMLINKS
-	ok = (stat(path, &s) == 0);
+	ok = (stat(os_joined, &s) == 0);
 #else
-	ok = (lstat(path, &s) == 0);
+	ok = (lstat(os_joined, &s) == 0);
 #endif
 	AM_FILE_QUIET_END;
 	if (!ok) {
@@ -518,12 +526,13 @@ function_result Am_IO_File_isDirectory_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
 	struct stat s;
 	int __stat_ok;
 
 	AM_FILE_QUIET_BEGIN;
-	__stat_ok = (stat(filename_string_holder->string_value, &s) == 0);
+	__stat_ok = (stat(os_filename, &s) == 0);
 	AM_FILE_QUIET_END;
 	if (__stat_ok) {
 		__result.return_value.value.bool_value = S_ISDIR(s.st_mode);		
@@ -543,10 +552,11 @@ function_result Am_IO_File_exists_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
 	struct stat s;
 	AM_FILE_QUIET_BEGIN;
-	__result.return_value.value.bool_value = (stat(filename_string_holder->string_value, &s) == 0);
+	__result.return_value.value.bool_value = (stat(os_filename, &s) == 0);
 	AM_FILE_QUIET_END;
 
 __exit: ;
@@ -560,11 +570,12 @@ function_result Am_IO_File_getSize_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
 	struct stat s;
 	int __stat_ok;
 	AM_FILE_QUIET_BEGIN;
-	__stat_ok = (stat(filename_string_holder->string_value, &s) == 0);
+	__stat_ok = (stat(os_filename, &s) == 0);
 	AM_FILE_QUIET_END;
 	if (__stat_ok) {
 		__result.return_value.value.long_value = (long long)s.st_size;
@@ -583,11 +594,12 @@ function_result Am_IO_File_getLastModified_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
 	struct stat s;
 	int __stat_ok;
 	AM_FILE_QUIET_BEGIN;
-	__stat_ok = (stat(filename_string_holder->string_value, &s) == 0);
+	__stat_ok = (stat(os_filename, &s) == 0);
 	AM_FILE_QUIET_END;
 	if (__stat_ok) {
 		// Convert time_t to milliseconds since epoch
@@ -607,8 +619,9 @@ function_result Am_IO_File_canRead_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
-	__result.return_value.value.bool_value = (access(filename_string_holder->string_value, R_OK) == 0);
+	__result.return_value.value.bool_value = (access(os_filename, R_OK) == 0);
 
 __exit: ;
 	return __result;
@@ -621,8 +634,9 @@ function_result Am_IO_File_canWrite_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
-	__result.return_value.value.bool_value = (access(filename_string_holder->string_value, W_OK) == 0);
+	__result.return_value.value.bool_value = (access(os_filename, W_OK) == 0);
 
 __exit: ;
 	return __result;
@@ -636,6 +650,7 @@ function_result Am_IO_File_delete_0(aobject * const this)
 
 	aobject *filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
+	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 	
 	struct stat s;
 	int result;
@@ -645,27 +660,27 @@ function_result Am_IO_File_delete_0(aobject * const this)
 	// on the LINK path, which fails with ENOTDIR — symlinks to directories
 	// were previously undeletable. Matches rm(1).
 #ifdef AM_NO_SYMLINKS
-	if (stat(filename_string_holder->string_value, &s) == 0) {
+	if (stat(os_filename, &s) == 0) {
 		if (S_ISDIR(s.st_mode)) {
-			result = rmdir(filename_string_holder->string_value);
+			result = rmdir(os_filename);
 		} else {
-			result = unlink(filename_string_holder->string_value);
+			result = unlink(os_filename);
 		}
 		__result.return_value.value.bool_value = (result == 0);
 	} else {
 		__result.return_value.value.bool_value = false;
 	}
 #else
-	if (lstat(filename_string_holder->string_value, &s) == 0) {
+	if (lstat(os_filename, &s) == 0) {
 		if (S_ISLNK(s.st_mode)) {
 			// Unlink the link itself; the target is left alone. Also the only
 			// way a DANGLING link can be removed (stat would say it does not
 			// exist and we would skip it forever).
-			result = unlink(filename_string_holder->string_value);
+			result = unlink(os_filename);
 		} else if (S_ISDIR(s.st_mode)) {
-			result = rmdir(filename_string_holder->string_value);
+			result = rmdir(os_filename);
 		} else {
-			result = unlink(filename_string_holder->string_value);
+			result = unlink(os_filename);
 		}
 		__result.return_value.value.bool_value = (result == 0);
 	} else {
@@ -683,11 +698,12 @@ function_result Am_IO_File_createDirectory_0(aobject * path)
 	bool __returning = false;
 
 	string_holder *path_string_holder = (string_holder *) ((char *) path + sizeof(aobject));
+	AM_OS_PATH(os_path, path_string_holder->string_value);
 	
 #ifdef _WIN32
-	int result = _mkdir(path_string_holder->string_value);
+	int result = _mkdir(os_path);
 #else
-	int result = mkdir(path_string_holder->string_value, 0755);
+	int result = mkdir(os_path, 0755);
 #endif
 	
 	__result.return_value.value.bool_value = (result == 0);
@@ -703,15 +719,17 @@ function_result Am_IO_File_copy_0(aobject * const this, aobject * destination)
 
 	aobject *source_filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *source_string_holder = (string_holder *) ((char *) source_filename + sizeof(aobject));
+	AM_OS_PATH(os_source, source_string_holder->string_value);
 	string_holder *dest_string_holder = (string_holder *) ((char *) destination + sizeof(aobject));
+	AM_OS_PATH(os_dest, dest_string_holder->string_value);
 	
-	FILE *src = fopen(source_string_holder->string_value, "rb");
+	FILE *src = fopen(os_source, "rb");
 	if (!src) {
 		__result.return_value.value.bool_value = false;
 		goto __exit;
 	}
 	
-	FILE *dst = fopen(dest_string_holder->string_value, "wb");
+	FILE *dst = fopen(os_dest, "wb");
 	if (!dst) {
 		fclose(src);
 		__result.return_value.value.bool_value = false;
@@ -745,9 +763,11 @@ function_result Am_IO_File_move_0(aobject * const this, aobject * destination)
 
 	aobject *source_filename = this->object_properties.class_object_properties.properties[Am_IO_File_P_filename].nullable_value.value.object_value;
 	string_holder *source_string_holder = (string_holder *) ((char *) source_filename + sizeof(aobject));
+	AM_OS_PATH(os_source, source_string_holder->string_value);
 	string_holder *dest_string_holder = (string_holder *) ((char *) destination + sizeof(aobject));
+	AM_OS_PATH(os_dest, dest_string_holder->string_value);
 	
-	int result = rename(source_string_holder->string_value, dest_string_holder->string_value);
+	int result = rename(os_source, os_dest);
 	__result.return_value.value.bool_value = (result == 0);
 
 __exit: ;
@@ -760,6 +780,7 @@ function_result Am_IO_File_createTempFileInternal_0(aobject * pathPrefix, aobjec
 	bool __returning = false;
 
 	string_holder *prefix_string_holder = (string_holder *) ((char *) pathPrefix + sizeof(aobject));
+	AM_OS_PATH(os_prefix, prefix_string_holder->string_value);
 	string_holder *suffix_string_holder = (string_holder *) ((char *) suffix + sizeof(aobject));
 
 	// The path arrives already joined. File.createTempFile() resolved the
@@ -769,7 +790,7 @@ function_result Am_IO_File_createTempFileInternal_0(aobject * pathPrefix, aobjec
 	// looks like on this host; the only job left is making the name unique.
 	char temp_template[512];
 	snprintf(temp_template, sizeof(temp_template), "%s_XXXXXX",
-		prefix_string_holder->string_value);
+		os_prefix);
 
 	// Use mkstemp for safe temporary file creation
 	char temp_filename[512];

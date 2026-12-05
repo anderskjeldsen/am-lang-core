@@ -6,6 +6,7 @@
 #include <Am/Lang/Byte.h>
 #include <Am/Lang/Long.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #include <stdio.h>
 #include <errno.h>
@@ -154,7 +155,8 @@ function_result Am_IO_FileStream__native_init_0(aobject * const this)
 	char * const path = get_file_path(this);
 	char * const mode = get_file_access_mode(this);
 	
-	FILE *f = fopen(path, mode);
+	AM_OS_PATH(os_path, path);
+	FILE *f = fopen(os_path, mode);
 	// throw exception if not found or any other error
 	if (f == NULL) {
 		// Name the file (and mode / OS reason) — "Failed to open file" alone
@@ -340,7 +342,8 @@ __exit: ;
 static int am_stream_flush_volume(const char *path)
 {
     if (path == NULL) { return 0; }
-    struct DevProc *device = GetDeviceProc((CONST_STRPTR)path, NULL);
+    AM_OS_PATH(os_path, path);
+    struct DevProc *device = GetDeviceProc((CONST_STRPTR)os_path, NULL);
     if (device == NULL) { return 0; }
     LONG ok = DoPkt(device->dvp_Port, ACTION_FLUSH, 0, 0, 0, 0, 0);
     FreeDeviceProc(device);
