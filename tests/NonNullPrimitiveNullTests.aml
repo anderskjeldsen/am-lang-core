@@ -1,0 +1,114 @@
+namespace Tests {
+
+    // Redmine #852: a non-null primitive slot with no initializer is zero, not
+    // null, and a nullable one is null — instance fields and statics, copies
+    // between statics and into fields, == null / != null, and the arithmetic
+    // case (`i + c.n == null` must not cut the expression).
+    class NnHolder {
+        import Am.Lang
+
+        var n: Int
+        var bo: Bool
+        var d: Double
+        var q: Int?
+        var z: Int? = 0
+    }
+
+    class NnStatics {
+        import Am.Lang
+
+        static var sn: Int
+        static var sq: Int?
+        static var sb: Bool?
+        static var si: Int? = null
+        static var sj: Int? = 3
+    }
+
+    class NnGeneric<T> {
+        var t: T
+        var tq: T?
+    }
+
+    class NonNullPrimitiveNullTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun nothing(): Int? { return null }
+
+        test instanceFieldsReadNullCorrectly() {
+            var c = new NnHolder()
+            Assert.assertEquals(false, c.n == null)
+            Assert.assertEquals(false, c.bo == null)
+            Assert.assertEquals(false, c.d == null)
+            Assert.assertEquals(true, c.q == null)
+            Assert.assertEquals(false, c.z == null)
+            Assert.assertEquals(false, c.q != null)
+            Assert.assertEquals(0, c.n)
+            Assert.assertEquals(false, c.bo)
+            c.q = 0
+            Assert.assertEquals(false, c.q == null)
+            c.q = null
+            Assert.assertEquals(true, c.q == null)
+            c.q = 5
+            Assert.assertEquals(true, c.q != null)
+        }
+
+        test staticsReadNullCorrectly() {
+            Assert.assertEquals(false, NnStatics.sn == null)
+            Assert.assertEquals(true, NnStatics.sq == null)
+            Assert.assertEquals(true, NnStatics.sb == null)
+            Assert.assertEquals(true, NnStatics.si == null)
+            Assert.assertEquals(false, NnStatics.sj == null)
+            Assert.assertEquals(0, NnStatics.sn)
+            NnStatics.sq = 0
+            Assert.assertEquals(false, NnStatics.sq == null)
+            NnStatics.sq = null
+            Assert.assertEquals(true, NnStatics.sq == null)
+        }
+
+        test copiesBetweenStaticsAndFieldsKeepTheNull() {
+            NnStatics.sj = NnStatics.si
+            Assert.assertEquals(true, NnStatics.sj == null)
+            NnStatics.sj = 3
+            NnStatics.sj = NonNullPrimitiveNullTests.nothing()
+            Assert.assertEquals(true, NnStatics.sj == null)
+            var c = new NnHolder()
+            NnStatics.sj = 3
+            NnStatics.sj = c.q
+            Assert.assertEquals(true, NnStatics.sj == null)
+            c.q = NnStatics.si
+            Assert.assertEquals(true, c.q == null)
+            c.q = 4
+            var loc: Int? = NnStatics.si
+            Assert.assertEquals(true, loc == null)
+            c.q = loc
+            Assert.assertEquals(true, c.q == null)
+            c.q = 4
+            c.q = c.n
+            Assert.assertEquals(false, c.q == null)
+        }
+
+        test genericSlotsReadNullCorrectly() {
+            var g = new NnGeneric<Int>()
+            Assert.assertEquals(false, g.t == null)
+            Assert.assertEquals(true, g.tq == null)
+            var g2 = new NnGeneric<Int?>()
+            Assert.assertEquals(true, g2.t == null)
+        }
+
+        test arithmeticNullCompareIsNotCut() {
+            var c = new NnHolder()
+            var i = 0
+            while (i < 4) {
+                Assert.assertEquals(false, i + c.n == null)
+                i++
+            }
+            c.q = 4
+            i = 0
+            while (i < 4) {
+                Assert.assertEquals(true, i + c.q != null)
+                i++
+            }
+        }
+    }
+}
