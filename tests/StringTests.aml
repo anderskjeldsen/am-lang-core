@@ -242,6 +242,16 @@ namespace Tests {
             Assert.assertEquals(3, "\u00f8\u00f8ab".lastIndexOf("b"))
         }
 
+        test replaceEveryOccurrence() {
+            Assert.assertEquals("a-b-c", "a;b;c".replace(";", "-"))
+            Assert.assertEquals("xx", "\r\n".replace("\r", "").replace("\n", "xx"))
+            Assert.assertEquals("aaaa", "aa".replace("a", "aa"))   // a replacement is not rescanned
+            Assert.assertEquals("abc", "abc".replace("z", "y"))
+            Assert.assertEquals("abc", "abc".replace("", "y"))
+            Assert.assertEquals("", "abab".replace("ab", ""))
+            Assert.assertEquals("<\u00f8>", "\u00f8".replace("\u00f8", "<\u00f8>"))
+        }
+
         test addCharStillExactForAscii() {
             // The path Base64 and every existing caller take must be byte-for-byte unchanged.
             var sb = new StringBuilder()
