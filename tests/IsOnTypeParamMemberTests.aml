@@ -24,6 +24,23 @@ namespace Tests {
         import Am.Lang
         fun bareAsInt(): Int { return v as Int }
         fun thisAsInt(): Int { return this.v as Int }
+        fun parameterAsInt(p: T): Int { return p as Int }
+        fun localAsInt(p: T): Int {
+            var local: T = p
+            return local as Int
+        }
+    }
+
+    class IotIsInt<T>(var v: T) {
+        import Am.Lang
+        fun isInt(): Bool { return v is Int }
+    }
+
+    enum IotColor { green = 2 }
+    enum IotOther { second = 2 }
+
+    class IotEnumBox<T>(var v: T) {
+        fun convert(): IotOther { return v as IotOther }
     }
 
     class IotIntSub<T>(a: Int) : IotBox<Int>(a) {
@@ -60,6 +77,42 @@ namespace Tests {
     class IsOnTypeParamMemberTests {
         import Am.Lang
         import Am.Tests
+        import Am.Collections
+
+        test unrelatedObjectTypeTestsFold() {
+            var text = new IotIsInt<String>("s")
+            var list = new IotIsInt<List<Int>>(new List<Int>())
+            Assert.assertFalse(text.isInt())
+            Assert.assertFalse(list.isInt())
+        }
+
+        test enumCastInVariant() {
+            var colors = new IotEnumBox<IotColor>(IotColor.green)
+            Assert.assertEquals(2, colors.convert() as Int)
+        }
+
+        private static fun nullableCastMessage(box: IotIntBox<Int?>, form: Int): String {
+            try {
+                if (form == 0) { box.bareAsInt() }
+                if (form == 1) { box.thisAsInt() }
+                if (form == 2) { box.parameterAsInt(null) }
+                if (form == 3) { box.localAsInt(null) }
+            } catch (e: Exception) {
+                return e.message
+            }
+            return ""
+        }
+
+        test nullablePrimitiveCastsCheckNull() {
+            var absent = new IotIntBox<Int?>(null)
+            for (form = 0 until 4) {
+                Assert.assertEquals("NullCastError: cannot cast null Int? to non-null Int",
+                    IsOnTypeParamMemberTests.nullableCastMessage(absent, form))
+            }
+            var zero = new IotIntBox<Int?>(0)
+            Assert.assertEquals(0, zero.parameterAsInt(0))
+            Assert.assertEquals(0, zero.localAsInt(0))
+        }
 
         test ownMemberPerInstantiation() {
             var bi = new IotBox<Int>(1)
