@@ -1,0 +1,13 @@
+namespace Tests {
+    class ArrayLiteralMemberTests {
+        import Am.Tests
+
+        test memberCallsOnArrayLiterals() {
+            var n = [1, 2, 3].length()
+            Assert.assertEquals(3UI, n)
+            var it = [0, 2].iterator()
+            Assert.assertTrue(it.hasNext())
+            Assert.assertEquals(0, it.next())
+        }
+    }
+}
