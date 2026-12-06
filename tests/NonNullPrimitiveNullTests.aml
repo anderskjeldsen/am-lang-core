@@ -112,14 +112,14 @@ namespace Tests {
             var c = new NnHolder()
             Assert.assertEquals(false, c.by == null)
             Assert.assertEquals(false, c.b1 == null)
-            Assert.assertEquals(0, c.b1)
+            Assert.assertEquals(0B, c.b1)
             Assert.assertEquals(true, c.bq == null)
             Assert.assertEquals(false, c.bz == null)
-            Assert.assertEquals(0, c.bz)
-            Assert.assertEquals(false, c.by != null)
+            Assert.assertEquals(0B, c.bz)
+            Assert.assertEquals(true, c.by != null)
             c.by = 5
             Assert.assertEquals(false, c.by == null)
-            Assert.assertEquals(5, c.by)
+            Assert.assertEquals(5B, c.by)
             c.bq = 0
             Assert.assertEquals(false, c.bq == null)
             c.bq = null
@@ -127,11 +127,11 @@ namespace Tests {
             Assert.assertEquals(false, c.sh == null)
             Assert.assertEquals(true, c.shq == null)
             Assert.assertEquals(false, NnStatics.sby == null)
-            Assert.assertEquals(0, NnStatics.sby)
+            Assert.assertEquals(0B, NnStatics.sby)
             Assert.assertEquals(true, NnStatics.sbq == null)
             NnStatics.sby = 7
             Assert.assertEquals(false, NnStatics.sby == null)
-            Assert.assertEquals(7, NnStatics.sby)
+            Assert.assertEquals(7B, NnStatics.sby)
             NnStatics.sbq = 0
             Assert.assertEquals(false, NnStatics.sbq == null)
             NnStatics.sbq = null
