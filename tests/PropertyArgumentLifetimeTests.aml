@@ -7,6 +7,7 @@ namespace Tests {
         import Am.Lang.Diagnostics
 
         var item: Any
+        var objectItem: Object?
         static var staticItem: Any
 
         fun forwardItem(): Int { return this.clearAndRead(item) }
@@ -26,6 +27,20 @@ namespace Tests {
             AnyPropertyArgumentHolder.staticItem = null
             if (Arc.getAllocationCount() != before) { return -999 }
             return (value as PropertyArgumentItem).value
+        }
+
+        fun clearAnyAndReadCast(value: PropertyArgumentItem): Int {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return value.value
+        }
+
+        fun clearObjectAndReadCast(value: PropertyArgumentItem): Int {
+            var before = Arc.getAllocationCount()
+            this.objectItem = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return value.value
         }
     }
 
@@ -106,6 +121,32 @@ namespace Tests {
         test staticAnyArgumentKeepsObject() {
             AnyPropertyArgumentHolder.staticItem = new PropertyArgumentItem()
             Assert.assertEquals(42, AnyPropertyArgumentHolder.clearStaticAndRead(AnyPropertyArgumentHolder.staticItem))
+        }
+
+        test castPropertyArgumentsStayAliveDuringCall() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            var anyResult = holder.clearAnyAndReadCast(holder.item as PropertyArgumentItem)
+            Assert.assertEquals(42, anyResult)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+
+            holder.objectItem = new PropertyArgumentItem()
+            before = Arc.getAllocationCount()
+            var objectResult = holder.clearObjectAndReadCast(holder.objectItem as PropertyArgumentItem)
+            Assert.assertEquals(42, objectResult)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test castPropertyArgumentStaysAliveInStringExpression() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            if (true) {
+                var result = "value: " + holder.clearAnyAndReadCast(holder.item as PropertyArgumentItem).toString()
+                Assert.assertEquals("value: 42", result)
+            }
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
         }
 
         test argumentSurvivesClearingItsOnlyOwningProperty() {
