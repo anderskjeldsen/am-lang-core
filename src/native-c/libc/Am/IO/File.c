@@ -65,6 +65,9 @@ static void am_file_quiet_end(void * old)
 #include <stdlib.h>
 #include <time.h>
 #include <libc/core_inline_functions.h>
+#ifdef __AROS__
+#include <proto/dos.h>
+#endif
 
 #ifdef __amigaos__
 #include <proto/dos.h>
@@ -686,6 +689,16 @@ function_result Am_IO_File_createDirectory_0(aobject * path)
 	
 #ifdef _WIN32
 	int result = _mkdir(path_string_holder->string_value);
+#elif defined(__AROS__)
+	// AROS: go straight to dos.library, like the MakeDir command. The posixc
+	// mkdir() refused Amiga paths such as "Work:Test" from Tucan Studio's
+	// New-workspace view although MakeDir created the same directory fine.
+	BPTR aros_lock = CreateDir((CONST_STRPTR) path_string_holder->string_value);
+	int result = -1;
+	if (aros_lock != BNULL) {
+		UnLock(aros_lock);
+		result = 0;
+	}
 #else
 	int result = mkdir(path_string_holder->string_value, 0755);
 #endif
