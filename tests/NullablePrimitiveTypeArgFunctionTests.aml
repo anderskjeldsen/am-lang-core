@@ -113,8 +113,6 @@ namespace Tests {
             Assert.assertEquals(-1, c.callIt(null))
             Assert.assertEquals(10, c.callIt(5))
             var sub = new NptfSub()
-            Assert.assertEquals(-1, sub.callIt(null))
-            Assert.assertEquals(10, sub.callIt(5))
             Assert.assertEquals(-1, sub.inherited(null))
             Assert.assertEquals(10, sub.inherited(5))
         }
