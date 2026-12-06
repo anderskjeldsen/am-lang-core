@@ -69,6 +69,7 @@
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <utility/tagitem.h>
+#include <aros/aros.h>   // __build_spawn_path
 
 #include <string.h>
 
@@ -1124,6 +1125,30 @@ static BPTR rp_loadseg_with_path(const char * name) {
     // caller meant exactly that path; failing was the answer.
     if (rp_name_has_path(name)) return 0;
 
+    // 2a. The extension drawers (Process.setSpawnSearchPath). LoadSeg walks
+    //     no path at all, so try them first, same as amigaos/morphos.
+    {
+        BPTR sp = __build_spawn_path();
+        if (sp != 0) {
+            struct rp_path_node * spn = (struct rp_path_node *) BADDR(sp);
+            char sbuf[260];
+            while (spn != NULL) {
+                if (spn->path_Lock != 0
+                        && NameFromLock(spn->path_Lock, (STRPTR) sbuf, (LONG) sizeof(sbuf) - 1) != DOSFALSE
+                        && AddPart((STRPTR) sbuf, (CONST_STRPTR) name, (ULONG) sizeof(sbuf))) {
+                    seg = LoadSeg((CONST_STRPTR) sbuf);
+                    if (seg != 0) {
+                        rp_record_resolved(sbuf);
+                        __free_spawn_path(sp);
+                        return seg;
+                    }
+                }
+                spn = (struct rp_path_node *) BADDR(spn->path_Next);
+            }
+            __free_spawn_path(sp);
+        }
+    }
+
     // 2. Walk pr_CLI->cli_CommandDir.
     struct Process * self = (struct Process *) FindTask(NULL);
     struct CommandLineInterface * cli = (struct CommandLineInterface *) BADDR(self->pr_CLI);
@@ -1369,6 +1394,10 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     // PROGDIR: for the child = the binary's drawer (see rp_lock_binary_dir).
     // Taken before Forbid: Lock/ParentDir talk to the filesystem.
     BPTR child_home_lock = rp_lock_binary_dir();
+    // Command path for the child and everything IT spawns (amlc -> am-git,
+    // make): the extension drawers + our own path. Fresh per spawn; NP_Path
+    // hands ownership to the child. 0 = omit the tag, inherit as before.
+    BPTR sp_chain = __build_spawn_path();
     LONG child_stack = (d->pending_stack > 0) ? d->pending_stack : RP_DEFAULT_CHILD_STACK;
     if (child_stack < RP_MIN_CHILD_STACK) child_stack = RP_MIN_CHILD_STACK;
     rp_log_event("[rp] child stack =", child_stack);
@@ -1385,6 +1414,7 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         NP_Name,        (IPTR) "amStudioChild",
         NP_StackSize,   (IPTR) child_stack,
         (child_home_lock != 0 ? NP_HomeDir : TAG_IGNORE), (IPTR) child_home_lock,
+        (sp_chain != 0 ? NP_Path : TAG_IGNORE), (IPTR) sp_chain,
         // AROS: unlike MorphOS, NP_ExitCode is usable and gives us the real
         // return code. ACTION_END still flips child_exited first in the
         // normal case; see rp_child_exit.
@@ -1433,6 +1463,7 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
 
     if (child == NULL) {
         if (child_home_lock != 0) UnLock(child_home_lock);
+        if (sp_chain != 0) __free_spawn_path(sp_chain);
         rp_log_event("[rp] CreateNewProc(child) failed", 0);
         UnLoadSeg(seg);
         d->child_seg = 0;

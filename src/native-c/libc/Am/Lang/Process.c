@@ -284,9 +284,20 @@ __exit: ;
 
 // PATH is the OS mechanism on the libc hosts and children inherit it without
 // help, so there is nothing to store here. Callers set PATH via Environment.
+#if defined(__AROS__)
+void __set_spawn_search_path(const char * dirs);  /* aros/aros.c */
+#endif
 function_result Am_Lang_Process_setSpawnSearchPath_0(aobject * dirs)
 {
 	function_result __result = { .has_return_value = true };
+#if defined(__AROS__)
+	// The extension drawers, for every child the AROS RunningProcess spawns
+	// (NP_Path) -- so amlc's own children (am-git, make) resolve by name.
+	if (dirs != NULL) {
+		string_holder *h = (string_holder *) ((char *) dirs + sizeof(aobject));
+		__set_spawn_search_path((const char *) h->string_value);
+	}
+#endif
 	__result.return_value.value.bool_value = true;
 	return __result;
 }
