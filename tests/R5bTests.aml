@@ -192,6 +192,24 @@ namespace Tests {
             Assert.assertEquals(2, h())
         }
 
+        // Redmine #885: `var w2 = w` with w an interface-typed local takes w's
+        // DECLARED type (the interface), not its initializer's class, so later
+        // calls on the copy dispatch through the interface — also inside a
+        // lambda.
+        test inferredCopyOfAnInterfaceLocalDispatchesThroughTheInterface() {
+            var w: R5bShape = new R5bDog()
+            var w2 = w
+            w2 = new R5bSq()
+            Assert.assertEquals(2, w2.area())
+            var q: R5bShape = new R5bDog()
+            var h: () => Int = () => {
+                var q2 = q
+                q2 = new R5bSq()
+                return q2.area()
+            }
+            Assert.assertEquals(2, h())
+        }
+
         static fun churn(): Int {
             var s: R5bShape = new R5bDog()
             var acc = 0
