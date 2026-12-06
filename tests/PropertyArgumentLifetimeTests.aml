@@ -1,5 +1,33 @@
 namespace Tests {
-    class PropertyArgumentItem {}
+    class PropertyArgumentItem {
+        var value: Int = 42
+    }
+
+    class AnyPropertyArgumentHolder {
+        import Am.Lang.Diagnostics
+
+        var item: Any
+        static var staticItem: Any
+
+        fun forwardItem(): Int { return this.clearAndRead(item) }
+
+        fun clearAndRead(value: Any): Int {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            // Detect an early free without reading the released object.
+            if (Arc.getAllocationCount() != before) { return -999 }
+            if (value == null) { return -1 }
+            if (value is Int) { return value as Int }
+            return (value as PropertyArgumentItem).value
+        }
+
+        static fun clearStaticAndRead(value: Any): Int {
+            var before = Arc.getAllocationCount()
+            AnyPropertyArgumentHolder.staticItem = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return (value as PropertyArgumentItem).value
+        }
+    }
 
     class PropertyArgumentHolder {
         import Am.Lang.Diagnostics
@@ -60,6 +88,25 @@ namespace Tests {
     class PropertyArgumentLifetimeTests {
         import Am.Tests
         import Am.Lang.Diagnostics
+
+        test anyArgumentKeepsObjectAndPreservesZeroAndNull() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            var result = holder.clearAndRead(holder.item)
+            Assert.assertEquals(42, result)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+            holder.item = new PropertyArgumentItem()
+            Assert.assertEquals(42, holder.forwardItem())
+            holder.item = 0
+            Assert.assertEquals(0, holder.forwardItem())
+            Assert.assertEquals(-1, holder.forwardItem())
+        }
+
+        test staticAnyArgumentKeepsObject() {
+            AnyPropertyArgumentHolder.staticItem = new PropertyArgumentItem()
+            Assert.assertEquals(42, AnyPropertyArgumentHolder.clearStaticAndRead(AnyPropertyArgumentHolder.staticItem))
+        }
 
         test argumentSurvivesClearingItsOnlyOwningProperty() {
             var holder = new PropertyArgumentHolder()
