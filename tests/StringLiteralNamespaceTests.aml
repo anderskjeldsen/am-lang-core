@@ -1,0 +1,15 @@
+namespace Tests.StringLiteralNamespace {
+    class String { }
+
+    class StringLiteralNamespaceTests {
+        import Am.Tests
+
+        test literalsUseTheCoreStringType() {
+            Assert.assertEquals(3, "lit".length())
+            Assert.assertEquals(0, "".length())
+            Assert.assertEquals("ab", "a" + "b")
+            var n = 0
+            Assert.assertEquals("n=0", "n=${n}")
+        }
+    }
+}
