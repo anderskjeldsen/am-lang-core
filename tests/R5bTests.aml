@@ -192,6 +192,49 @@ namespace Tests {
             Assert.assertEquals(2, h())
         }
 
+        // Redmine #885: `var w2 = w` with w an interface-typed local takes w's
+        // DECLARED type (the interface), not its initializer's class, so later
+        // calls on the copy dispatch through the interface — also inside a
+        // lambda.
+        test inferredCopyOfAnInterfaceLocalDispatchesThroughTheInterface() {
+            var w: R5bShape = new R5bDog()
+            var w2 = w
+            w2 = new R5bSq()
+            Assert.assertEquals(2, w2.area())
+            var q: R5bShape = new R5bDog()
+            var h: () => Int = () => {
+                var q2 = q
+                q2 = new R5bSq()
+                return q2.area()
+            }
+            Assert.assertEquals(2, h())
+        }
+
+        // #885 follow-up: copies of copies take the interface too — each copy
+        // records its origin interface, so a reassigned copy two or three steps
+        // away is still typed (and dispatched) as the interface, here and
+        // inside a lambda.
+        test chainsOfInferredCopiesDispatchThroughTheInterface() {
+            var w: R5bShape = new R5bDog()
+            var c1 = w
+            var c2 = c1
+            c2 = new R5bSq()
+            Assert.assertEquals(2, c2.area())
+            var d1 = w
+            var d2 = d1
+            var d3 = d2
+            d3 = new R5bSq()
+            Assert.assertEquals(2, d3.area())
+            var cap: R5bShape = new R5bDog()
+            var fn: () => Int = () => {
+                var l1 = cap
+                var l2 = l1
+                l2 = new R5bSq()
+                return l2.area()
+            }
+            Assert.assertEquals(2, fn())
+        }
+
         static fun churn(): Int {
             var s: R5bShape = new R5bDog()
             var acc = 0

@@ -34,6 +34,28 @@ namespace Tests {
         }
     }
 
+    // Redmine #916: a function-typed member `cb: (x: T) => Int` with T = Int?
+    // passes a nullable-primitive argument as its nullable_value box, through
+    // the declaring class's variant.
+    class NptfCb<T>(var cb: (x: T) => Int) {
+        fun callIt(y: T): Int { return cb(y) }
+        fun stmtIt(y: T) { cb(y) }
+    }
+
+    class NptfSub() : NptfCb<Int?>((x: Int?) => if (x == null) -1 else 10) {
+        fun inherited(y: Int?): Int { return cb(y) }
+    }
+
+    // Statement form of `cb(y)` in a subclass (#916 follow-up: it was a gcc
+    // error — the signature said nullable_value, the argument was unboxed).
+    class NptfSub2(f: (x: Int?) => Int) : NptfCb<Int?>(f) {
+        fun s(y: Int?) { cb(y) }
+    }
+
+    class NptfSub3<U>(f: (x: Int?) => Int) : NptfCb<Int?>(f) {
+        fun s(y: Int?) { cb(y) }
+    }
+
     class NullablePrimitiveTypeArgFunctionTests {
         import Am.Lang
         import Am.Tests
@@ -90,6 +112,47 @@ namespace Tests {
             var q = new NptfApplier<Int?>((v) => if (v == null) -1 else v!! + 1)
             Assert.assertEquals(-1, q.apply(null)!!)
             Assert.assertEquals(4, q.apply(3)!!)
+        }
+
+        // Redmine #916: `cb` typed `(x: T) => Int` with T = Int? takes the
+        // nullable_value box as its argument, on a direct receiver call and
+        // through an inherited member.
+        test fnTypedMemberWithNullablePrimitiveTypeArg() {
+            var c: NptfCb<Int?> = new NptfCb<Int?>((x: Int?) => if (x == null) -1 else 10)
+            Assert.assertEquals(-1, c.cb(null))
+            Assert.assertEquals(10, c.cb(5))
+            Assert.assertEquals(-1, c.callIt(null))
+            Assert.assertEquals(10, c.callIt(5))
+            var sub = new NptfSub()
+            Assert.assertEquals(-1, sub.inherited(null))
+            Assert.assertEquals(10, sub.inherited(5))
+        }
+
+        // #916 statement form: `cb(y)` as a statement, on the declaring class
+        // and in a non-generic and a generic subclass (T = Int? there), passes
+        // the nullable_value box — it was a gcc error.
+        test fnTypedMemberStatementFormWithNullablePrimitiveTypeArg() {
+            var log = new Am.Collections.List<Int>()
+            var f = (x: Int?) => {
+                log.add(if (x == null) -1 else 10)
+                return 0
+            }
+            var c = new NptfCb<Int?>(f)
+            c.stmtIt(null)
+            c.stmtIt(5)
+            Assert.assertEquals(2, log.getSize())
+            Assert.assertEquals(-1, log.get(0))
+            Assert.assertEquals(10, log.get(1))
+            var s2 = new NptfSub2(f)
+            s2.s(null)
+            s2.s(8)
+            Assert.assertEquals(4, log.getSize())
+            Assert.assertEquals(-1, log.get(2))
+            Assert.assertEquals(10, log.get(3))
+            var s3 = new NptfSub3<String>(f)
+            s3.s(null)
+            Assert.assertEquals(5, log.getSize())
+            Assert.assertEquals(-1, log.get(4))
         }
     }
 }
