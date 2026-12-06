@@ -1,0 +1,51 @@
+namespace Tests {
+    class StaticAssignmentLocalSetting {
+        static var value: Int = 1
+    }
+
+    class StaticAssignmentWorkerSetting {
+        static var value: Int = 16
+        static var label: String? = "default"
+    }
+
+    class StaticAssignmentObservation(var initial: Int, var value: Int, var label: String?) {}
+
+    class StaticAssignmentWorker : Runnable {
+        import Am.Threading
+
+        override fun run() {
+            var initial = StaticAssignmentWorkerSetting.value
+            StaticAssignmentWorkerSetting.value = 0
+            StaticAssignmentWorkerSetting.label = null
+            var setting = new StaticAssignmentWorkerSetting()
+            Thread.getParent().send(new StaticAssignmentObservation(
+                initial, StaticAssignmentWorkerSetting.value, StaticAssignmentWorkerSetting.label))
+        }
+    }
+
+    class StaticAssignmentBeforeConstructionTests {
+        import Am.Tests
+        import Am.Threading
+
+        test assignmentSurvivesFirstConstruction() {
+            StaticAssignmentLocalSetting.value = 2
+            var setting = new StaticAssignmentLocalSetting()
+            Assert.assertEquals(2, StaticAssignmentLocalSetting.value)
+        }
+
+        test eachIsolateKeepsItsOwnAssignments() {
+            StaticAssignmentWorkerSetting.value = -1
+            StaticAssignmentWorkerSetting.label = "parent"
+            var worker = new Thread(new StaticAssignmentWorker())
+            worker.start()
+            worker.join()
+
+            var result = TtMail.afterJoin() as StaticAssignmentObservation
+            Assert.assertEquals(16, result.initial)
+            Assert.assertEquals(0, result.value)
+            Assert.assertEquals(true, result.label == null)
+            Assert.assertEquals(-1, StaticAssignmentWorkerSetting.value)
+            Assert.assertEquals("parent", StaticAssignmentWorkerSetting.label)
+        }
+    }
+}
