@@ -13,6 +13,11 @@ namespace Tests {
         fun thisIsInt(): Bool { return this.v is Int }
         fun bareIsString(): Bool { return v is String }
         fun thisIsString(): Bool { return this.v is String }
+        fun parameterIsInt(p: T): Bool { return p is Int }
+        fun localIsInt(p: T): Bool {
+            var local: T = p
+            return local is Int
+        }
     }
 
     class IotIntBox<T>(var v: T) {
@@ -69,6 +74,21 @@ namespace Tests {
             Assert.assertTrue(bs.thisIsString())
         }
 
+        test nullablePrimitiveMember() {
+            var absent = new IotBox<Int?>(null)
+            Assert.assertFalse(absent.bareIsInt())
+            Assert.assertFalse(absent.thisIsInt())
+            Assert.assertFalse(absent.parameterIsInt(null))
+            Assert.assertFalse(absent.localIsInt(null))
+            var zero = new IotBox<Int?>(0)
+            Assert.assertTrue(zero.bareIsInt())
+            Assert.assertTrue(zero.thisIsInt())
+            Assert.assertTrue(zero.parameterIsInt(0))
+            Assert.assertTrue(zero.localIsInt(0))
+            Assert.assertFalse(zero.bareIsString())
+            Assert.assertFalse(zero.thisIsString())
+        }
+
         test ownMemberTypedAny() {
             var ba = new IotBox<Any>(4)
             Assert.assertTrue(ba.bareIsInt())
@@ -83,6 +103,9 @@ namespace Tests {
             var bi = new IotIntBox<Int>(6)
             Assert.assertEquals(6, bi.bareAsInt())
             Assert.assertEquals(6, bi.thisAsInt())
+            var nz = new IotIntBox<Int?>(0)
+            Assert.assertEquals(0, nz.bareAsInt())
+            Assert.assertEquals(0, nz.thisAsInt())
             var ba = new IotIntBox<Any>(7)
             Assert.assertEquals(7, ba.bareAsInt())
             Assert.assertEquals(7, ba.thisAsInt())
