@@ -7,13 +7,19 @@ are issues in the private tracker.
 
 ## [0.18.0] - Unreleased
 
+### Added
+
+- **File.toNativePath(path)** (2026-12-06). A path written Unix style or in the host's style, made usable on this host: on AmigaOS, AROS and MorphOS a path with a `.` or `..` part is converted (`../a` is `/a`) and any other path is returned as it is, so `/a`, `//a`, `:a` and `Vol:a` keep their meaning; on Windows `/` becomes `\`; on a Unix host it is unchanged. The rule the file natives apply to every path, for a path that goes elsewhere (a command line, another program). `toNativePathFor(path, style)` takes the host style, so the rule is checked on every host. `toAmigaPath`, `toUnixPath` and `toWindowsPath` already existed. Checks: PathStyleTests (2 new) under v1, tests/amigaos-dot-paths under amiberry.
+
+### Fixed
+
+- **Fixed: `.` and `..` in paths work on AmigaOS, MorphOS and AROS: `new File("../sibling/x").exists()` no longer looks for a directory named `..`** (2026-12-05). AmigaDOS writes the parent step as an empty part (`/x`), and the natives passed paths to dos.library and libnix as given. A path with a `.` or `..` part is now converted on the way out (`libc/am_os_path.h`): File, FileStream, `Process.canonicalPath`, working directories and the program path of RunningProcess and the capture calls. Other paths are untouched, so `/x`, `//x`, `:x` and `Volume:x` keep their meaning, and the strings a program holds are not changed. A command line given to a shell is not rewritten, and a file literally named `.` or `..` can no longer be reached. Checks: tests/amigaos-dot-paths (new, 48 checks) under amiberry; core suite 1964/1964 on linux-x64. MorphOS and AROS were not built.
+
 ## [0.17.0] - 2026-12-05
 
 Changes since v0.16.0.
 
 ### Added
-
-- **File.toNativePath(path)** (2026-12-06). A path written Unix style or in the host's style, made usable on this host: on AmigaOS, AROS and MorphOS a path with a `.` or `..` part is converted (`../a` is `/a`) and any other path is returned as it is, so `/a`, `//a`, `:a` and `Vol:a` keep their meaning; on Windows `/` becomes `\`; on a Unix host it is unchanged. The rule the file natives apply to every path, for a path that goes elsewhere (a command line, another program). `toNativePathFor(path, style)` takes the host style, so the rule is checked on every host. `toAmigaPath`, `toUnixPath` and `toWindowsPath` already existed. Checks: PathStyleTests (2 new) under v1, tests/amigaos-dot-paths under amiberry.
 
 - **Platform amigaos-wos** (2026-12-03, Redmine #432). AmigaOS 3.x with a PowerPC card and WarpOS (powerpc.library): the program runs on the PowerPC and the 68k carries out every AmigaOS call. It extends `amigaos` and shares its natives; the differences are under `__WARPOS__`. Build target `amigaos-wos_docker`, image `warpos-dev:latest` from `warpos-dev`. Experimental: the core suite passes 1940/1940 in an emulator, but programs can crash at random on a full Workbench system with an RTG driver.
 
@@ -45,8 +51,6 @@ Changes since v0.16.0.
 - **`ClassRef.toString()` returns `""` instead of a null String when the class name couldn't be allocated** (2026-11-30, Redmine #785). Since #785 a `String?` returned from a function returning `String` is checked, and `toString` overrides Any's `#noThrow` one, so `return this.className` no longer compiled. `className` stays nullable: `__amlc_class_ref` (core.c) sets it after allocating the ClassRef and leaves it NULL when the name string can't be allocated. `getClassName()` keeps the check. Tests: R5dTests (#785 under v1 and V2).
 
 ### Fixed
-
-- **Fixed: `.` and `..` in paths work on AmigaOS, MorphOS and AROS: `new File("../sibling/x").exists()` no longer looks for a directory named `..`** (2026-12-05). AmigaDOS writes the parent step as an empty part (`/x`), and the natives passed paths to dos.library and libnix as given. A path with a `.` or `..` part is now converted on the way out (`libc/am_os_path.h`): File, FileStream, `Process.canonicalPath`, working directories and the program path of RunningProcess and the capture calls. Other paths are untouched, so `/x`, `//x`, `:x` and `Volume:x` keep their meaning, and the strings a program holds are not changed. A command line given to a shell is not rewritten, and a file literally named `.` or `..` can no longer be reached. Checks: tests/amigaos-dot-paths (new, 48 checks) under amiberry; core suite 1964/1964 on linux-x64. MorphOS and AROS were not built.
 
 - **ULong.toString() wrote one byte past its buffer** (2026-12-04, Redmine #912) for values of 20 digits, from 10000000000000000000. On AmigaOS that corrupted the memory list, and the program hung or ran out of memory.
 - **RunningProcess: a running child is no longer reported as exited on AmigaOS and MorphOS** (2026-12-02, Redmine #891). `isAlive()` walked exec's ready and waiting lists under `Forbid()`, which doesn't stop interrupts: one that signalled the child between the two walks moved it from one list to the other, and it was found on neither. Tucan Studio then dropped a healthy language server ("exited with code 0"). The walk runs under `Disable()` now, and MorphOS also wants five misses in a row. In the MorphOS 3.20 emulator: 770 misses a minute before, none in about 20 million checks after.
