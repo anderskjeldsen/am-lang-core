@@ -41,7 +41,7 @@ namespace Tests {
         fun callIt(y: T): Int { return cb(y) }
     }
 
-    class NptfSub<U>(f: (x: Int?) => Int) : NptfCb<Int?>(f) {
+    class NptfSub() : NptfCb<Int?>((x: Int?) => if (x == null) -1 else 10) {
         fun inherited(y: Int?): Int { return cb(y) }
     }
 
@@ -112,9 +112,11 @@ namespace Tests {
             Assert.assertEquals(10, c.cb(5))
             Assert.assertEquals(-1, c.callIt(null))
             Assert.assertEquals(10, c.callIt(5))
-            var sub = new NptfSub<Int?>((x: Int?) => if (x == null) -1 else 10)
+            var sub = new NptfSub()
             Assert.assertEquals(-1, sub.callIt(null))
             Assert.assertEquals(10, sub.callIt(5))
+            Assert.assertEquals(-1, sub.inherited(null))
+            Assert.assertEquals(10, sub.inherited(5))
         }
     }
 }
