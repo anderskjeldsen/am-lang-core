@@ -1,0 +1,45 @@
+namespace Tests {
+
+    // Redmine #858: an extension function called on an enum or struct receiver
+    // dispatches as the extension and returns its value, under both compilers —
+    // `c.tint()` on an enum, `p.px()` on a struct, and an Int extension called
+    // on an enum (through its base type, as the renderer does).
+    enum EesColor {
+        red = 1
+        green = 2
+    }
+
+    struct EesPoint {
+        var x: Int
+        var y: Int
+    }
+
+    class ExtEnumStructRunTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun tint(c: EesColor): Int { return c.getValue() + 10 }
+        ext fun dbl(n: Int): Int { return n * 2 }
+        ext fun px(p: EesPoint): Int { return p.x * 100 + p.y }
+
+        test enumReceiverDispatchesAsExtension() {
+            Assert.assertEquals(11, EesColor.red.tint())
+            Assert.assertEquals(12, EesColor.green.tint())
+            var c = EesColor.green
+            Assert.assertEquals(12, c.tint())
+        }
+
+        test intExtensionOnEnumReceiverGoesThroughBaseType() {
+            Assert.assertEquals(4, EesColor.green.dbl())
+            var c = EesColor.red
+            Assert.assertEquals(2, c.dbl())
+        }
+
+        test structReceiverDispatchesAsExtension() {
+            var p: EesPoint = { x: 3, y: 4 }
+            Assert.assertEquals(304, p.px())
+            var q: EesPoint = { x: 1, y: 2 }
+            Assert.assertEquals(102, q.px())
+        }
+    }
+}

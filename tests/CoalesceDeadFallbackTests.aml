@@ -1,0 +1,57 @@
+namespace Tests {
+
+    // Redmine #831 (decided semantics): `??` whose left side can never be null is
+    // NOT an error — the left value is used and the fallback is never evaluated
+    // (no NULL test on the value; an Int 0 used to take the fallback in v1, and V2
+    // rendered bad C). A warning with file and line is reported at compile time.
+    // Nullable left sides keep the null test. Runs under both compilers.
+    class CoalesceDeadFallbackTests {
+        import Am.Lang
+        import Am.Tests
+
+        static var calls = 0
+        static fun fbInt(): Int {
+            calls = calls + 1
+            return 99
+        }
+        static fun fbStr(): String {
+            calls = calls + 1
+            return "fallback"
+        }
+
+        test deadFallbackOnIntZeroUsesLeftAndSkipsFallback() {
+            var i: Int = 0
+            Assert.assertEquals(0, i ?? 5)
+            Assert.assertEquals(0, i ?? CoalesceDeadFallbackTests.fbInt())
+            Assert.assertEquals(0, calls)
+        }
+
+        test deadFallbackOnLongZero() {
+            var l: Long = 0L
+            Assert.assertEquals(0L, l ?? 9L)
+        }
+
+        test deadFallbackOnFalseBool() {
+            var b: Bool = false
+            Assert.assertEquals(false, b ?? true)
+        }
+
+        test deadFallbackOnStringAndObject() {
+            var s: String = "left"
+            Assert.assertEquals("left", s ?? "right")
+            Assert.assertEquals("left", s ?? CoalesceDeadFallbackTests.fbStr())
+            Assert.assertEquals(0, calls)
+            var o = new CoalesceDeadFallbackTests()
+            Assert.assertTrue((o ?? new CoalesceDeadFallbackTests()) == o)
+        }
+
+        test liveFallbackOnNullableLeftStillWorks() {
+            var n: Int? = null
+            Assert.assertEquals(7, n ?? 7)
+            var s: String? = null
+            Assert.assertEquals("d", s ?? "d")
+            var arr = new String[2]
+            Assert.assertEquals("p", arr[0] ?? "p")
+        }
+    }
+}
