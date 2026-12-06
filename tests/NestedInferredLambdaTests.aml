@@ -10,5 +10,22 @@ namespace Tests {
             var zero = t(-1)
             Assert.assertEquals(0, zero)
         }
+        test returnedBlockLambdaKeepsFollowingStatements() {
+            var seen = new Int[1]
+            var outer = (a: Int) => (b: Int) => {
+                seen[0] = a + b
+            }
+            outer(4)(5)
+            Assert.assertEquals(9, seen[0])
+            var next = outer(1)
+            next(-1)
+            Assert.assertEquals(0, seen[0])
+        }
+
+        test blockBodyCanReturnALambda() {
+            var outer = (a: Int) => { return (b: Int) => a * b }
+            var inner = outer(4)
+            Assert.assertEquals(20, inner(5))
+        }
     }
 }
