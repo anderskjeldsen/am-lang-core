@@ -1,0 +1,87 @@
+namespace Tests {
+    class GuardedBox<T>(var v: T) {
+        var checks = 0
+
+        fun check(): Bool {
+            this.checks++
+            return true
+        }
+        fun read(): Int {
+            if (v is Int) { return v as Int }
+            return -1
+        }
+
+        fun readWhen(): Int {
+            when (v) {
+                is Int -> { return v }
+                else -> { return -1 }
+            }
+        }
+
+        fun readElse(): Int {
+            if (!(v is Int)) { return -1 }
+            else { return v as Int }
+        }
+
+        fun readAnd(enabled: Bool): Int {
+            if ((v is Int) && enabled) { return v as Int }
+            return -1
+        }
+
+        fun readAndCheck(): Int {
+            if (check() && (v is Int)) { return v as Int }
+            return -1
+        }
+
+        fun readOr(disabled: Bool): Int {
+            if (disabled || !(v is Int)) { return -1 }
+            else { return v as Int }
+        }
+    }
+
+    class GuardedStringBox<T>(var v: T) {
+        fun stringLength(): Int {
+            if (v is String) { return v.length() }
+            return -1
+        }
+    }
+
+    class GenericTypeGuardTests {
+        import Am.Tests
+
+        test typeGuardsRespectSpecializationAndNullability() {
+            var ints = new GuardedBox<Int>(7)
+            var zero = new GuardedBox<Int?>(0)
+            var absent = new GuardedBox<Int?>(null)
+            var strings = new GuardedBox<String>("s")
+            var any = new GuardedBox<Any>(9)
+            Assert.assertEquals(7, ints.read())
+            Assert.assertEquals(0, zero.read())
+            Assert.assertEquals(-1, absent.read())
+            Assert.assertEquals(-1, strings.read())
+            Assert.assertEquals(9, any.read())
+            Assert.assertEquals(7, ints.readWhen())
+            Assert.assertEquals(0, zero.readWhen())
+            Assert.assertEquals(-1, absent.readWhen())
+            Assert.assertEquals(-1, strings.readWhen())
+            Assert.assertEquals(9, any.readWhen())
+            Assert.assertEquals(0, zero.readElse())
+            Assert.assertEquals(-1, strings.readElse())
+            Assert.assertEquals(7, ints.readAnd(true))
+            Assert.assertEquals(-1, ints.readAnd(false))
+            Assert.assertEquals(-1, strings.readAnd(true))
+            Assert.assertEquals(-1, strings.readAndCheck())
+            Assert.assertEquals(1, strings.checks)
+            Assert.assertEquals(7, ints.readOr(false))
+            Assert.assertEquals(-1, ints.readOr(true))
+            Assert.assertEquals(-1, strings.readOr(false))
+        }
+
+        test deadBranchesAllowMembersMissingFromTheVariant() {
+            var ints = new GuardedStringBox<Int>(7)
+            var strings = new GuardedStringBox<String>("s")
+            Assert.assertEquals(-1, ints.stringLength())
+            Assert.assertEquals(1, strings.stringLength())
+        }
+    }
+}
