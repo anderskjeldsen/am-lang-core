@@ -9,5 +9,12 @@ namespace Tests {
             Assert.assertTrue(it.hasNext())
             Assert.assertEquals(0, it.next())
         }
+        test indexedArrayLiteralsYieldTheElement() {
+            var zero = [0, 6][0]
+            Assert.assertEquals(0, zero)
+            var len = ["a", "bbb"][1].length()
+            Assert.assertEquals(3, len)
+            Assert.assertEquals(3, ["a", "bbb"][1].length())
+        }
     }
 }
