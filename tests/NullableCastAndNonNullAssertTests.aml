@@ -41,6 +41,17 @@ namespace Tests {
         }
     }
 
+    // Redmine #926: `!!` on a generic call returning `T` = String? must throw
+    // NullAssertionError on null, not segfault (no null check was emitted).
+    class NcGenHolder<T>(var v: T) {
+        fun get(): T { return v }
+    }
+
+    class NcGenOuter<T> {
+        fun innerNull(): NcGenHolder<String?> { return new NcGenHolder<String?>(null) }
+        fun innerVal(): NcGenHolder<String?> { return new NcGenHolder<String?>("x") }
+    }
+
     class NullableCastAndNonNullAssertTests {
         import Am.Lang
         import Am.Tests
@@ -104,6 +115,20 @@ namespace Tests {
                 threw2 = true
             }
             Assert.assertTrue(threw2)
+        }
+
+        // Redmine #926: `!!` on a `get(): T` call result with T = String?.
+        test bangOnGenericNullableObjectCallResult() {
+            var o: NcGenOuter<Int> = new NcGenOuter<Int>()
+            Assert.assertEquals("x", o.innerVal().get()!!)
+            var threw = false
+            try {
+                var y = o.innerNull().get()!!
+                Assert.assertEquals("", y)
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
         }
 
         test enumCastSameType() {
