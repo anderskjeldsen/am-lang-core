@@ -32,6 +32,7 @@ platforms:
       - core.h
       - core_inline_functions.h
       - gc_graph.h
+      - am_os_path.h
     additionalCSources:
       - inputFilename: core.c
         outputFilename: core.o

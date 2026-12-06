@@ -59,6 +59,7 @@
 #include <Am/Lang/UByte.h>
 #include <Am/Lang/Array.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #include <exec/types.h>
 #include <exec/memory.h>
@@ -1112,7 +1113,8 @@ static BPTR rp_lock_binary_dir(void) {
     return 0;
 }
 
-static BPTR rp_loadseg_with_path(const char * name) {
+static BPTR rp_loadseg_with_path(const char * raw_name) {
+    AM_OS_PATH(name, raw_name);
     if (name == NULL || name[0] == 0) return 0;
 
     // 1. Verbatim. Also catches the case where the caller already
@@ -1123,7 +1125,7 @@ static BPTR rp_loadseg_with_path(const char * name) {
 
     // If there's already a path separator, don't walk PATH — the
     // caller meant exactly that path; failing was the answer.
-    if (rp_name_has_path(name)) return 0;
+    if (rp_name_has_path(raw_name)) return 0;
 
     // 2a. The extension drawers (Process.setSpawnSearchPath). LoadSeg walks
     //     no path at all, so try them first, same as amigaos/morphos.
@@ -1350,7 +1352,8 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         string_holder * wd_holder = (string_holder *) ((char *) workingDir + sizeof(aobject));
         const char * wd_str = wd_holder->string_value;
         if (wd_str != NULL && wd_str[0] != 0) {
-            BPTR new_lock = Lock((CONST_STRPTR) wd_str, ACCESS_READ);
+            AM_OS_PATH(os_dir, wd_str);
+            BPTR new_lock = Lock((CONST_STRPTR) os_dir, ACCESS_READ);
             if (new_lock != 0) {
                 d->old_cwd_lock = CurrentDir(new_lock);
                 d->has_old_cwd = TRUE;
