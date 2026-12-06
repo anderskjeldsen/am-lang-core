@@ -34,6 +34,17 @@ namespace Tests {
         }
     }
 
+    // Redmine #916: a function-typed member `cb: (x: T) => Int` with T = Int?
+    // passes a nullable-primitive argument as its nullable_value box, through
+    // the declaring class's variant.
+    class NptfCb<T>(var cb: (x: T) => Int) {
+        fun callIt(y: T): Int { return cb(y) }
+    }
+
+    class NptfSub<U>(f: (x: Int?) => Int) : NptfCb<Int?>(f) {
+        fun inherited(y: Int?): Int { return cb(y) }
+    }
+
     class NullablePrimitiveTypeArgFunctionTests {
         import Am.Lang
         import Am.Tests
@@ -90,6 +101,20 @@ namespace Tests {
             var q = new NptfApplier<Int?>((v) => if (v == null) -1 else v!! + 1)
             Assert.assertEquals(-1, q.apply(null)!!)
             Assert.assertEquals(4, q.apply(3)!!)
+        }
+
+        // Redmine #916: `cb` typed `(x: T) => Int` with T = Int? takes the
+        // nullable_value box as its argument, on a direct receiver call and
+        // through an inherited member.
+        test fnTypedMemberWithNullablePrimitiveTypeArg() {
+            var c: NptfCb<Int?> = new NptfCb<Int?>((x: Int?) => if (x == null) -1 else 10)
+            Assert.assertEquals(-1, c.cb(null))
+            Assert.assertEquals(10, c.cb(5))
+            Assert.assertEquals(-1, c.callIt(null))
+            Assert.assertEquals(10, c.callIt(5))
+            var sub = new NptfSub<Int?>((x: Int?) => if (x == null) -1 else 10)
+            Assert.assertEquals(-1, sub.callIt(null))
+            Assert.assertEquals(10, sub.callIt(5))
         }
     }
 }
