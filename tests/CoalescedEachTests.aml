@@ -36,11 +36,12 @@ namespace Tests {
         }
 
         test safeIterableUsesFallbackOnlyWhenNull() {
-            items.add(4)
-            Assert.assertEquals(4, safeTotal(null))
+            var fixture = new CoalescedEachTests()
+            fixture.items.add(4)
+            Assert.assertEquals(4, fixture.safeTotal(null))
             var holder = new CoalescedEachHolder()
             holder.list.add(0)
-            Assert.assertEquals(0, safeTotal(holder))
+            Assert.assertEquals(0, fixture.safeTotal(holder))
         }
     }
 }
