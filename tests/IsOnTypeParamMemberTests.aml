@@ -31,6 +31,9 @@ namespace Tests {
         }
     }
 
+    interface IotShape { fun area(): Int }
+    class IotSquare : IotShape { fun area(): Int { return 1 } }
+
     class IotIsInt<T>(var v: T) {
         import Am.Lang
         fun isInt(): Bool { return v is Int }
@@ -80,8 +83,12 @@ namespace Tests {
         import Am.Collections
 
         test unrelatedObjectTypeTestsFold() {
+            // The interface specialization unwraps an interface reference.
+            // The String and List specializations must never share that test.
+            var shape = new IotIsInt<IotShape>(new IotSquare())
             var text = new IotIsInt<String>("s")
             var list = new IotIsInt<List<Int>>(new List<Int>())
+            Assert.assertFalse(shape.isInt())
             Assert.assertFalse(text.isInt())
             Assert.assertFalse(list.isInt())
         }
