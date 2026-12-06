@@ -46,6 +46,50 @@ namespace Tests {
         }
     }
 
+    interface GuardShape {
+        fun tag(): Int
+    }
+
+    struct GuardPoint {
+        var x: Int
+    }
+
+    enum GuardColor { red = 1 }
+
+    class GuardBase { }
+    class GuardSub : GuardBase, GuardShape {
+        fun tag(): Int { return 7 }
+    }
+    class GuardOther { }
+
+    class GuardSharedBox<T>(var v: T) {
+        fun matches(): Bool { return v is GuardSub }
+        fun read(): Int {
+            if (v is GuardSub) { return (v as GuardSub).tag() }
+            return 0
+        }
+        fun kind(): Int {
+            if (v is GuardSub) { return 1 }
+            else if (v is String) { return 2 }
+            else { return 3 }
+        }
+        fun notString(): Bool { return !(v is String) }
+    }
+
+    class GuardSharedBoxReverse<T>(var v: T) {
+        fun matches(): Bool { return v is GuardSub }
+        fun read(): Int {
+            if (v is GuardSub) { return (v as GuardSub).tag() }
+            return 0
+        }
+        fun kind(): Int {
+            if (v is GuardSub) { return 1 }
+            else if (v is String) { return 2 }
+            else { return 3 }
+        }
+        fun notString(): Bool { return !(v is String) }
+    }
+
     class GenericTypeGuardTests {
         import Am.Tests
 
@@ -77,10 +121,47 @@ namespace Tests {
             Assert.assertEquals(-1, strings.readOr(false))
         }
 
+        test objectVariantsKeepRuntimeGuardsInBothOrders() {
+            var other = new GuardSharedBox<GuardOther>(new GuardOther())
+            var base = new GuardSharedBox<GuardBase>(new GuardSub())
+            var string = new GuardSharedBox<String>("s")
+            Assert.assertTrue(base.matches())
+            Assert.assertFalse(other.matches())
+            Assert.assertEquals(7, base.read())
+            Assert.assertEquals(0, other.read())
+            Assert.assertEquals(2, string.kind())
+            Assert.assertFalse(string.notString())
+            Assert.assertTrue(base.notString())
+
+            var reverseBase = new GuardSharedBoxReverse<GuardBase>(new GuardSub())
+            var reverseOther = new GuardSharedBoxReverse<GuardOther>(new GuardOther())
+            var reverseString = new GuardSharedBoxReverse<String>("s")
+            Assert.assertTrue(reverseBase.matches())
+            Assert.assertFalse(reverseOther.matches())
+            Assert.assertEquals(7, reverseBase.read())
+            Assert.assertEquals(0, reverseOther.read())
+            Assert.assertEquals(2, reverseString.kind())
+            Assert.assertFalse(reverseString.notString())
+            Assert.assertTrue(reverseBase.notString())
+        }
+
+        test scalarGuardsRejectInterfaceStructAndEnumValues() {
+            var point: GuardPoint
+            point.x = 1
+            var shape = new GuardedBox<GuardShape>(new GuardSub())
+            var points = new GuardedBox<GuardPoint>(point)
+            var colors = new GuardedBox<GuardColor>(GuardColor.red)
+            Assert.assertEquals(-1, shape.read())
+            Assert.assertEquals(-1, points.read())
+            Assert.assertEquals(-1, colors.read())
+        }
+
         test deadBranchesAllowMembersMissingFromTheVariant() {
             var ints = new GuardedStringBox<Int>(7)
+            var other = new GuardedStringBox<GuardOther>(new GuardOther())
             var strings = new GuardedStringBox<String>("s")
             Assert.assertEquals(-1, ints.stringLength())
+            Assert.assertEquals(-1, other.stringLength())
             Assert.assertEquals(1, strings.stringLength())
         }
     }
