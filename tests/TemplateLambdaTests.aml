@@ -1,0 +1,58 @@
+namespace Tests {
+    class TemplateLambdaBox<T>(var value: T) {
+        import Am.Lang
+
+        fun render(): String {
+            var before = TemplateLambdaTests.runInt(() => 8)
+            return "$before:${TemplateLambdaTests.runInt(() => 9)}:$value"
+        }
+    }
+
+    class TemplateLambdaTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun runInt(f: () => Int): Int {
+            return f()
+        }
+
+        static fun runString(f: () => String): String {
+            return f()
+        }
+
+        static fun runNullable(f: () => Int?): Int {
+            return f() ?? 7
+        }
+
+        static fun pair(a: () => Int, b: () => Int): Int {
+            return a() * 10 + b()
+        }
+
+        test distinctLambdasInTemplateFragments() {
+            var before = TemplateLambdaTests.runInt(() => 1)
+            Assert.assertEquals("1", before.toString())
+            var rendered = "t=${TemplateLambdaTests.runInt(() => 3)}"
+            Assert.assertEquals("t=3", rendered)
+            Assert.assertEquals("45:7:0", "${TemplateLambdaTests.pair(() => 4, () => 5)}:${TemplateLambdaTests.runNullable(() => null)}:${TemplateLambdaTests.runNullable(() => 0)}")
+        }
+
+        test lambdaInNestedTemplate() {
+            Assert.assertEquals("<9:6>", "<${TemplateLambdaTests.runInt(() => 9)}:${"${TemplateLambdaTests.runInt(() => 6)}"}>")
+        }
+
+        test templateFragmentLambdaInsideLambda() {
+            var result = TemplateLambdaTests.runString(() => {
+                var before = TemplateLambdaTests.runInt(() => 2)
+                return "$before:${TemplateLambdaTests.runInt(() => 0)}"
+            })
+            Assert.assertEquals("2:0", result)
+        }
+
+        test templateFragmentLambdaInGenericClass() {
+            var intBox = new TemplateLambdaBox<Int>(3)
+            var textBox = new TemplateLambdaBox<String>("word")
+            Assert.assertEquals("8:9:3", intBox.render())
+            Assert.assertEquals("8:9:word", textBox.render())
+        }
+    }
+}
