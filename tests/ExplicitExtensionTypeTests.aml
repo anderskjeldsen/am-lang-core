@@ -1,0 +1,20 @@
+namespace Tests {
+    class ExplicitExtensionTypeTests {
+        import Am.Tests
+
+        ext fun extExplicitOr<T>(s: String, x: T?, fallback: T): T {
+            return x ?? fallback
+        }
+
+        ext fun extExplicitNull<T>(s: String, x: T?): Bool {
+            return x == null
+        }
+
+        test explicitAndInferredTypeArguments() {
+            Assert.assertTrue("x".extExplicitNull<String>(null))
+            Assert.assertEquals(0, "x".extExplicitOr<Int>(null, 0))
+            Assert.assertEquals(0, "x".extExplicitOr(0, 9))
+            Assert.assertEquals("fallback", "x".extExplicitOr(null, "fallback"))
+        }
+    }
+}
