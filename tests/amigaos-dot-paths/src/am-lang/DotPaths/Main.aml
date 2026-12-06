@@ -73,6 +73,10 @@ namespace DotPaths {
             Main.exists("sub/marker", true)
             Main.exists("/sub", false)
 
+            Main.check(File.toNativePath("../../framework") == "//framework", "toNativePath '../../framework'")
+            Main.check(File.toNativePath("/sibling") == "/sibling", "toNativePath '/sibling'")
+            Main.check(File.toNativePath("FW:./x") == "FW:x", "toNativePath 'FW:./x'")
+
             Main.canonical("../../framework", "DH1:framework")
             Main.canonical("..", "DH1:work")
             Main.canonical("/", "DH1:work")

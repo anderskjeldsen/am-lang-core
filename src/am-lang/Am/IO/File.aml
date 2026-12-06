@@ -399,6 +399,90 @@ namespace Am.IO
         }
 
         /**
+         * Makes a path that may be written Unix style usable on this host, without knowing which
+         * style it came in. On AmigaOS, AROS and MorphOS a path with a "." or ".." part is
+         * converted as fromUnixPath() does ("../a" is "/a"); every other path is already an
+         * AmigaDOS path and is returned as it is, so "/a" (the parent), "//a", ":a" and "Vol:a"
+         * keep their meaning. On Windows the separators become "\". On a Unix host the path is
+         * returned unchanged. The file natives apply the same rule to every path they are given,
+         * so this is for a path that goes somewhere else: a command line, another program, a
+         * message.
+         * @param path A path in the host's style or written Unix style
+         * @return The path in the host's style
+         */
+        static fun toNativePath(path: String): String {
+            return File.toNativePathFor(path, File.getPathStyle())
+        }
+
+        /**
+         * toNativePath() for a given host path style (a PathStyle constant), so the rule can be
+         * used, and tested, on any host.
+         * @param path A path in the style hostStyle or written Unix style
+         * @param hostStyle The style of the host the path is for
+         * @return The path in the style hostStyle
+         */
+        static fun toNativePathFor(path: String, hostStyle: Int): String {
+            if (hostStyle == File.PathStyleWindows) {
+                var converted = File.convertPath(path, File.PathStyleUnix, File.PathStyleWindows)
+                if (converted == null) {
+                    return path
+                }
+                return converted!!
+            }
+            if (hostStyle != File.PathStyleAmiga) {
+                return path
+            }
+            // The part after "Volume:" is cut at "/"; an empty part is a parent step.
+            var start = path.indexOf(":") + 1
+            var parts = List<String>.newList<String>()
+            var sb = new StringBuilder()
+            var len = path.getLength()
+            var i = start
+            var hasDots = false
+            while (i <= len) {
+                if (i == len || path.characterAt(i as UInt) == 47US) {
+                    var part = sb.toString()
+                    if (part == "." || part == "..") {
+                        hasDots = true
+                    }
+                    parts.add(part)
+                    sb.clear()
+                } else {
+                    sb.addChar(path.characterAt(i as UInt))
+                }
+                i++
+            }
+            if (!hasDots) {
+                return path
+            }
+            var out = new StringBuilder()
+            if (start > 0) {
+                out.add(path.substring(0UI, start as UInt))
+            }
+            var afterName = false
+            var index = 0
+            while (index < parts.getSize()) {
+                var part = parts.get(index)
+                var isLast = index == parts.getSize() - 1
+                if ((part == "" && !isLast) || part == "..") {
+                    if (afterName) {
+                        out.add("/")
+                    }
+                    out.add("/")
+                    afterName = false
+                } else if (part != "" && part != ".") {
+                    if (afterName) {
+                        out.add("/")
+                    }
+                    out.add(part)
+                    afterName = true
+                }
+                index++
+            }
+            return out.toString()
+        }
+
+        /**
          * Converts a host path to Unix style, for storing in a file, a URL or anything else that
          * must read the same on every host: the inverse of fromUnixPath.
          * @param path A path in the host's style

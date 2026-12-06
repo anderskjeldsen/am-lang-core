@@ -111,6 +111,38 @@ namespace Tests {
             PathStyleTests.check("Work:x", File.convertPath("Work:x", File.PathStyleAmiga, File.PathStyleAmiga))
         }
 
+        // toNativePath: on an Amiga host only a path with a "." or ".." part is
+        // converted; the AmigaDOS forms keep their meaning. Checked on every host
+        // through toNativePathFor.
+        test toNativePathOnAnAmigaHost() {
+            var a = File.PathStyleAmiga
+            PathStyleTests.check("//framework", File.toNativePathFor("../../framework", a))
+            PathStyleTests.check("/sibling", File.toNativePathFor("../sibling", a))
+            PathStyleTests.check("sub", File.toNativePathFor("./sub", a))
+            PathStyleTests.check("", File.toNativePathFor(".", a))
+            PathStyleTests.check("/", File.toNativePathFor("..", a))
+            PathStyleTests.check("sub//sub", File.toNativePathFor("sub/../sub", a))
+            PathStyleTests.check("x//", File.toNativePathFor("x/..", a))
+            PathStyleTests.check("a/b", File.toNativePathFor("a/./b", a))
+            PathStyleTests.check("RAM:/x", File.toNativePathFor("RAM:../x", a))
+            PathStyleTests.check("RAM:a/b", File.toNativePathFor("RAM:a/./b", a))
+            PathStyleTests.check("//x", File.toNativePathFor("/../x", a))
+            PathStyleTests.check("/sibling", File.toNativePathFor("/sibling", a))
+            PathStyleTests.check("//framework", File.toNativePathFor("//framework", a))
+            PathStyleTests.check(":framework", File.toNativePathFor(":framework", a))
+            PathStyleTests.check("FW:", File.toNativePathFor("FW:", a))
+            PathStyleTests.check("a//b", File.toNativePathFor("a//b", a))
+            PathStyleTests.check("...", File.toNativePathFor("...", a))
+            PathStyleTests.check("a/.hidden", File.toNativePathFor("a/.hidden", a))
+        }
+
+        test toNativePathOnOtherHosts() {
+            PathStyleTests.check("../a/./b", File.toNativePathFor("../a/./b", File.PathStyleUnix))
+            PathStyleTests.check(PathStyleTests.win("..|a"), File.toNativePathFor("../a", File.PathStyleWindows))
+            PathStyleTests.check(PathStyleTests.win("C:|x"), File.toNativePathFor(PathStyleTests.win("C:|x"), File.PathStyleWindows))
+            PathStyleTests.check(File.toNativePathFor("../a", File.getPathStyle()), File.toNativePath("../a"))
+        }
+
         test hostHelpersMatchTheHostStyle() {
             var style = File.getPathStyle()
             Assert.assertTrue(style == File.PathStyleUnix || style == File.PathStyleAmiga || style == File.PathStyleWindows)
