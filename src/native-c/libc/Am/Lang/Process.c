@@ -13,6 +13,9 @@
 #endif
 #include <unistd.h>
 #include <libc/core_inline_functions.h>
+#ifdef __AROS__
+#include <proto/dos.h>
+#endif
 
 function_result Am_Lang_Process__native_init_0(aobject * const this)
 {
@@ -127,6 +130,26 @@ function_result Am_Lang_Process_canonicalPath_0(aobject * path)
 	string_holder *in_holder = (string_holder *) ((char *) path + sizeof(aobject));
 	const char *in_str = in_holder->string_value;
 
+#if defined(__AROS__)
+	// posixc's realpath() cannot resolve "" or "." on AROS, so startup-relative
+	// paths (extension drawers) stayed relative. Use dos.library, like the
+	// amigaos native: "" locks the current directory, NameFromLock gives
+	// the volume form ("Work:TucanStudio").
+	BPTR aros_lock = Lock((CONST_STRPTR) in_str, ACCESS_READ);
+	UBYTE aros_buffer[1024];
+	if (aros_lock == BNULL || NameFromLock(aros_lock, aros_buffer, sizeof(aros_buffer)) == 0) {
+		if (aros_lock != BNULL) {
+			UnLock(aros_lock);
+		}
+		__result.return_value.value.object_value = path;
+		__increase_reference_count(path);
+		goto __exit;
+	}
+	UnLock(aros_lock);
+	aros_buffer[sizeof(aros_buffer) - 1] = 0;
+	aobject *out_str = __create_string((char const *) aros_buffer, &Am_Lang_String);
+	__result.return_value.value.object_value = out_str;
+#else
 	char resolved[4096];
 	if (realpath(in_str, resolved) == NULL) {
 		__result.return_value.value.object_value = path;
@@ -136,6 +159,7 @@ function_result Am_Lang_Process_canonicalPath_0(aobject * path)
 
 	aobject *out_str = __create_string(resolved, &Am_Lang_String);
 	__result.return_value.value.object_value = out_str;
+#endif
 
 __exit: ;
 	if (path != NULL) {

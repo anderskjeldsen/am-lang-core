@@ -360,7 +360,12 @@ struct _running_process_data {
     BOOL  child_owns_seg;   // TRUE when NP_FreeSeglist=TRUE → child unloads
     BPTR  old_cwd_lock;
     BOOL  has_old_cwd;
+    LONG  pending_stack;    // setStackSize(); 0 = RP_DEFAULT_CHILD_STACK
 };
+
+// AmLang programs (amlc above all) recurse deeply; 32 KB was not enough.
+#define RP_DEFAULT_CHILD_STACK 262144
+#define RP_MIN_CHILD_STACK      8192
 
 // =================================================================
 // State refcount + cleanup
@@ -1067,11 +1072,51 @@ struct rp_path_node {
 //
 // Returns 0 if all attempts failed; the caller logs IoErr() of the
 // LAST attempt for diagnostics.
+// The full path rp_loadseg_with_path() resolved the command to. The child's
+// NP_HomeDir (its PROGDIR:) must name the drawer the BINARY lives in, and only
+// the resolver knows which candidate won. Ported from the morphos backend.
+static char g_resolved_cmd_path[260];
+
+static void rp_record_resolved(const char * p) {
+    int i = 0;
+    if (p == NULL) { g_resolved_cmd_path[0] = 0; return; }
+    while (p[i] != 0 && i < (int) sizeof(g_resolved_cmd_path) - 1) {
+        g_resolved_cmd_path[i] = p[i];
+        i++;
+    }
+    g_resolved_cmd_path[i] = 0;
+}
+
+// Lock the drawer holding the resolved binary -- the child's PROGDIR:.
+// Without NP_HomeDir an AROS child inherits OUR home dir, so `amlc` started
+// by the studio looked for PROGDIR:config.json and
+// PROGDIR:templates/package.yml in the studio's drawer, missed both, and
+// scaffolded with its built-in cross-compiling package.yml.
+static BPTR rp_lock_binary_dir(void) {
+    const char * p = g_resolved_cmd_path;
+    if (p[0] != 0) {
+        BPTR fl = Lock((CONST_STRPTR) p, ACCESS_READ);
+        if (fl != 0) {
+            BPTR dir = ParentDir(fl);
+            UnLock(fl);
+            if (dir != 0) return dir;
+        }
+    }
+    // Last resort: our own PROGDIR:. Never leave the child without one -- a
+    // PROGDIR: path then raises a modal "insert volume" requester.
+    struct Process * me = (struct Process *) FindTask(NULL);
+    if (me != NULL && me->pr_Task.tc_Node.ln_Type == NT_PROCESS && me->pr_HomeDir != 0) {
+        return DupLock(me->pr_HomeDir);
+    }
+    return 0;
+}
+
 static BPTR rp_loadseg_with_path(const char * name) {
     if (name == NULL || name[0] == 0) return 0;
 
     // 1. Verbatim. Also catches the case where the caller already
     //    passed a fully-qualified name.
+    rp_record_resolved(name);
     BPTR seg = LoadSeg((CONST_STRPTR) name);
     if (seg != 0) return seg;
 
@@ -1107,7 +1152,7 @@ static BPTR rp_loadseg_with_path(const char * name) {
                     }
                     buf[len + n] = 0;
                     seg = LoadSeg((CONST_STRPTR) buf);
-                    if (seg != 0) return seg;
+                    if (seg != 0) { rp_record_resolved(buf); return seg; }
                 }
             }
             node = (struct rp_path_node *) BADDR(node->path_Next);
@@ -1125,6 +1170,7 @@ static BPTR rp_loadseg_with_path(const char * name) {
     }
     buf[2 + n] = 0;
     seg = LoadSeg((CONST_STRPTR) buf);
+    if (seg != 0) rp_record_resolved(buf);
     return seg;  // 0 on failure
 }
 
@@ -1320,6 +1366,12 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
 
     // Spawn the child. NP_FreeSeglist=TRUE so the child unloads its
     // own seg on exit.
+    // PROGDIR: for the child = the binary's drawer (see rp_lock_binary_dir).
+    // Taken before Forbid: Lock/ParentDir talk to the filesystem.
+    BPTR child_home_lock = rp_lock_binary_dir();
+    LONG child_stack = (d->pending_stack > 0) ? d->pending_stack : RP_DEFAULT_CHILD_STACK;
+    if (child_stack < RP_MIN_CHILD_STACK) child_stack = RP_MIN_CHILD_STACK;
+    rp_log_event("[rp] child stack =", child_stack);
     Forbid();
     struct Process * child = CreateNewProcTags(
         NP_Seglist,     (IPTR) seg,
@@ -1331,7 +1383,8 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         NP_ConsoleTask, (IPTR) st->handler_port,
         NP_Arguments,   (IPTR) g_arg_buf,
         NP_Name,        (IPTR) "amStudioChild",
-        NP_StackSize,   32768,
+        NP_StackSize,   (IPTR) child_stack,
+        (child_home_lock != 0 ? NP_HomeDir : TAG_IGNORE), (IPTR) child_home_lock,
         // AROS: unlike MorphOS, NP_ExitCode is usable and gives us the real
         // return code. ACTION_END still flips child_exited first in the
         // normal case; see rp_child_exit.
@@ -1379,6 +1432,7 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     }
 
     if (child == NULL) {
+        if (child_home_lock != 0) UnLock(child_home_lock);
         rp_log_event("[rp] CreateNewProc(child) failed", 0);
         UnLoadSeg(seg);
         d->child_seg = 0;
@@ -1592,11 +1646,14 @@ function_result Am_Lang_RunningProcess_exitCode_0(aobject * const this) {
 }
 
 function_result Am_Lang_RunningProcess_setStackSize_0(aobject * const this, int var_bytes) {
-    // Not yet honoured here — the spawn path on this platform still uses its
-    // built-in stack size. Accepted silently so callers can set it
-    // unconditionally; see the amigaos backend for the implemented version.
+    // Stack for the NEXT spawn (startNative reads it). <= 0 restores the default.
     function_result __result = { .has_return_value = false };
-    (void) this; (void) var_bytes;
+    running_process_data * d = rp_data(this);
+    if (d != NULL) {
+        LONG b = (LONG) var_bytes;
+        if (b > 0 && b < RP_MIN_CHILD_STACK) b = RP_MIN_CHILD_STACK;
+        d->pending_stack = (b > 0) ? b : 0;
+    }
     return __result;
 }
 
