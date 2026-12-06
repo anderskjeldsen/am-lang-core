@@ -1,0 +1,23 @@
+namespace Tests {
+
+    // Redmine #929: a user operator returning a PRIMITIVE (`op + (o: Vec): Long`)
+    // types the expression by its declared return type — V2 treated the result
+    // as an object (a refcount on a long long, a gcc error).
+    class UoprVec(var x: Long) {
+        op + (o: UoprVec): Long { return x + o.x }
+    }
+
+    class UserOperatorPrimitiveResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        test operatorReturningLongTypesAsLong() {
+            var w = new UoprVec(3L)
+            var h = new UoprVec(4L)
+            var r: Long = w + h
+            Assert.assertEquals(7L, r)
+            Assert.assertEquals(7L, w + h)
+            Assert.assertEquals("7", (w + h).toString())
+        }
+    }
+}
