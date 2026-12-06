@@ -1,0 +1,14 @@
+namespace Tests {
+    class NestedInferredLambdaTests {
+        import Am.Tests
+
+        test inferredLambdaReturnsACallable() {
+            var outer = (a: Int) => (b: Int) => a + b
+            var t = outer(1)
+            var sum = t(2)
+            Assert.assertEquals(3, sum)
+            var zero = t(-1)
+            Assert.assertEquals(0, zero)
+        }
+    }
+}
