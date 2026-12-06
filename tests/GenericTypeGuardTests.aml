@@ -63,6 +63,36 @@ namespace Tests {
     class GuardOther { }
 
     class GuardSharedBox<T>(var v: T) {
+        var probes = 0
+
+        fun boxed(): Any { return v as Any }
+        fun boxedNullable(): Any { return v as Any? }
+
+        fun probe(): Bool {
+            this.probes++
+            return true
+        }
+
+        fun andGuardFirst(k: Int): Int {
+            if (v is GuardSub && k > 0 && probe()) { return (v as GuardSub).tag() }
+            return 0
+        }
+
+        fun andGuardLast(k: Int): Int {
+            if (k > 0 && probe() && v is GuardSub) { return (v as GuardSub).tag() }
+            return 0
+        }
+
+        fun orGuardFirst(k: Int): Int {
+            if (!(v is GuardSub) || k > 0 || !probe()) { return 0 }
+            else { return (v as GuardSub).tag() }
+        }
+
+        fun orGuardLast(k: Int): Int {
+            if (k > 0 || !probe() || !(v is GuardSub)) { return 0 }
+            else { return (v as GuardSub).tag() }
+        }
+
         fun matches(): Bool { return v is GuardSub }
         fun read(): Int {
             if (v is GuardSub) { return (v as GuardSub).tag() }
@@ -143,6 +173,46 @@ namespace Tests {
             Assert.assertEquals(2, reverseString.kind())
             Assert.assertFalse(reverseString.notString())
             Assert.assertTrue(reverseBase.notString())
+        }
+
+        test genericCastsToAnyKeepRuntimeTypesAndPrimitiveTags() {
+            var value = new GuardSub()
+            var base = new GuardSharedBox<GuardBase>(value)
+            var other = new GuardSharedBox<GuardOther>(new GuardOther())
+            var zero = new GuardSharedBox<Int>(0)
+
+            Assert.assertTrue(base.boxed() is GuardSub)
+            Assert.assertTrue(base.boxedNullable() is GuardSub)
+            Assert.assertTrue(other.boxed() is GuardOther)
+            Assert.assertTrue(other.boxedNullable() is GuardOther)
+            Assert.assertTrue(zero.boxed() is Int)
+            Assert.assertTrue(zero.boxedNullable() is Int)
+            Assert.assertEquals(0, zero.boxed() as Int)
+            Assert.assertEquals(0, zero.boxedNullable() as Int)
+        }
+
+        test compoundGuardsKeepComparisonAndCallOrder() {
+            var other = new GuardSharedBox<GuardOther>(new GuardOther())
+            var base = new GuardSharedBox<GuardBase>(new GuardSub())
+
+            Assert.assertEquals(0, other.andGuardFirst(1))
+            Assert.assertEquals(0, other.orGuardFirst(0))
+            Assert.assertEquals(0, other.probes)
+            Assert.assertEquals(0, other.andGuardLast(1))
+            Assert.assertEquals(0, other.orGuardLast(0))
+            Assert.assertEquals(2, other.probes)
+            Assert.assertEquals(0, other.andGuardLast(0))
+            Assert.assertEquals(0, other.orGuardLast(1))
+            Assert.assertEquals(2, other.probes)
+
+            Assert.assertEquals(0, base.andGuardFirst(0))
+            Assert.assertEquals(0, base.andGuardLast(0))
+            Assert.assertEquals(0, base.probes)
+            Assert.assertEquals(7, base.andGuardFirst(1))
+            Assert.assertEquals(7, base.andGuardLast(1))
+            Assert.assertEquals(7, base.orGuardFirst(0))
+            Assert.assertEquals(7, base.orGuardLast(0))
+            Assert.assertEquals(4, base.probes)
         }
 
         test scalarGuardsRejectInterfaceStructAndEnumValues() {
