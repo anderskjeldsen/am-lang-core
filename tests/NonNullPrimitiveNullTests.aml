@@ -12,6 +12,14 @@ namespace Tests {
         var d: Double
         var q: Int?
         var z: Int? = 0
+        // Redmine #927: a Byte read is wrapped as `(signed char)(...)`, so the
+        // `== null` flag test must see through the cast — 0 is not null.
+        var by: Byte
+        var b1: Byte = 0
+        var bq: Byte?
+        var bz: Byte? = 0
+        var sh: Short
+        var shq: Short?
     }
 
     class NnStatics {
@@ -22,6 +30,8 @@ namespace Tests {
         static var sb: Bool?
         static var si: Int? = null
         static var sj: Int? = 3
+        static var sby: Byte
+        static var sbq: Byte?
     }
 
     class NnGeneric<T> {
@@ -94,6 +104,38 @@ namespace Tests {
             Assert.assertEquals(true, g.tq == null)
             var g2 = new NnGeneric<Int?>()
             Assert.assertEquals(true, g2.t == null)
+        }
+
+        // Redmine #927: `== null` on a Byte slot holding 0 (or any value) is
+        // false — the signed-char wrapper must not fall back to `value == NULL`.
+        test byteSlotsReadNullCorrectly() {
+            var c = new NnHolder()
+            Assert.assertEquals(false, c.by == null)
+            Assert.assertEquals(false, c.b1 == null)
+            Assert.assertEquals(0, c.b1)
+            Assert.assertEquals(true, c.bq == null)
+            Assert.assertEquals(false, c.bz == null)
+            Assert.assertEquals(0, c.bz)
+            Assert.assertEquals(false, c.by != null)
+            c.by = 5
+            Assert.assertEquals(false, c.by == null)
+            Assert.assertEquals(5, c.by)
+            c.bq = 0
+            Assert.assertEquals(false, c.bq == null)
+            c.bq = null
+            Assert.assertEquals(true, c.bq == null)
+            Assert.assertEquals(false, c.sh == null)
+            Assert.assertEquals(true, c.shq == null)
+            Assert.assertEquals(false, NnStatics.sby == null)
+            Assert.assertEquals(0, NnStatics.sby)
+            Assert.assertEquals(true, NnStatics.sbq == null)
+            NnStatics.sby = 7
+            Assert.assertEquals(false, NnStatics.sby == null)
+            Assert.assertEquals(7, NnStatics.sby)
+            NnStatics.sbq = 0
+            Assert.assertEquals(false, NnStatics.sbq == null)
+            NnStatics.sbq = null
+            Assert.assertEquals(true, NnStatics.sbq == null)
         }
 
         test arithmeticNullCompareIsNotCut() {
