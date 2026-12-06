@@ -1176,10 +1176,29 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     // created but never executed. AROS has one native code type per build, so
     // NP_Entry is called directly and the tag has no AROS equivalent.
     Forbid();
+    //
+    // AROS: give the handler NOTHING its exit path would have to release
+    // with a DOS call. By default CreateNewProc dups the parent's current
+    // and home directory locks and opens NIL: for input/output/error, and
+    // the process-exit code then UnLock()s/Close()s them from THIS process.
+    // Those calls wait for their reply on pr_MsgPort -- the very port the
+    // handler serves -- so a client packet (a child's ACTION_END/WRITE, a
+    // late ACTION_DIE) landing there first made dos.library's dopacket()
+    // raise "unexpected DOS packet received" (#07000004) in AmLangTTY,
+    // e.g. right after a command failed to LoadSeg.
     st->handler_proc = CreateNewProcTags(
-        NP_Entry,     (IPTR) rp_handler_entry,
-        NP_Name,      (IPTR) RP_TTY_TASK_NAME,
-        NP_StackSize, 8192,
+        NP_Entry,       (IPTR) rp_handler_entry,
+        NP_Name,        (IPTR) RP_TTY_TASK_NAME,
+        NP_StackSize,   8192,
+        NP_CurrentDir,  (IPTR) BNULL,
+        NP_HomeDir,     (IPTR) BNULL,
+        NP_Input,       (IPTR) BNULL,
+        NP_Output,      (IPTR) BNULL,
+        NP_Error,       (IPTR) BNULL,
+        NP_CloseInput,  FALSE,
+        NP_CloseOutput, FALSE,
+        NP_CloseError,  FALSE,
+        NP_CopyVars,    FALSE,
         TAG_DONE);
     if (st->handler_proc != NULL) {
         st->handler_proc->pr_ExitData = (IPTR) st;   // AROS: IPTR - (LONG) truncates on LP64
