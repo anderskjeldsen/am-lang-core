@@ -1,4 +1,9 @@
 namespace Tests {
+    class CoalescedEachHolder {
+        import Am.Collections
+        var list = new List<Int>()
+    }
+
     class CoalescedEachTests {
         import Am.Collections
         import Am.Tests
@@ -21,6 +26,21 @@ namespace Tests {
             selected.add(0)
             maybe = selected
             Assert.assertEquals(0, total())
+        }
+        fun safeTotal(holder: CoalescedEachHolder?): Int {
+            var sum = 0
+            each (x in (holder?.list ?? items)) {
+                sum += x
+            }
+            return sum
+        }
+
+        test safeIterableUsesFallbackOnlyWhenNull() {
+            items.add(4)
+            Assert.assertEquals(4, safeTotal(null))
+            var holder = new CoalescedEachHolder()
+            holder.list.add(0)
+            Assert.assertEquals(0, safeTotal(holder))
         }
     }
 }
