@@ -10,9 +10,11 @@ namespace Am.IO
      * written in source in one style — "./assets/../data" — goes through fromUnixPath() (or
      * fromAmigaPath(), fromWindowsPath()) first; toUnixPath() turns a host path back into one that
      * reads the same everywhere, for a config file or a URL.
-     * On AmigaOS, AROS and MorphOS a path with a "." or ".." part also works as it is: it is
-     * converted before it reaches the system. A leading or doubled "/" keeps its AmigaDOS
-     * meaning (the parent directory).
+     * On AmigaOS, AROS and MorphOS a path may be written Unix style as it is: it is converted
+     * before it reaches the system. "../a" is "/a", and "/" is the top of the tree with the
+     * volumes directly under it, so "/Work/x" is "Work:x". A path with a ":" ("Work:x", ":x") or
+     * a doubled "//" is already an AmigaDOS path and is passed on as it is. The paths the system
+     * hands back ("Work:x") are AmigaDOS paths.
      * The recursive operations deliberately do not follow symbolic links — they reproduce or
      * unlink the link itself — because following one would take the operation outside the tree you
      * asked about.
@@ -384,8 +386,8 @@ namespace Am.IO
          * Converts a Unix-style path to the host's style, so a path written once in source — a
          * resource folder, a relative path from a config file — works on every target. On AmigaOS,
          * AROS and MorphOS "." becomes "" (the current directory), ".." becomes a parent step
-         * ("../a" is "/a", "a/../b" is "a//b") and a leading "/" becomes ":" (the root of the
-         * current volume). On Windows the separators become "\". On a Unix host the path is
+         * ("../a" is "/a", "a/../b" is "a//b") and "/" is the top of the tree with the volumes
+         * under it: "/Work/x" becomes "Work:x" (a lone "/" becomes ":"). On Windows the separators become "\". On a Unix host the path is
          * returned unchanged. Every Unix path has a form on every host.
          * @param path A path written with "/" separators
          * @return The same path in the host's style
@@ -400,10 +402,10 @@ namespace Am.IO
 
         /**
          * Makes a path that may be written Unix style usable on this host, without knowing which
-         * style it came in. On AmigaOS, AROS and MorphOS a path with a "." or ".." part is
-         * converted as fromUnixPath() does ("../a" is "/a"); every other path is already an
-         * AmigaDOS path and is returned as it is, so "/a" (the parent), "//a", ":a" and "Vol:a"
-         * keep their meaning. On Windows the separators become "\". On a Unix host the path is
+         * style it came in. On AmigaOS, AROS and MorphOS a path with a "." or ".." part, or one
+         * that starts with "/Volume", is converted as fromUnixPath() does ("../a" is "/a",
+         * "/Work/x" is "Work:x"); every other path is already an AmigaDOS path and is returned as
+         * it is, so "//a", ":a" and "Vol:a" keep their meaning. On Windows the separators become "\". On a Unix host the path is
          * returned unchanged. The file natives apply the same rule to every path they are given,
          * so this is for a path that goes somewhere else: a command line, another program, a
          * message.
@@ -431,6 +433,20 @@ namespace Am.IO
             }
             if (hostStyle != File.PathStyleAmiga) {
                 return path
+            }
+            // "/Volume/rest" is "Volume:rest": the first name under "/" is the volume.
+            if (path.indexOf(":") < 0 && path.startsWith("/") && path.getLength() > 1 && !path.startsWith("//")) {
+                var below = path.substringToEnd(1UI)
+                var slash = below.indexOf("/")
+                var volume = below
+                var tail = ""
+                if (slash >= 0) {
+                    volume = below.substring(0UI, slash as UInt)
+                    tail = below.substringToEnd((slash + 1) as UInt)
+                }
+                if (volume != "." && volume != "..") {
+                    return File.toNativePathFor(volume + ":" + tail, hostStyle)
+                }
             }
             // The part after "Volume:" is cut at "/"; an empty part is a parent step.
             var start = path.indexOf(":") + 1
@@ -487,7 +503,8 @@ namespace Am.IO
          * must read the same on every host: the inverse of fromUnixPath.
          * @param path A path in the host's style
          * @return The path with "/" separators, or null when it has no Unix form (an AmigaDOS
-         *         volume such as "Work:x", a Windows drive such as "C:\x" or a UNC share)
+         *         path in the current volume such as ":x", a Windows drive such as "C:\x" or a
+         *         UNC share). An AmigaDOS volume is the first name: "Work:x" is "/Work/x".
          */
         static fun toUnixPath(path: String): String? {
             return File.convertPath(path, File.getPathStyle(), File.PathStyleUnix)
@@ -556,6 +573,17 @@ namespace Am.IO
             } else {
                 File.parseUnixOrWindowsPath(path, fromStyle == File.PathStyleWindows, parts)
             }
+            // Under "/" the first name is a volume: Unix "/Work/x" is AmigaDOS "Work:x". The
+            // current volume's root ":" has no name, so it has no Unix form.
+            if (fromStyle == File.PathStyleUnix && toStyle == File.PathStyleAmiga && parts.get(0) == "root" && parts.getSize() > 1) {
+                parts = File.rootNameToVolume(parts)
+            } else if (fromStyle == File.PathStyleAmiga && toStyle == File.PathStyleUnix) {
+                if (parts.get(0).startsWith("vol:")) {
+                    parts = File.volumeToRootName(parts)
+                } else if (parts.get(0) == "root") {
+                    return null
+                }
+            }
             if (toStyle == File.PathStyleAmiga) {
                 return File.formatAmigaPath(parts)
             }
@@ -566,6 +594,29 @@ namespace Am.IO
         // drive's — on Windows, ":" — the current volume's — on AmigaDOS); "vol:Name" an AmigaDOS
         // volume; "drive:C:" a Windows drive's root; "driverel:C:" a drive's current directory;
         // "unc:\\server\share" a Windows share.
+
+        private static fun rootNameToVolume(parts: List<String>): List<String> {
+            var out = List<String>.newList<String>()
+            out.add("vol:" + parts.get(1))
+            var i = 2
+            while (i < parts.getSize()) {
+                out.add(parts.get(i))
+                i++
+            }
+            return out
+        }
+
+        private static fun volumeToRootName(parts: List<String>): List<String> {
+            var out = List<String>.newList<String>()
+            out.add("root")
+            out.add(parts.get(0).substringToEnd(4UI))
+            var i = 1
+            while (i < parts.getSize()) {
+                out.add(parts.get(i))
+                i++
+            }
+            return out
+        }
 
         private static fun isPathSeparator(c: UShort, windows: Bool): Bool {
             return c == 47US || (windows && c == 92US)

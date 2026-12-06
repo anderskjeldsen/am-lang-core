@@ -62,25 +62,32 @@ namespace DotPaths {
             Main.exists("FW:./marker", true)
             Main.exists("../missing", false)
 
+            // "/" is the top of the tree, the first name under it a volume or assign
+            Main.exists("/DH1/framework/marker", true)
+            Main.exists("/DH1/work/sibling/marker", true)
+            Main.exists("/FW/marker", true)
+            Main.exists("/DH1/work/proj/../sibling/marker", true)
+            Main.exists("/NoSuchVolume/marker", false)
+            Main.check(new File("/DH1/work/sibling").isDirectory(), "isDirectory '/DH1/work/sibling'")
+            Main.check(new File("/DH1/work/sibling").list().length() == 1, "list '/DH1/work/sibling'")
+
             // AmigaDOS forms keep their meaning
             Main.exists("//framework/marker", true)
-            Main.exists("/sibling/marker", true)
-            Main.exists("/marker", true)
             Main.exists("//marker", true)
             Main.exists(":framework/marker", true)
             Main.exists("DH1:framework/marker", true)
             Main.exists("FW:marker", true)
             Main.exists("sub/marker", true)
-            Main.exists("/sub", false)
 
             Main.check(File.toNativePath("../../framework") == "//framework", "toNativePath '../../framework'")
-            Main.check(File.toNativePath("/sibling") == "/sibling", "toNativePath '/sibling'")
+            Main.check(File.toNativePath("/DH1/work/x") == "DH1:work/x", "toNativePath '/DH1/work/x'")
             Main.check(File.toNativePath("FW:./x") == "FW:x", "toNativePath 'FW:./x'")
 
             Main.canonical("../../framework", "DH1:framework")
             Main.canonical("..", "DH1:work")
             Main.canonical("/", "DH1:work")
-            Main.canonical("/sibling", "DH1:work/sibling")
+            Main.canonical("/DH1/work/sibling", "DH1:work/sibling")
+            Main.canonical("/FW", "DH1:framework")
 
             Main.check(new File("../sibling").isDirectory(), "isDirectory")
             Main.check(new File("../sibling/marker").getSize() == 2L, "getSize")
