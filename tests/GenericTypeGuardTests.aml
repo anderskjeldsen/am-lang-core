@@ -134,6 +134,20 @@ namespace Tests {
         }
     }
 
+    // #990 review round 2: a lambda in a branch dead for the shared body's
+    // representative but live for a sibling object variant (Box<Foo> dead,
+    // Box<String> live for `is String`) — the shared body must never be bound
+    // or rendered as dead while a sibling has the branch live.
+    class LambdaGuardBox<T>(var v: T) {
+        fun lam(): Int {
+            if (v is String) {
+                var f = () => (v as String).length()
+                return f()
+            }
+            return -3
+        }
+    }
+
     class StringGuardBox<T>(var v: T) {
         var ran = 0
         fun probe(): Int {
@@ -227,6 +241,21 @@ namespace Tests {
             Assert.assertEquals(1, strings.ran)
             Assert.assertEquals(0, other.ran)
             Assert.assertEquals(0, ints.ran)
+        }
+
+        // Both creation orders: the branch runs only in the String variant.
+        test lambdaInSharedBodyRunsOnlyWhereLiveFooFirst() {
+            var f = new LambdaGuardBox<GuardOther>(new GuardOther())
+            var s = new LambdaGuardBox<String>("abc")
+            Assert.assertEquals(-3, f.lam())
+            Assert.assertEquals(3, s.lam())
+        }
+
+        test lambdaInSharedBodyRunsOnlyWhereLiveStringFirst() {
+            var s = new LambdaGuardBox<String>("abc")
+            var f = new LambdaGuardBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(3, s.lam())
+            Assert.assertEquals(-3, f.lam())
         }
 
         test genericCastsToAnyKeepRuntimeTypesAndPrimitiveTags() {
