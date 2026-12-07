@@ -9,7 +9,7 @@ are issues in the private tracker.
 
 ### Changed
 
-- **Core exercises per-variant generic defaults and hash collection storage** (2026-12-07, Redmine #957). Generic defaults retain the variant’s value type or existing nullable type. Reference defaults require nullable destinations. HashMap and HashSet use #992 conditional storage, with nullable slots cleared on removal in object variants and unboxed primitive arrays. Checks passed: core 2,035/2,035 under each compiler and core v1-only 21/21.
+- **Core exercises per-variant generic defaults and hash collection storage** (2026-12-07, Redmine #957). Generic defaults retain the variant’s value type or existing nullable type. Reference defaults require nullable destinations. HashMap and HashSet use #992 conditional storage, with nullable slots cleared on removal in object variants and unboxed primitive arrays. Checks passed: core 2,037/2,037 under each compiler and core v1-only 21/21.
 
 ## [0.17.0] - 2026-12-05
 
