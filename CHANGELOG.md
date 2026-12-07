@@ -7,6 +7,10 @@ are issues in the private tracker.
 
 ## [0.18.0] - Unreleased
 
+### Changed
+
+- **HashMap and HashSet store entries in nullable element arrays** (2026-12-07, Redmine #957). Removed slots are cleared to null and live slots are tracked by the bucket chains. Collection methods retain their signatures, including `HashSet.toArray(): T[]`. Covered by NullableCollectionStorageTests.
+
 ## [0.17.0] - 2026-12-05
 
 Changes since v0.16.0.

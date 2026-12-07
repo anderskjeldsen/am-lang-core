@@ -44,11 +44,11 @@ namespace Am.Collections {
         /**
          * Entry keys, indexed by slot.
          */
-        private var keys: K[] = new K[0]
+        private var keys: K?[] = new K?[0]
         /**
          * Entry values, indexed by slot and aligned with keys.
          */
-        private var values: V[] = new V[0]
+        private var values: V?[] = new V?[0]
         /**
          * Number of buckets; a key's bucket is its hash modulo this.
          */
@@ -77,8 +77,8 @@ namespace Am.Collections {
             map.bucketSize = initialSize
             map.currentIndex = initialSize
             map.nextIndexes = new Int[initialSize]
-            map.keys = new K[initialSize]
-            map.values = new V[initialSize]
+            map.keys = new K?[initialSize]
+            map.values = new V?[initialSize]
             map.keyIndexes = new Int[initialSize * 2]
             return map
         }
@@ -107,9 +107,15 @@ namespace Am.Collections {
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
             if (entryIndex >= 0) {
-                return this.values[entryIndex]
+                return this.liveValue(this.values, entryIndex)
             }
             throw new KeyNotFoundException(key.toString())
+        }
+
+        // A live slot may contain null when V itself permits it. Returning
+        // through V preserves that value across rehashes and lookups.
+        private fun liveValue(slots: V?[], i: Int): V {
+            return slots[i]
         }
 
         /**
@@ -143,8 +149,8 @@ namespace Am.Collections {
                 // entries (plus 256 bucket heads) for their first binding.
                 this.bucketSize = 8
                 this.nextIndexes = new Int[this.bucketSize]
-                this.keys = new K[this.bucketSize]
-                this.values = new V[this.bucketSize]
+                this.keys = new K?[this.bucketSize]
+                this.values = new V?[this.bucketSize]
                 this.keyIndexes = new Int[this.bucketSize * 2]
                 this.currentIndex = this.bucketSize
             }
@@ -169,8 +175,8 @@ namespace Am.Collections {
                 this.freeHead = 0
 
                 this.nextIndexes = new Int[newBucketSize]
-                this.keys = new K[newBucketSize]
-                this.values = new V[newBucketSize]
+                this.keys = new K?[newBucketSize]
+                this.values = new V?[newBucketSize]
                 this.keyIndexes = new Int[newBucketSize * 2]
 
                 // Re-insert LIVE entries only, by walking the old bucket chains.
@@ -180,7 +186,7 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var ki = oldKeyIndexes[b] - 1
                     while (ki > -1) {
-                        this.privateSetKeyValue(oldKeys[ki], oldValues[ki])
+                        this.privateSetKeyValue(oldKeys[ki]!!, this.liveValue(oldValues, ki))
                         ki = oldNextIndexes[ki] - 1
                     }
                     b++
@@ -296,13 +302,8 @@ namespace Am.Collections {
         private fun freeSlot(slot: Int) {
             this.nextIndexes[slot] = this.freeHead
             this.freeHead = slot + 1
-            // Drop the references to the removed key/value now, instead of
-            // leaving them pinned in the backing arrays until this slot is
-            // handed back out. default(K)/default(V) is null for object types
-            // (0 for primitives), and is typed as K/V so it satisfies the
-            // non-nullable arrays. Freed slots are never read before reuse.
-            this.keys[slot] = default(K)
-            this.values[slot] = default(V)
+            this.keys[slot] = null
+            this.values[slot] = null
         }
 
         /**
@@ -416,7 +417,7 @@ namespace Am.Collections {
             while (b < this.bucketSize) {
                 var ki = this.keyIndexes[b] - 1
                 while (ki > -1) {
-                    keyList.add(this.keys[ki])
+                    keyList.add(this.keys[ki]!!)
                     ki = this.nextIndexes[ki] - 1
                 }
                 b++

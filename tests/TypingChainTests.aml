@@ -70,7 +70,7 @@ namespace Tests {
     // #725: a member call on an intrinsic's result.
     class TcDefault<T> {
         import Am.Lang
-        fun zero(): String { return default(T).toString() }
+        fun zero(): T? { return default(T) }
         fun name(): String { return nameof(T).toLowerCase() }
     }
 
@@ -235,16 +235,8 @@ namespace Tests {
             Assert.assertEquals("Am.Lang.Int", (nameof(Int)).toString())
             Assert.assertEquals("0", default(Int).toString())
             Assert.assertEquals(1, default(Long).toString().length())
-            Assert.assertEquals("0", new TcDefault<Int>().zero())
-            // #861: default(String) is null, so a member call on it throws the
-            // usual null-reference exception instead of segfaulting (v1 and V2).
-            var threw = ""
-            try {
-                new TcDefault<String>().zero()
-            } catch (e: Exception) {
-                threw = e.toString()
-            }
-            Assert.assertTrue(threw.indexOfAfter("Null reference", 0) >= 0)
+            Assert.assertEquals(0, new TcDefault<Int>().zero())
+            Assert.assertTrue(new TcDefault<String>().zero() == null)
             Assert.assertEquals("am.lang.string", new TcDefault<String>().name())
             Assert.assertEquals("x12", "x" + nameof(Bool).length().toString())
             var before = instances(TcOther)

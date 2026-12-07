@@ -11,6 +11,15 @@ namespace Am.Collections {
         private var bucketSize: Int
     ) : Iterator<T> {
         import Am.Lang
+
+        private var slots: T?[]? = null
+
+        static fun fromSlots<U>(valueIndexes: Int[], nextIndexes: Int[], slots: U?[]): HashSetIterator<U> {
+            var iterator = new HashSetIterator<U>(valueIndexes, nextIndexes, new U[0], valueIndexes.length())
+            iterator.slots = slots
+            return iterator
+        }
+
         /**
          * Bucket currently being walked.
          */
@@ -45,7 +54,7 @@ namespace Am.Collections {
          * @return The next value
          */
         fun next(): T {
-            var item = this.values[this.valueIndex]
+            var item = this.readValue(this.valueIndex)
             var nextVI = this.nextIndexes[this.valueIndex] - 1
             if (nextVI >= 0) {
                 this.valueIndex = nextVI
@@ -54,6 +63,14 @@ namespace Am.Collections {
                 this.bucketIndex++
             }
             return item
+        }
+
+        private fun readValue(index: Int): T {
+            var slots = this.slots
+            if (slots != null) {
+                return slots!![index]!!
+            }
+            return this.values[index]
         }
     }
 }

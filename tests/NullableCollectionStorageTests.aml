@@ -1,0 +1,88 @@
+namespace Tests {
+    class NullableCollectionStorageTests {
+        import Am.Collections
+        import Am.Tests
+
+        test hashMapKeepsZeroThroughReuseAndGrowth() {
+            var map = new HashMap<Int, Int>()
+            map.set(0, 0)
+            Assert.assertTrue(map.containsKey(0))
+            Assert.assertEquals(0, map.get(0))
+            Assert.assertTrue(map.remove(0))
+            Assert.assertFalse(map.containsKey(0))
+            map.set(0, 0)
+            for (i = 1 until 400) { map.set(i, i) }
+            for (i = 1 until 200) { Assert.assertTrue(map.remove(i)) }
+            Assert.assertEquals(201, map.getSize())
+            Assert.assertEquals(0, map.get(0))
+            each (key in map.keys()) {
+                Assert.assertTrue(key == 0 || key >= 200)
+                Assert.assertEquals(key, map.get(key))
+            }
+            map.clear()
+            Assert.assertTrue(map.isEmpty())
+            Assert.assertFalse(map.containsKey(0))
+            map.set(0, 0)
+            Assert.assertEquals(0, map.get(0))
+        }
+
+        test hashMapPreservesNullValuesInLiveSlots() {
+            var map = new HashMap<String, String?>()
+            map.set("null", null)
+            for (i = 0 until 300) { map.set(i.toString(), "value") }
+            Assert.assertTrue(map.containsKey("null"))
+            Assert.assertTrue(map.get("null") == null)
+            Assert.assertTrue(map.containsValue(null))
+            Assert.assertTrue(map.remove("null"))
+            Assert.assertFalse(map.containsKey("null"))
+            map.set("null", null)
+            Assert.assertTrue(map.get("null") == null)
+            map.clear()
+            Assert.assertFalse(map.containsValue(null))
+        }
+
+        test hashSetIteratorAcceptsNonNullableBackingArray() {
+            var indexes: Int[] = [1]
+            var links: Int[] = [0]
+            var values: Int[] = [0]
+            var iterator = new HashSetIterator<Int>(indexes, links, values, 1)
+            Assert.assertTrue(iterator.hasNext())
+            Assert.assertEquals(0, iterator.next())
+            Assert.assertFalse(iterator.hasNext())
+        }
+
+        test hashSetArrayKeepsAnyBoxes() {
+            var set = new HashSet<Any>()
+            set.add(0)
+            set.add("text")
+            var values: Any[] = set.toArray()
+            Assert.assertEquals(2UI, values.length())
+            each (value in values) { Assert.assertTrue(set.has(value)) }
+        }
+
+        test hashSetKeepsZeroThroughReuseGrowthAndIteration() {
+            var set = new HashSet<Int>()
+            set.add(0)
+            Assert.assertTrue(set.has(0))
+            Assert.assertTrue(set.remove(0))
+            Assert.assertFalse(set.has(0))
+            set.add(0)
+            for (i = 1 until 400) { set.add(i) }
+            for (i = 1 until 200) { Assert.assertTrue(set.remove(i)) }
+            var count = 0
+            each (value in set) {
+                Assert.assertTrue(value == 0 || value >= 200)
+                count++
+            }
+            Assert.assertEquals(201, count)
+            var values: Int[] = set.toArray()
+            Assert.assertEquals(201UI, values.length())
+            each (value in values) { Assert.assertTrue(set.has(value)) }
+            set.clear()
+            Assert.assertTrue(set.isEmpty())
+            Assert.assertFalse(set.has(0))
+            set.add(0)
+            Assert.assertTrue(set.has(0))
+        }
+    }
+}

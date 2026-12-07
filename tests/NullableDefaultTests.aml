@@ -1,0 +1,95 @@
+namespace Tests {
+    enum Default957Enum {
+        first = 0
+        second = 1
+    }
+
+    struct Default957Point {
+        var x: Int
+    }
+
+    interface Default957Interface {
+        fun value(): Int
+    }
+
+    class Default957Value<T> {
+        fun zero(): T? { return default(T) }
+    }
+
+    class Default957Box<T> {
+        fun zero(): T? { return default(T) }
+
+        fun stored(): T? {
+            var slots: T?[] = new T?[1]
+            slots[0] = default(T)
+            return slots[0]
+        }
+
+        fun safely(): String? {
+            var d = default(T)
+            return d?.toString()
+        }
+
+        fun asserted(): String {
+            var d = default(T)
+            return d!!.toString()
+        }
+
+        fun coalesced(fallback: T): T {
+            var d = default(T)
+            return d ?? fallback
+        }
+
+        fun guarded(): String {
+            var d = default(T)
+            if (d != null) { return d.toString() }
+            return "null"
+        }
+    }
+
+    class NullableDefaultTests {
+        import Am.Tests
+
+        test genericDefaultsKeepTheirValues() {
+            var ints = new Default957Box<Int>()
+            Assert.assertEquals(0, ints.zero())
+            Assert.assertEquals(0, ints.stored())
+            Assert.assertEquals("0", ints.safely())
+            Assert.assertEquals("0", ints.asserted())
+            Assert.assertEquals(0, ints.coalesced(7))
+            Assert.assertEquals("0", ints.guarded())
+            Assert.assertTrue(new Default957Box<Bool>().zero() == false)
+            Assert.assertTrue(new Default957Box<Int?>().zero() == null)
+            var strings = new Default957Box<String>()
+            Assert.assertTrue(strings.zero() == null)
+            Assert.assertTrue(strings.stored() == null)
+            Assert.assertTrue(strings.safely() == null)
+            Assert.assertEquals("fallback", strings.coalesced("fallback"))
+            Assert.assertEquals("null", strings.guarded())
+            Assert.assertTrue(new Default957Box<String?>().zero() == null)
+        }
+
+        test concreteReferenceDefaultsAreNull() {
+            var text = default(String)
+            var array = default(Int[])
+            var callback = default(() => Int)
+            var iface = default(Default957Interface)
+            Assert.assertTrue(text == null)
+            Assert.assertTrue(array == null)
+            Assert.assertTrue(callback == null)
+            Assert.assertTrue(iface == null)
+        }
+
+        test concreteValueDefaultsStayNonNull() {
+            Assert.assertEquals(1, default(Int) + 1)
+            Assert.assertEquals(0, default(Default957Enum).getValue())
+            var p = default(Default957Point)
+            Assert.assertEquals(0, p.x)
+            p.x = 9
+            Assert.assertEquals(9, p.x)
+            var generic = new Default957Value<Default957Point>().zero()
+            Assert.assertTrue(generic != null)
+            Assert.assertEquals(0, generic!!.x)
+        }
+    }
+}
