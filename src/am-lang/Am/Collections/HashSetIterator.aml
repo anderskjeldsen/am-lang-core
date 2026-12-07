@@ -7,7 +7,7 @@ namespace Am.Collections {
     class HashSetIterator<T>(
         private var valueIndexes: Int[],
         private var nextIndexes: Int[],
-        private var values: T[],
+        private var values: T[]?,
         private var bucketSize: Int
     ) : Iterator<T> {
         import Am.Lang
@@ -15,7 +15,7 @@ namespace Am.Collections {
         private var slots: T?[]? = null
 
         static fun fromSlots<U>(valueIndexes: Int[], nextIndexes: Int[], slots: U?[]): HashSetIterator<U> {
-            var iterator = new HashSetIterator<U>(valueIndexes, nextIndexes, new U[0], valueIndexes.length())
+            var iterator = new HashSetIterator<U>(valueIndexes, nextIndexes, null, valueIndexes.length())
             iterator.slots = slots
             return iterator
         }
@@ -70,7 +70,7 @@ namespace Am.Collections {
             if (slots != null) {
                 return slots!![index]!!
             }
-            return this.values[index]
+            return this.values!![index]
         }
     }
 }

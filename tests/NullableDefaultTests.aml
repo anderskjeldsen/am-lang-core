@@ -17,6 +17,7 @@ namespace Tests {
     }
 
     class Default957Box<T> {
+        import Am.Collections
         fun zero(): T? { return default(T) }
 
         fun stored(): T? {
@@ -35,6 +36,28 @@ namespace Tests {
             return d!!.toString()
         }
 
+        fun assertedLocal(): String {
+            var d = default(T)
+            var x = d!!
+            var text = x.toString()
+            return text
+        }
+
+        fun directAssertion(): String {
+            var text = default(T)!!.toString()
+            return text
+        }
+
+        fun passDefault(): String { return this.take(default(T)) }
+
+        fun addDefault(): Int {
+            var values = new List<T>()
+            values.add(default(T))
+            return values.getSize()
+        }
+
+        fun take(value: T): String { return value.toString() }
+
         fun coalesced(fallback: T): T {
             var d = default(T)
             return d ?? fallback
@@ -42,7 +65,10 @@ namespace Tests {
 
         fun guarded(): String {
             var d = default(T)
-            if (d != null) { return d.toString() }
+            if (d != null) {
+                var text = d.toString()
+                return text
+            }
             return "null"
         }
     }
@@ -50,12 +76,33 @@ namespace Tests {
     class NullableDefaultTests {
         import Am.Tests
 
+        static fun takeString(value: String): Int { return value.length() as Int }
+
+        static fun throwsNullArgument(action: () => Int): Bool {
+            try {
+                action()
+            } catch (e: Exception) {
+                return e.toString().indexOf("NullArgumentError") >= 0
+            }
+            return false
+        }
+
+        test defaultArgumentsUseCheckedConversion() {
+            var strings = new Default957Box<String>()
+            Assert.assertTrue(NullableDefaultTests.throwsNullArgument(() => NullableDefaultTests.takeString(default(String))))
+            Assert.assertTrue(NullableDefaultTests.throwsNullArgument(() => strings.passDefault().length() as Int))
+            Assert.assertTrue(NullableDefaultTests.throwsNullArgument(() => strings.addDefault()))
+            Assert.assertEquals("0", new Default957Box<Int>().passDefault())
+        }
+
         test genericDefaultsKeepTheirValues() {
             var ints = new Default957Box<Int>()
             Assert.assertEquals(0, ints.zero())
             Assert.assertEquals(0, ints.stored())
             Assert.assertEquals("0", ints.safely())
             Assert.assertEquals("0", ints.asserted())
+            Assert.assertEquals("0", ints.assertedLocal())
+            Assert.assertEquals("0", ints.directAssertion())
             Assert.assertEquals(0, ints.coalesced(7))
             Assert.assertEquals("0", ints.guarded())
             Assert.assertTrue(new Default957Box<Bool>().zero() == false)
