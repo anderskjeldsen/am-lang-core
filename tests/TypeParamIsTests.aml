@@ -140,5 +140,81 @@ namespace Tests {
             Assert.assertEquals(4, new TpProbe<TpPoint>().chain())
             Assert.assertEquals(4, new TpProbe<TpColor>().chain())
         }
+
+        // #1009 round 2: `v is X` on a variable folds at compile time whenever
+        // v's static type decides it — the runtime results must match the fold
+        // table, in non-generic code too.
+        test staticIsFoldTableAtRuntime() {
+            var p = new StaticIsProbe()
+            Assert.assertEquals(1, p.stringIsObject("s"))
+            Assert.assertEquals(1, p.dogIsAnimal(new StDog()))
+            Assert.assertEquals(2, p.intIsString(5))
+            Assert.assertEquals(1, p.animalIsDog(new StDog()))
+            Assert.assertEquals(2, p.animalIsDog(new StAnimal()))
+            Assert.assertEquals(1, p.nullableStringIsObject("s"))
+            Assert.assertEquals(2, p.nullableStringIsObject(null))
+            Assert.assertEquals(1, p.anyIsInt(3))
+            Assert.assertEquals(2, p.anyIsInt("s"))
+            Assert.assertEquals(1, p.ifaceIsClass(new StWalker()))
+            Assert.assertEquals(2, p.ifaceIsClassNull(null))
+        }
+
+        // A folded-false first branch drops out of an else-if chain; the
+        // runtime test after it decides. A side effect in the tested
+        // expression runs exactly once.
+        test staticIsMixedChainAndSideEffect() {
+            var p = new StaticIsProbe()
+            Assert.assertEquals(2, p.chain(new StDog(), 1))
+            Assert.assertEquals(3, p.chain(new StAnimal(), 1))
+            StaticIsProbe.calls = 0
+            Assert.assertEquals(1, p.sideEffect())
+            Assert.assertEquals(1, StaticIsProbe.calls)
+        }
+    }
+
+    class StAnimal {}
+    class StDog : StAnimal {}
+    interface StWalkable {}
+    class StWalker : StWalkable {}
+
+    class StaticIsProbe {
+        static var calls: Int = 0
+        static fun bump(): Int {
+            StaticIsProbe.calls = StaticIsProbe.calls + 1
+            return 1
+        }
+        fun stringIsObject(s: String): Int {
+            if (s is Object) { return 1 } else { return 2 }
+        }
+        fun dogIsAnimal(d: StDog): Int {
+            if (d is StAnimal) { return 1 } else { return 2 }
+        }
+        fun intIsString(i: Int): Int {
+            if (i is String) { return 1 } else { return 2 }
+        }
+        fun animalIsDog(a: StAnimal): Int {
+            if (a is StDog) { return 1 } else { return 2 }
+        }
+        fun nullableStringIsObject(s: String?): Int {
+            if (s is Object) { return 1 } else { return 2 }
+        }
+        fun anyIsInt(x: Any): Int {
+            if (x is Int) { return 1 } else { return 2 }
+        }
+        fun ifaceIsClass(w: StWalkable): Int {
+            if (w is StWalker) { return 1 } else { return 2 }
+        }
+        fun ifaceIsClassNull(w: StWalkable?): Int {
+            if (w is StWalker) { return 1 } else { return 2 }
+        }
+        fun chain(a: StAnimal, i: Int): Int {
+            if (i is String) { return 1 }
+            else if (a is StDog) { return 2 }
+            else { return 3 }
+        }
+        fun sideEffect(): Int {
+            if (StaticIsProbe.bump() is String) { return -1 }
+            return StaticIsProbe.calls
+        }
     }
 }
