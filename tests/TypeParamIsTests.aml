@@ -1,0 +1,144 @@
+namespace Tests {
+
+    // #1009/#1006: `T is X` / `T is exact X` on a type parameter inside a
+    // function body is a compile-time constant per variant with the runtime
+    // `is` meaning. Each pattern is run across primitives, nullable
+    // primitives, String, String?, Any, an object, a struct and an enum.
+
+    class TpItem {
+        fun tag(): Int { return 1 }
+    }
+    struct TpPoint {
+        var x: Int
+    }
+    enum TpColor { red = 1 }
+
+    class TpProbe<T> {
+        // 1 when T is object-like, 0 otherwise.
+        fun isObject(): Int {
+            if (T is Object) { return 1 }
+            return 0
+        }
+        // 1 when T is Any (runtime `is` meaning: always true for Any itself).
+        fun isAny(): Int {
+            if (T is Any) { return 1 }
+            return 0
+        }
+        // 1 only when T is bound to exactly Any.
+        fun isExactAny(): Int {
+            if (T is exact Any) { return 1 }
+            return 0
+        }
+        // 1 only when T is bound to exactly Int (Int? is not exact Int).
+        fun isExactInt(): Int {
+            if (T is exact Int) { return 1 }
+            return 0
+        }
+        // runtime-`is` meaning: true for Int and Int? (a non-null Int? is an
+        // Int), false for others.
+        fun isInt(): Int {
+            if (T is Int) { return 1 }
+            return 0
+        }
+        // String? is object-like; exact String? is not exact String.
+        fun isExactString(): Int {
+            if (T is exact String) { return 1 }
+            return 0
+        }
+        // logical combination: object-like and not Any-exact.
+        fun logic(): Int {
+            if ((T is Object) && !(T is exact Any) || (T is exact Int)) { return 1 }
+            return 0
+        }
+        // while (T is X): constant false drops the loop body entirely.
+        fun loopCount(): Int {
+            var i = 0
+            while (T is exact Int) {
+                i = i + 1
+                if (i > 3) { break }
+            }
+            return i
+        }
+        // else-if chain: first constant-true branch wins.
+        fun chain(): Int {
+            if (T is exact Int) { return 1 }
+            else if (T is exact Any) { return 2 }
+            else if (T is Object) { return 3 }
+            else { return 4 }
+        }
+    }
+
+    class TypeParamIsTests {
+        import Am.Tests
+
+        test isObjectAcrossTypes() {
+            Assert.assertEquals(0, new TpProbe<Int>().isObject())
+            Assert.assertEquals(0, new TpProbe<Int?>().isObject())
+            Assert.assertEquals(0, new TpProbe<Long>().isObject())
+            Assert.assertEquals(0, new TpProbe<Bool>().isObject())
+            Assert.assertEquals(0, new TpProbe<Double>().isObject())
+            Assert.assertEquals(1, new TpProbe<String>().isObject())
+            Assert.assertEquals(1, new TpProbe<String?>().isObject())
+            Assert.assertEquals(0, new TpProbe<Any>().isObject())
+            Assert.assertEquals(1, new TpProbe<TpItem>().isObject())
+            Assert.assertEquals(0, new TpProbe<TpPoint>().isObject())
+            Assert.assertEquals(0, new TpProbe<TpColor>().isObject())
+        }
+
+        test isAnyIsAlwaysTrue() {
+            Assert.assertEquals(1, new TpProbe<Int>().isAny())
+            Assert.assertEquals(1, new TpProbe<String>().isAny())
+            Assert.assertEquals(1, new TpProbe<Any>().isAny())
+            Assert.assertEquals(1, new TpProbe<TpPoint>().isAny())
+        }
+
+        test exactAnyOnlyForAny() {
+            Assert.assertEquals(0, new TpProbe<Int>().isExactAny())
+            Assert.assertEquals(0, new TpProbe<String>().isExactAny())
+            Assert.assertEquals(1, new TpProbe<Any>().isExactAny())
+            Assert.assertEquals(0, new TpProbe<TpItem>().isExactAny())
+        }
+
+        test exactIntIsFalseForNullableInt() {
+            Assert.assertEquals(1, new TpProbe<Int>().isExactInt())
+            Assert.assertEquals(0, new TpProbe<Int?>().isExactInt())
+            Assert.assertEquals(0, new TpProbe<Long>().isExactInt())
+        }
+
+        test isIntForNullableInt() {
+            Assert.assertEquals(1, new TpProbe<Int>().isInt())
+            Assert.assertEquals(0, new TpProbe<Int?>().isInt())
+            Assert.assertEquals(0, new TpProbe<String>().isInt())
+        }
+
+        test exactStringVsNullable() {
+            Assert.assertEquals(1, new TpProbe<String>().isExactString())
+            Assert.assertEquals(0, new TpProbe<String?>().isExactString())
+        }
+
+        test logicalOperators() {
+            // Int: (false && ...) || true(exact Int) = 1. String: (true && true) || false = 1.
+            // Any: (false && !true) || false = 0. TpPoint: false || false = 0.
+            Assert.assertEquals(1, new TpProbe<Int>().logic())
+            Assert.assertEquals(1, new TpProbe<String>().logic())
+            Assert.assertEquals(0, new TpProbe<Any>().logic())
+            Assert.assertEquals(0, new TpProbe<TpPoint>().logic())
+        }
+
+        test whileLoopFolds() {
+            Assert.assertEquals(4, new TpProbe<Int>().loopCount())
+            Assert.assertEquals(0, new TpProbe<String>().loopCount())
+            Assert.assertEquals(0, new TpProbe<Any>().loopCount())
+        }
+
+        test elseIfChain() {
+            Assert.assertEquals(1, new TpProbe<Int>().chain())
+            Assert.assertEquals(2, new TpProbe<Any>().chain())
+            Assert.assertEquals(3, new TpProbe<String>().chain())
+            Assert.assertEquals(3, new TpProbe<TpItem>().chain())
+            Assert.assertEquals(4, new TpProbe<Int?>().chain())
+            Assert.assertEquals(4, new TpProbe<TpPoint>().chain())
+            Assert.assertEquals(4, new TpProbe<TpColor>().chain())
+        }
+    }
+}
