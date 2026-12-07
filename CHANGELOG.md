@@ -7,6 +7,14 @@ are issues in the private tracker.
 
 ## [0.18.0] - Unreleased
 
+### Added
+
+- **TypeParamIsTests exercise plain `if (T is X)` / `T is exact X` per variant** (2026-12-07, Redmine #1009, #1006). The full type matrix — Int, Int?, Long, Bool, Double, String, String?, Any, an object, a struct and an enum — for `is`, `is exact` and `is Any` on class and generic-method type parameters, in `if`/`else if` chains, `while` and `&&`/`||`/`!`. Core 2039/2039 under v1 and under V2.
+
+### Changed
+
+- **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
+
 ## [0.17.0] - 2026-12-05
 
 Changes since v0.16.0.
