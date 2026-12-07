@@ -1,0 +1,57 @@
+namespace Tests {
+    #reflect
+    class TypeDirectiveBox<T> {
+        #if T is Object
+        var referenceField: String = "reference"
+        var extra: Int = 10
+        #else
+        var valueField: Int = 20
+        #endif
+        var tail: Int = 1
+
+        fun kind(): Int {
+            #if T is Object
+            var result = this.extra
+            #else
+            var result = this.valueField
+            #endif
+            return result + this.tail
+        }
+    }
+
+    class TypeDirectiveObject {}
+    struct TypeDirectivePoint {
+        var x: Int
+    }
+    enum TypeDirectiveColor { red = 1 }
+
+    class TypeDirectiveTests {
+        import Am.Tests
+
+        test branchesUseTheConcreteTypeArgument() {
+            Assert.assertEquals(21, new TypeDirectiveBox<Int>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<Int?>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<Long>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<Bool>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<Double>().kind())
+            Assert.assertEquals(11, new TypeDirectiveBox<String>().kind())
+            Assert.assertEquals(11, new TypeDirectiveBox<String?>().kind())
+            Assert.assertEquals(11, new TypeDirectiveBox<TypeDirectiveObject>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<TypeDirectivePoint>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<TypeDirectiveColor>().kind())
+        }
+
+        test reflectionUsesTheSelectedLayout() {
+            var primitive = new TypeDirectiveBox<Int>().getClassRef().getProperties()
+            Assert.assertEquals(2UI, primitive.length())
+            Assert.assertEquals("valueField", primitive[0].getName())
+            Assert.assertEquals("tail", primitive[1].getName())
+
+            var reference = new TypeDirectiveBox<String>().getClassRef().getProperties()
+            Assert.assertEquals(3UI, reference.length())
+            Assert.assertEquals("referenceField", reference[0].getName())
+            Assert.assertEquals("extra", reference[1].getName())
+            Assert.assertEquals("tail", reference[2].getName())
+        }
+    }
+}
