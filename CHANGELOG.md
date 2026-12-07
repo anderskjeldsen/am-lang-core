@@ -11,6 +11,8 @@ are issues in the private tracker.
 
 - **TypeParamIsTests exercise plain `if (T is X)` / `T is exact X` per variant** (2026-12-07, Redmine #1009, #1006). The full type matrix — Int, Int?, Long, Bool, Double, String, String?, Any, an object, a struct and an enum — for `is`, `is exact` and `is Any` on class and generic-method type parameters, in `if`/`else if` chains, `while` and `&&`/`||`/`!`. Core 2039/2039 under v1 and under V2.
 
+- **TypeParamIsTests.StaticIsProbe runs the statically-known `v is X` fold table at runtime** (2026-12-07, Redmine #1009, round 2). Non-generic variables: `String is Object` and `Dog is Animal` fold true, `Int is String` folds false, `Animal is Dog` / `String? is Object` (null included) / `Any is Int` / interface-vs-class stay runtime; a mixed `else if` chain drops the folded-false first branch; a side effect in `f() is X` runs exactly once. Core 2058/2058 under v1 and V2.
+
 ### Changed
 
 - **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
