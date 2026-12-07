@@ -42,7 +42,11 @@ namespace Am.Collections {
         /**
          * The values themselves, indexed by slot.
          */
+        #if T is Object
         private var values: T?[] = new T?[0]
+        #else
+        private var values: T[] = new T[0]
+        #endif
         /**
          * Number of buckets, always a power of two; a value's bucket is its hash masked by (bucketSize - 1).
          */
@@ -65,7 +69,14 @@ namespace Am.Collections {
             if (this.valueIndexes.length() == 0) {
                 return false
             }
+            #if T is Object
             var hash = value.hash()
+            #else
+            var hash = 0UI
+            if (value != null) {
+                hash = value.hash()
+            }
+            #endif
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var valueIndex = this.valueIndexes[index] - 1
             var x = this.findEntry(valueIndex, value)
@@ -102,7 +113,11 @@ namespace Am.Collections {
             if (this.nextIndexes.length() == 0) {
                 this.bucketSize = 1024
                 this.nextIndexes = new Int[this.bucketSize]
+                #if T is Object
                 this.values = new T?[this.bucketSize]
+                #else
+                this.values = new T[this.bucketSize]
+                #endif
                 this.valueIndexes = new Int[this.bucketSize]
             }
 
@@ -121,7 +136,11 @@ namespace Am.Collections {
                 this.size = 0
 
                 this.nextIndexes = new Int[newBucketSize]
+                #if T is Object
                 this.values = new T?[newBucketSize]
+                #else
+                this.values = new T[newBucketSize]
+                #endif
                 this.valueIndexes = new Int[newBucketSize]
 
                 // Re-insert LIVE values only, by walking the old bucket chains. Freed slots
@@ -131,7 +150,11 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var vi = oldValueIndexes[b] - 1
                     while (vi > -1) {
+                        #if T is Object
                         this.privateSetValue(oldValues[vi]!!)
+                        #else
+                        this.privateSetValue(oldValues[vi])
+                        #endif
                         vi = oldNextIndexes[vi] - 1
                     }
                     b++
@@ -147,7 +170,14 @@ namespace Am.Collections {
          * @param value The value to insert
          */
         private fun privateSetValue(value: T) {
+            #if T is Object
             var hash = value.hash()
+            #else
+            var hash = 0UI
+            if (value != null) {
+                hash = value.hash()
+            }
+            #endif
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
 
             var valueIndex = this.valueIndexes[index] - 1 // index of values and next arrays
@@ -205,7 +235,14 @@ namespace Am.Collections {
             if (this.valueIndexes.length() == 0) {
                 return false
             }
+            #if T is Object
             var hash = value.hash()
+            #else
+            var hash = 0UI
+            if (value != null) {
+                hash = value.hash()
+            }
+            #endif
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var valueIndex = this.valueIndexes[index] - 1
             
@@ -260,7 +297,12 @@ namespace Am.Collections {
         private fun freeSlot(slot: Int) {
             this.nextIndexes[slot] = this.freeHead
             this.freeHead = slot + 1
+            #if T is Object
             this.values[slot] = null
+            #endif
+            #if T is Any
+            this.values[slot] = null
+            #endif
         }
 
         /**
@@ -290,9 +332,17 @@ namespace Am.Collections {
          */
         fun iterator(): Iterator<T> {
             if (this.valueIndexes.length() == 0) {
-                return HashSetIterator.fromSlots<T>(new Int[0], new Int[0], this.values)
+                #if T is Object
+                return new HashSetReferenceIterator<T>(new HashSetIterator<T?>(new Int[0], new Int[0], this.values, 0))
+                #else
+                return new HashSetIterator<T>(new Int[0], new Int[0], this.values, 0)
+                #endif
             }
-            return HashSetIterator.fromSlots<T>(this.valueIndexes, this.nextIndexes, this.values)
+            #if T is Object
+            return new HashSetReferenceIterator<T>(new HashSetIterator<T?>(this.valueIndexes, this.nextIndexes, this.values, this.bucketSize))
+            #else
+            return new HashSetIterator<T>(this.valueIndexes, this.nextIndexes, this.values, this.bucketSize)
+            #endif
         }
 
         /**
@@ -311,7 +361,11 @@ namespace Am.Collections {
             while(bucketIndex < this.bucketSize && arrIndex < this.size) {
                 var valueIndex = this.valueIndexes[bucketIndex] - 1
                 while((valueIndex > -1) && (arrIndex < this.size)) {
+                    #if T is Object
                     arr[arrIndex] = this.values[valueIndex]!!
+                    #else
+                    arr[arrIndex] = this.values[valueIndex]
+                    #endif
                     arrIndex++
                     valueIndex = this.nextIndexes[valueIndex] - 1
                 }
