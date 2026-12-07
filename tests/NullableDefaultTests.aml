@@ -214,6 +214,9 @@ namespace Tests {
             Assert.assertTrue(array == null)
             Assert.assertTrue(callback == null)
             Assert.assertTrue(iface == null)
+            Assert.assertTrue(new Default957Value<Int[]>().zero() == null)
+            Assert.assertTrue(new Default957Value<() => Int>().zero() == null)
+            Assert.assertTrue(new Default957Value<Default957Interface>().zero() == null)
         }
 
         test concreteValueDefaultsStayNonNull() {
