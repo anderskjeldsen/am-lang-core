@@ -111,6 +111,22 @@ namespace Tests {
         }
     }
 
+    class Default957Checks<T> {
+        fun equalsNull(): Bool { return default(T) == null }
+        fun differsFromNull(): Bool { return default(T) != null }
+
+        fun fromLambda(): T? {
+            var f = () => default(T)
+            return f()
+        }
+
+        fun lambdaValueIsNull(): Bool {
+            var f = () => default(T)
+            var value: T? = f()
+            return value == null
+        }
+    }
+
     class NullableDefaultTests {
         import Am.Tests
 
@@ -203,6 +219,31 @@ namespace Tests {
             Assert.assertTrue(maybeStrings.local() == null)
             Assert.assertTrue(maybeStrings.fieldValue() == null)
             Assert.assertTrue(maybeStrings.arrayValue() == null)
+        }
+
+        test directDefaultsCompareByNullability() {
+            var ints = new Default957Checks<Int>()
+            var longs = new Default957Checks<Long>()
+            var bools = new Default957Checks<Bool>()
+            var nullableInts = new Default957Checks<Int?>()
+            var strings = new Default957Checks<String>()
+            Assert.assertTrue(!ints.equalsNull() && ints.differsFromNull())
+            Assert.assertTrue(!longs.equalsNull() && longs.differsFromNull())
+            Assert.assertTrue(!bools.equalsNull() && bools.differsFromNull())
+            Assert.assertTrue(nullableInts.equalsNull() && !nullableInts.differsFromNull())
+            Assert.assertTrue(strings.equalsNull() && !strings.differsFromNull())
+        }
+
+        test lambdaDefaultsRetainNullFlags() {
+            var nullableInts = new Default957Checks<Int?>()
+            var ints = new Default957Checks<Int>()
+            var strings = new Default957Checks<String>()
+            Assert.assertTrue(nullableInts.fromLambda() == null)
+            Assert.assertTrue(nullableInts.lambdaValueIsNull())
+            Assert.assertEquals(0, ints.fromLambda())
+            Assert.assertTrue(!ints.lambdaValueIsNull())
+            Assert.assertTrue(strings.fromLambda() == null)
+            Assert.assertTrue(strings.lambdaValueIsNull())
         }
 
         test concreteReferenceDefaultsAreNull() {
