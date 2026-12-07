@@ -85,16 +85,16 @@ namespace Am.Collections {
             map.bucketSize = initialSize
             map.currentIndex = initialSize
             map.nextIndexes = new Int[initialSize]
-            #if K is Object
-            map.keys = new K?[initialSize]
-            #else
-            map.keys = new K[initialSize]
-            #endif
-            #if V is Object
-            map.values = new V?[initialSize]
-            #else
-            map.values = new V[initialSize]
-            #endif
+            if (K is Object) {
+                map.keys = new K?[initialSize]
+            } else {
+                map.keys = new K[initialSize]
+            }
+            if (V is Object) {
+                map.values = new V?[initialSize]
+            } else {
+                map.values = new V[initialSize]
+            }
             map.keyIndexes = new Int[initialSize * 2]
             return map
         }
@@ -123,16 +123,16 @@ namespace Am.Collections {
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
             if (entryIndex >= 0) {
-                #if V is Object
-                var value = this.values[entryIndex]
-                if (value is Object) {
-                    return value!!
+                if (V is Object) {
+                    var value = this.values[entryIndex]
+                    if (value is Object) {
+                        return value!!
+                    }
+                    // A live entry can hold null when V itself is nullable.
+                    return value
+                } else {
+                    return this.values[entryIndex]
                 }
-                // A live entry can hold null when V itself is nullable.
-                return value
-                #else
-                return this.values[entryIndex]
-                #endif
             }
             throw new KeyNotFoundException(key.toString())
         }
@@ -168,16 +168,16 @@ namespace Am.Collections {
                 // entries (plus 256 bucket heads) for their first binding.
                 this.bucketSize = 8
                 this.nextIndexes = new Int[this.bucketSize]
-                #if K is Object
-                this.keys = new K?[this.bucketSize]
-                #else
-                this.keys = new K[this.bucketSize]
-                #endif
-                #if V is Object
-                this.values = new V?[this.bucketSize]
-                #else
-                this.values = new V[this.bucketSize]
-                #endif
+                if (K is Object) {
+                    this.keys = new K?[this.bucketSize]
+                } else {
+                    this.keys = new K[this.bucketSize]
+                }
+                if (V is Object) {
+                    this.values = new V?[this.bucketSize]
+                } else {
+                    this.values = new V[this.bucketSize]
+                }
                 this.keyIndexes = new Int[this.bucketSize * 2]
                 this.currentIndex = this.bucketSize
             }
@@ -202,16 +202,16 @@ namespace Am.Collections {
                 this.freeHead = 0
 
                 this.nextIndexes = new Int[newBucketSize]
-                #if K is Object
-                this.keys = new K?[newBucketSize]
-                #else
-                this.keys = new K[newBucketSize]
-                #endif
-                #if V is Object
-                this.values = new V?[newBucketSize]
-                #else
-                this.values = new V[newBucketSize]
-                #endif
+                if (K is Object) {
+                    this.keys = new K?[newBucketSize]
+                } else {
+                    this.keys = new K[newBucketSize]
+                }
+                if (V is Object) {
+                    this.values = new V?[newBucketSize]
+                } else {
+                    this.values = new V[newBucketSize]
+                }
                 this.keyIndexes = new Int[newBucketSize * 2]
 
                 // Re-insert LIVE entries only, by walking the old bucket chains.
@@ -221,13 +221,12 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var ki = oldKeyIndexes[b] - 1
                     while (ki > -1) {
-                        #if K is Object
-                        var liveKey = oldKeys[ki]!!
-                        #else
-                        var liveKey = oldKeys[ki]
-                        #endif
                         var liveValue = oldValues[ki]
-                        this.privateSetKeyValue(liveKey, liveValue)
+                        if (K is Object) {
+                            this.privateSetKeyValue(oldKeys[ki]!!, liveValue)
+                        } else {
+                            this.privateSetKeyValue(oldKeys[ki], liveValue)
+                        }
                         ki = oldNextIndexes[ki] - 1
                     }
                     b++
@@ -343,18 +342,16 @@ namespace Am.Collections {
         private fun freeSlot(slot: Int) {
             this.nextIndexes[slot] = this.freeHead
             this.freeHead = slot + 1
-            #if K is Object
-            this.keys[slot] = null
-            #endif
-            #if V is Object
-            this.values[slot] = null
-            #endif
-            #if K is Any
-            this.keys[slot] = null
-            #endif
-            #if V is Any
-            this.values[slot] = null
-            #endif
+            if (K is Object) {
+                this.keys[slot] = null
+            } else if (K is exact Any) {
+                this.keys[slot] = null
+            }
+            if (V is Object) {
+                this.values[slot] = null
+            } else if (V is exact Any) {
+                this.values[slot] = null
+            }
         }
 
         /**
@@ -468,11 +465,11 @@ namespace Am.Collections {
             while (b < this.bucketSize) {
                 var ki = this.keyIndexes[b] - 1
                 while (ki > -1) {
-                    #if K is Object
-                    keyList.add(this.keys[ki]!!)
-                    #else
-                    keyList.add(this.keys[ki])
-                    #endif
+                    if (K is Object) {
+                        keyList.add(this.keys[ki]!!)
+                    } else {
+                        keyList.add(this.keys[ki])
+                    }
                     ki = this.nextIndexes[ki] - 1
                 }
                 b++

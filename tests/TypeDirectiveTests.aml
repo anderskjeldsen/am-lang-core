@@ -10,11 +10,12 @@ namespace Tests {
         var tail: Int = 1
 
         fun kind(): Int {
-            #if T is Object
-            var result = this.extra
-            #else
-            var result = this.valueField
-            #endif
+            var result = 0
+            if (T is Object) {
+                result = this.extra
+            } else {
+                result = this.valueField
+            }
             return result + this.tail
         }
     }
