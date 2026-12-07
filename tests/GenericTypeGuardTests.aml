@@ -148,6 +148,34 @@ namespace Tests {
         }
     }
 
+    class LateSiblingOnly<U>(var u: U) {
+        fun g(): Int { return 7 }
+    }
+
+    class LateSiblingBox<T>(var v: T) {
+        fun m(): Int {
+            if (v is String) {
+                var n = new LateSiblingOnly<T>(this.v)
+                return n.g()
+            }
+            return 0
+        }
+    }
+
+    class LateSiblingLate<X> {
+        fun go(x: X): Int { return new LateSiblingBox<X>(x).m() }
+    }
+
+    class InitSiblingBox<T>(var v: T) {
+        var r = 0
+        init {
+            if (v is String) {
+                var n = new LateSiblingOnly<T>(this.v)
+                this.r = n.g()
+            }
+        }
+    }
+
     class StringGuardBox<T>(var v: T) {
         var ran = 0
         fun probe(): Int {
@@ -256,6 +284,39 @@ namespace Tests {
             var f = new LambdaGuardBox<GuardOther>(new GuardOther())
             Assert.assertEquals(3, s.lam())
             Assert.assertEquals(-3, f.lam())
+        }
+
+        // #990 review round 3 (n9): the String sibling registers LATER, from
+        // Late<String>.go, after the Foo variant was already bound. The guarded
+        // branch must still render and run in the shared body.
+        test lateSiblingVariantRunsGuardedBranchOnlyWhereLiveFooFirst() {
+            var f = new LateSiblingBox<GuardOther>(new GuardOther())
+            var l = new LateSiblingLate<String>()
+            Assert.assertEquals(0, f.m())
+            Assert.assertEquals(7, l.go("s"))
+        }
+
+        test lateSiblingVariantRunsGuardedBranchOnlyWhereLiveStringFirst() {
+            var l = new LateSiblingLate<String>()
+            var f = new LateSiblingBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(7, l.go("s"))
+            Assert.assertEquals(0, f.m())
+        }
+
+        // #990 review round 3 (n6): the same body in an init block, bound as
+        // soon as the variant is registered.
+        test initBlockGuardedBranchRunsOnlyWhereLiveFooFirst() {
+            var f = new InitSiblingBox<GuardOther>(new GuardOther())
+            var s = new InitSiblingBox<String>("s")
+            Assert.assertEquals(0, f.r)
+            Assert.assertEquals(7, s.r)
+        }
+
+        test initBlockGuardedBranchRunsOnlyWhereLiveStringFirst() {
+            var s = new InitSiblingBox<String>("s")
+            var f = new InitSiblingBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(7, s.r)
+            Assert.assertEquals(0, f.r)
         }
 
         test genericCastsToAnyKeepRuntimeTypesAndPrimitiveTags() {
