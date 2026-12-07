@@ -16,9 +16,45 @@ namespace Tests {
         fun zero(): T? { return default(T) }
     }
 
+    class Default957Variant<T> {
+        var field: T
+
+        fun zero(): T { return default(T) }
+
+        fun local(): T {
+            var value: T = default(T)
+            return value
+        }
+
+        fun fieldValue(): T {
+            this.field = default(T)
+            return this.field
+        }
+
+        fun arrayValue(): T {
+            var slots: T[] = new T[1]
+            slots[0] = default(T)
+            return slots[0]
+        }
+    }
+
+    class Default957Plain<T> {
+        fun plain(): String {
+            var d = default(T)
+            return d.toString()
+        }
+    }
+
     class Default957Box<T> {
         import Am.Collections
+        var field: T?
         fun zero(): T? { return default(T) }
+
+        fun nullableField(): T? {
+            var value: T? = default(T)
+            this.field = value
+            return this.field
+        }
 
         fun stored(): T? {
             var slots: T?[] = new T?[1]
@@ -30,6 +66,8 @@ namespace Tests {
             var d = default(T)
             return d?.toString()
         }
+
+        fun safeDirect(): String? { return default(T)?.toString() }
 
         fun asserted(): String {
             var d = default(T)
@@ -99,7 +137,9 @@ namespace Tests {
             var ints = new Default957Box<Int>()
             Assert.assertEquals(0, ints.zero())
             Assert.assertEquals(0, ints.stored())
+            Assert.assertEquals("0", new Default957Plain<Int>().plain())
             Assert.assertEquals("0", ints.safely())
+            Assert.assertEquals("0", ints.safeDirect())
             Assert.assertEquals("0", ints.asserted())
             Assert.assertEquals("0", ints.assertedLocal())
             Assert.assertEquals("0", ints.directAssertion())
@@ -111,9 +151,58 @@ namespace Tests {
             Assert.assertTrue(strings.zero() == null)
             Assert.assertTrue(strings.stored() == null)
             Assert.assertTrue(strings.safely() == null)
+            Assert.assertTrue(strings.safeDirect() == null)
+            Assert.assertTrue(strings.nullableField() == null)
             Assert.assertEquals("fallback", strings.coalesced("fallback"))
             Assert.assertEquals("null", strings.guarded())
             Assert.assertTrue(new Default957Box<String?>().zero() == null)
+        }
+
+        static fun functionZero<T>(): T { return default(T) }
+
+        test defaultsUseTheConcreteVariantType() {
+            Assert.assertEquals(0, NullableDefaultTests.functionZero<Int>())
+            Assert.assertTrue(NullableDefaultTests.functionZero<Int?>() == null)
+            var ints = new Default957Variant<Int>()
+            Assert.assertEquals(0, ints.zero())
+            Assert.assertEquals(0, ints.local())
+            Assert.assertEquals(0, ints.fieldValue())
+            Assert.assertEquals(0, ints.arrayValue())
+            var longs = new Default957Variant<Long>()
+            Assert.assertEquals(0L, longs.zero())
+            Assert.assertEquals(0L, longs.local())
+            Assert.assertEquals(0L, longs.fieldValue())
+            Assert.assertEquals(0L, longs.arrayValue())
+            var bools = new Default957Variant<Bool>()
+            Assert.assertEquals(false, bools.zero())
+            Assert.assertEquals(false, bools.local())
+            Assert.assertEquals(false, bools.fieldValue())
+            Assert.assertEquals(false, bools.arrayValue())
+            var doubles = new Default957Variant<Double>()
+            Assert.assertEquals(0.0, doubles.zero())
+            Assert.assertEquals(0.0, doubles.local())
+            Assert.assertEquals(0.0, doubles.fieldValue())
+            Assert.assertEquals(0.0, doubles.arrayValue())
+            var points = new Default957Variant<Default957Point>()
+            Assert.assertEquals(0, points.zero().x)
+            Assert.assertEquals(0, points.local().x)
+            Assert.assertEquals(0, points.fieldValue().x)
+            Assert.assertEquals(0, points.arrayValue().x)
+            var enums = new Default957Variant<Default957Enum>()
+            Assert.assertEquals(0, enums.zero().getValue())
+            Assert.assertEquals(0, enums.local().getValue())
+            Assert.assertEquals(0, enums.fieldValue().getValue())
+            Assert.assertEquals(0, enums.arrayValue().getValue())
+            var maybeInts = new Default957Variant<Int?>()
+            Assert.assertTrue(maybeInts.zero() == null)
+            Assert.assertTrue(maybeInts.local() == null)
+            Assert.assertTrue(maybeInts.fieldValue() == null)
+            Assert.assertTrue(maybeInts.arrayValue() == null)
+            var maybeStrings = new Default957Variant<String?>()
+            Assert.assertTrue(maybeStrings.zero() == null)
+            Assert.assertTrue(maybeStrings.local() == null)
+            Assert.assertTrue(maybeStrings.fieldValue() == null)
+            Assert.assertTrue(maybeStrings.arrayValue() == null)
         }
 
         test concreteReferenceDefaultsAreNull() {
