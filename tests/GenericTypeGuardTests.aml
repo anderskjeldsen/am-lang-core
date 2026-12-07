@@ -106,6 +106,87 @@ namespace Tests {
         fun notString(): Bool { return !(v is String) }
     }
 
+    // #990: `v is Object` folds per variant — the guarded branch runs only in
+    // object variants, and is skipped entirely (not checked, not rendered) in
+    // the primitive ones.
+    class ObjectGuardBox<T>(var v: T) {
+        var ran = 0
+        fun probe(): String {
+            if (v is Object) {
+                this.ran = this.ran + 1
+                return "object"
+            }
+            return "primitive"
+        }
+    }
+
+    class ObjectGuardArrBox<T> {
+        var arr: T[] = new T[2]
+        var ran = 0
+        fun put(v: T) { this.arr[0] = v }
+        fun probe(): String {
+            var v = this.arr[0]
+            if (v is Object) {
+                this.ran = this.ran + 1
+                return "object"
+            }
+            return "primitive"
+        }
+    }
+
+    // #990 review round 2: a lambda in a branch dead for the shared body's
+    // representative but live for a sibling object variant (Box<Foo> dead,
+    // Box<String> live for `is String`) — the shared body must never be bound
+    // or rendered as dead while a sibling has the branch live.
+    class LambdaGuardBox<T>(var v: T) {
+        fun lam(): Int {
+            if (v is String) {
+                var f = () => (v as String).length()
+                return f()
+            }
+            return -3
+        }
+    }
+
+    class LateSiblingOnly<U>(var u: U) {
+        fun g(): Int { return 7 }
+    }
+
+    class LateSiblingBox<T>(var v: T) {
+        fun m(): Int {
+            if (v is String) {
+                var n = new LateSiblingOnly<T>(this.v)
+                return n.g()
+            }
+            return 0
+        }
+    }
+
+    class LateSiblingLate<X> {
+        fun go(x: X): Int { return new LateSiblingBox<X>(x).m() }
+    }
+
+    class InitSiblingBox<T>(var v: T) {
+        var r = 0
+        init {
+            if (v is String) {
+                var n = new LateSiblingOnly<T>(this.v)
+                this.r = n.g()
+            }
+        }
+    }
+
+    class StringGuardBox<T>(var v: T) {
+        var ran = 0
+        fun probe(): Int {
+            if (v is String) {
+                this.ran = this.ran + 1
+                return 1
+            }
+            return 0
+        }
+    }
+
     class GuardSharedBoxReverse<T>(var v: T) {
         fun matches(): Bool { return v is GuardSub }
         fun read(): Int {
@@ -175,6 +256,69 @@ namespace Tests {
             Assert.assertTrue(reverseBase.notString())
         }
 
+        // #990 review: Box<String> and Box<Foo> share one C body — the
+        // `is String` guard is kept at runtime and the branch runs only for
+        // the String variant.
+        test mixedObjectVariantsKeepRuntimeGuardForIsString() {
+            var strings = new StringGuardBox<String>("s")
+            var other = new StringGuardBox<GuardOther>(new GuardOther())
+            var ints = new StringGuardBox<Int>(7)
+            Assert.assertEquals(1, strings.probe())
+            Assert.assertEquals(0, other.probe())
+            Assert.assertEquals(0, ints.probe())
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(0, other.ran)
+            Assert.assertEquals(0, ints.ran)
+        }
+
+        // Both creation orders: the branch runs only in the String variant.
+        test lambdaInSharedBodyRunsOnlyWhereLiveFooFirst() {
+            var f = new LambdaGuardBox<GuardOther>(new GuardOther())
+            var s = new LambdaGuardBox<String>("abc")
+            Assert.assertEquals(-3, f.lam())
+            Assert.assertEquals(3, s.lam())
+        }
+
+        test lambdaInSharedBodyRunsOnlyWhereLiveStringFirst() {
+            var s = new LambdaGuardBox<String>("abc")
+            var f = new LambdaGuardBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(3, s.lam())
+            Assert.assertEquals(-3, f.lam())
+        }
+
+        // #990 review round 3 (n9): the String sibling registers LATER, from
+        // Late<String>.go, after the Foo variant was already bound. The guarded
+        // branch must still render and run in the shared body.
+        test lateSiblingVariantRunsGuardedBranchOnlyWhereLiveFooFirst() {
+            var f = new LateSiblingBox<GuardOther>(new GuardOther())
+            var l = new LateSiblingLate<String>()
+            Assert.assertEquals(0, f.m())
+            Assert.assertEquals(7, l.go("s"))
+        }
+
+        test lateSiblingVariantRunsGuardedBranchOnlyWhereLiveStringFirst() {
+            var l = new LateSiblingLate<String>()
+            var f = new LateSiblingBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(7, l.go("s"))
+            Assert.assertEquals(0, f.m())
+        }
+
+        // #990 review round 3 (n6): the same body in an init block, bound as
+        // soon as the variant is registered.
+        test initBlockGuardedBranchRunsOnlyWhereLiveFooFirst() {
+            var f = new InitSiblingBox<GuardOther>(new GuardOther())
+            var s = new InitSiblingBox<String>("s")
+            Assert.assertEquals(0, f.r)
+            Assert.assertEquals(7, s.r)
+        }
+
+        test initBlockGuardedBranchRunsOnlyWhereLiveStringFirst() {
+            var s = new InitSiblingBox<String>("s")
+            var f = new InitSiblingBox<GuardOther>(new GuardOther())
+            Assert.assertEquals(7, s.r)
+            Assert.assertEquals(0, f.r)
+        }
+
         test genericCastsToAnyKeepRuntimeTypesAndPrimitiveTags() {
             var value = new GuardSub()
             var base = new GuardSharedBox<GuardBase>(value)
@@ -233,6 +377,61 @@ namespace Tests {
             Assert.assertEquals(-1, ints.stringLength())
             Assert.assertEquals(-1, other.stringLength())
             Assert.assertEquals(1, strings.stringLength())
+        }
+
+        // #990: the `is Object` branch runs only where the variant is an
+        // object; in primitive variants it is skipped entirely.
+        test objectGuardRunsOnlyInObjectVariants() {
+            var ints = new ObjectGuardBox<Int>(7)
+            var intqs = new ObjectGuardBox<Int?>(null)
+            var longs = new ObjectGuardBox<Long>(7L)
+            var bools = new ObjectGuardBox<Bool>(true)
+            var strings = new ObjectGuardBox<String>("s")
+            var stringqs = new ObjectGuardBox<String?>(null)
+            var sub = new ObjectGuardBox<GuardSub>(new GuardSub())
+            var point: GuardPoint
+            point.x = 1
+            var points = new ObjectGuardBox<GuardPoint>(point)
+
+            Assert.assertEquals("primitive", ints.probe())
+            Assert.assertEquals("primitive", intqs.probe())
+            Assert.assertEquals("primitive", longs.probe())
+            Assert.assertEquals("primitive", bools.probe())
+            Assert.assertEquals("object", strings.probe())
+            // a null String? is not an Object at runtime
+            Assert.assertEquals("primitive", stringqs.probe())
+            Assert.assertEquals("object", sub.probe())
+            Assert.assertEquals("primitive", points.probe())
+
+            Assert.assertEquals(0, ints.ran)
+            Assert.assertEquals(0, intqs.ran)
+            Assert.assertEquals(0, longs.ran)
+            Assert.assertEquals(0, bools.ran)
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(0, stringqs.ran)
+            Assert.assertEquals(1, sub.ran)
+            Assert.assertEquals(0, points.ran)
+        }
+
+        // #990's repro shape: the guard reads through a `T[]` element.
+        test objectGuardThroughArrayElementRunsOnlyInObjectVariants() {
+            var ints = new ObjectGuardArrBox<Int>()
+            ints.put(7)
+            var intqs = new ObjectGuardArrBox<Int?>()
+            intqs.put(null)
+            var strings = new ObjectGuardArrBox<String>()
+            strings.put("s")
+            var sub = new ObjectGuardArrBox<GuardSub>()
+            sub.put(new GuardSub())
+
+            Assert.assertEquals("primitive", ints.probe())
+            Assert.assertEquals("primitive", intqs.probe())
+            Assert.assertEquals("object", strings.probe())
+            Assert.assertEquals("object", sub.probe())
+            Assert.assertEquals(0, ints.ran)
+            Assert.assertEquals(0, intqs.ran)
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(1, sub.ran)
         }
     }
 }
