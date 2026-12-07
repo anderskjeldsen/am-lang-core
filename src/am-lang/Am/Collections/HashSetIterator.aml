@@ -56,4 +56,15 @@ namespace Am.Collections {
             return item
         }
     }
+
+    /** Adapts nullable reference slots to the set's public iterator type. */
+    class HashSetReferenceIterator<T>(private var slots: HashSetIterator<T?>) : Iterator<T> {
+        fun hasNext(): Bool {
+            return this.slots.hasNext()
+        }
+
+        fun next(): T {
+            return this.slots.next()!!
+        }
+    }
 }
