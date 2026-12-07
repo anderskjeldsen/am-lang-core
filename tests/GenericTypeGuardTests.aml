@@ -112,7 +112,10 @@ namespace Tests {
     class ObjectGuardBox<T>(var v: T) {
         var ran = 0
         fun probe(): String {
-            if (v is Object) { this.ran = this.ran + 1; return "object" }
+            if (v is Object) {
+                this.ran = this.ran + 1
+                return "object"
+            }
             return "primitive"
         }
     }
@@ -123,7 +126,10 @@ namespace Tests {
         fun put(v: T) { this.arr[0] = v }
         fun probe(): String {
             var v = this.arr[0]
-            if (v is Object) { this.ran = this.ran + 1; return "object" }
+            if (v is Object) {
+                this.ran = this.ran + 1
+                return "object"
+            }
             return "primitive"
         }
     }
@@ -276,7 +282,8 @@ namespace Tests {
             Assert.assertEquals("primitive", longs.probe())
             Assert.assertEquals("primitive", bools.probe())
             Assert.assertEquals("object", strings.probe())
-            Assert.assertEquals("object", stringqs.probe())
+            // a null String? is not an Object at runtime
+            Assert.assertEquals("primitive", stringqs.probe())
             Assert.assertEquals("object", sub.probe())
             Assert.assertEquals("primitive", points.probe())
 
@@ -285,7 +292,7 @@ namespace Tests {
             Assert.assertEquals(0, longs.ran)
             Assert.assertEquals(0, bools.ran)
             Assert.assertEquals(1, strings.ran)
-            Assert.assertEquals(1, stringqs.ran)
+            Assert.assertEquals(0, stringqs.ran)
             Assert.assertEquals(1, sub.ran)
             Assert.assertEquals(0, points.ran)
         }
