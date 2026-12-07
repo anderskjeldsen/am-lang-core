@@ -106,6 +106,28 @@ namespace Tests {
         fun notString(): Bool { return !(v is String) }
     }
 
+    // #990: `v is Object` folds per variant — the guarded branch runs only in
+    // object variants, and is skipped entirely (not checked, not rendered) in
+    // the primitive ones.
+    class ObjectGuardBox<T>(var v: T) {
+        var ran = 0
+        fun probe(): String {
+            if (v is Object) { this.ran = this.ran + 1; return "object" }
+            return "primitive"
+        }
+    }
+
+    class ObjectGuardArrBox<T> {
+        var arr: T[] = new T[2]
+        var ran = 0
+        fun put(v: T) { this.arr[0] = v }
+        fun probe(): String {
+            var v = this.arr[0]
+            if (v is Object) { this.ran = this.ran + 1; return "object" }
+            return "primitive"
+        }
+    }
+
     class GuardSharedBoxReverse<T>(var v: T) {
         fun matches(): Bool { return v is GuardSub }
         fun read(): Int {
@@ -233,6 +255,60 @@ namespace Tests {
             Assert.assertEquals(-1, ints.stringLength())
             Assert.assertEquals(-1, other.stringLength())
             Assert.assertEquals(1, strings.stringLength())
+        }
+
+        // #990: the `is Object` branch runs only where the variant is an
+        // object; in primitive variants it is skipped entirely.
+        test objectGuardRunsOnlyInObjectVariants() {
+            var ints = new ObjectGuardBox<Int>(7)
+            var intqs = new ObjectGuardBox<Int?>(null)
+            var longs = new ObjectGuardBox<Long>(7L)
+            var bools = new ObjectGuardBox<Bool>(true)
+            var strings = new ObjectGuardBox<String>("s")
+            var stringqs = new ObjectGuardBox<String?>(null)
+            var sub = new ObjectGuardBox<GuardSub>(new GuardSub())
+            var point: GuardPoint
+            point.x = 1
+            var points = new ObjectGuardBox<GuardPoint>(point)
+
+            Assert.assertEquals("primitive", ints.probe())
+            Assert.assertEquals("primitive", intqs.probe())
+            Assert.assertEquals("primitive", longs.probe())
+            Assert.assertEquals("primitive", bools.probe())
+            Assert.assertEquals("object", strings.probe())
+            Assert.assertEquals("object", stringqs.probe())
+            Assert.assertEquals("object", sub.probe())
+            Assert.assertEquals("primitive", points.probe())
+
+            Assert.assertEquals(0, ints.ran)
+            Assert.assertEquals(0, intqs.ran)
+            Assert.assertEquals(0, longs.ran)
+            Assert.assertEquals(0, bools.ran)
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(1, stringqs.ran)
+            Assert.assertEquals(1, sub.ran)
+            Assert.assertEquals(0, points.ran)
+        }
+
+        // #990's repro shape: the guard reads through a `T[]` element.
+        test objectGuardThroughArrayElementRunsOnlyInObjectVariants() {
+            var ints = new ObjectGuardArrBox<Int>()
+            ints.put(7)
+            var intqs = new ObjectGuardArrBox<Int?>()
+            intqs.put(null)
+            var strings = new ObjectGuardArrBox<String>()
+            strings.put("s")
+            var sub = new ObjectGuardArrBox<GuardSub>()
+            sub.put(new GuardSub())
+
+            Assert.assertEquals("primitive", ints.probe())
+            Assert.assertEquals("primitive", intqs.probe())
+            Assert.assertEquals("object", strings.probe())
+            Assert.assertEquals("object", sub.probe())
+            Assert.assertEquals(0, ints.ran)
+            Assert.assertEquals(0, intqs.ran)
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(1, sub.ran)
         }
     }
 }
