@@ -127,6 +127,13 @@ namespace Tests {
         }
     }
 
+    class Default957Guard<T> {
+        fun guard(value: T): T {
+            if (value is Int) { return default(T) }
+            return value
+        }
+    }
+
     class NullableDefaultTests {
         import Am.Tests
 
@@ -219,6 +226,14 @@ namespace Tests {
             Assert.assertTrue(maybeStrings.local() == null)
             Assert.assertTrue(maybeStrings.fieldValue() == null)
             Assert.assertTrue(maybeStrings.arrayValue() == null)
+        }
+
+        test defaultInGenericTypeGuardUsesTheLiveBranch() {
+            Assert.assertEquals(0, new Default957Guard<Int>().guard(5))
+            Assert.assertEquals("v", new Default957Guard<String>().guard("v"))
+            var values: Int[] = [7]
+            var result = new Default957Guard<Int[]>().guard(values)
+            Assert.assertEquals(7, result[0])
         }
 
         test directDefaultsCompareByNullability() {
