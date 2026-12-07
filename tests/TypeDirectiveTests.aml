@@ -38,6 +38,7 @@ namespace Tests {
             Assert.assertEquals(11, new TypeDirectiveBox<String?>().kind())
             Assert.assertEquals(11, new TypeDirectiveBox<TypeDirectiveObject>().kind())
             Assert.assertEquals(21, new TypeDirectiveBox<TypeDirectivePoint>().kind())
+            Assert.assertEquals(21, new TypeDirectiveBox<TypeDirectivePoint?>().kind())
             Assert.assertEquals(21, new TypeDirectiveBox<TypeDirectiveColor>().kind())
         }
 

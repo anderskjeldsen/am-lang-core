@@ -1,0 +1,115 @@
+namespace Tests {
+    class DirectiveDependencyBase<T> {
+        #if T is String
+        var padding: Int = 100
+        #endif
+        var tail: Int = 2
+
+        #if T is String
+        fun choice(): Int { return this.padding }
+        #else
+        fun choice(): Int { return this.tail }
+        #endif
+    }
+
+    class DirectiveDependencyMiddle<T> : DirectiveDependencyBase<T> {
+        var middle: Int = 3
+    }
+
+    class DirectiveDependencyLeaf<T> : DirectiveDependencyMiddle<T> {
+        var leaf: Int = 4
+
+        fun setLeaf(value: Int) { this.leaf = value }
+
+        fun read(): Int {
+            return this.choice() + this.tail + this.middle + this.leaf
+        }
+    }
+
+    class DirectiveDependencyHolder<T> {
+        var inner: DirectiveDependencyBase<T> = new DirectiveDependencyBase<T>()
+
+        fun read(): Int { return this.inner.choice() + this.inner.tail }
+    }
+
+    class DirectiveDependencyOuter<T> {
+        var holder: DirectiveDependencyHolder<T> = new DirectiveDependencyHolder<T>()
+
+        fun read(): Int { return this.holder.read() }
+    }
+
+    class DirectiveDependencyFoo {}
+
+    interface DirectiveDependencyNamed {
+        fun name(): String
+    }
+
+    class DirectiveDependencyName<T> : DirectiveDependencyNamed {
+        #if T is Object
+        fun name(): String { return "reference" }
+        #else
+        fun name(): String { return "value" }
+        #endif
+    }
+
+    class DirectiveDependencyConcreteName : DirectiveDependencyName<Int> {}
+
+    class DirectiveDependencyNullable<T> {
+        #if T is Object
+        var values: T?[] = new T?[1]
+        #else
+        var values: T[] = new T[1]
+        #endif
+
+        fun store(value: T) { this.values[0] = value }
+        fun read(): T { return this.values[0] }
+    }
+
+    class DirectiveDependencyNullableHolder<T> {
+        var inner: DirectiveDependencyNullable<T> = new DirectiveDependencyNullable<T>()
+
+        fun read(): T { return this.inner.read() }
+    }
+
+    class DirectiveDependencyTests {
+        import Am.Tests
+
+        static fun mk<T>(): DirectiveDependencyBase<T> {
+            return new DirectiveDependencyBase<T>()
+        }
+
+        test derivedSlotsUseTheSelectedBaseLayout() {
+            var text = new DirectiveDependencyLeaf<String>()
+            var other = new DirectiveDependencyLeaf<DirectiveDependencyFoo>()
+            text.setLeaf(30)
+            other.setLeaf(31)
+            Assert.assertEquals(135, text.read())
+            Assert.assertEquals(38, other.read())
+        }
+
+        test fieldAndFactoryReferencesKeepConcreteLayouts() {
+            Assert.assertEquals(102, new DirectiveDependencyOuter<String>().read())
+            Assert.assertEquals(4, new DirectiveDependencyOuter<DirectiveDependencyFoo>().read())
+            Assert.assertEquals(100, DirectiveDependencyTests.mk<String>().choice())
+            Assert.assertEquals(2, DirectiveDependencyTests.mk<DirectiveDependencyFoo>().choice())
+        }
+
+        test conditionalMethodsImplementTheInterfaceInEachVariant() {
+            var reference: DirectiveDependencyNamed = new DirectiveDependencyName<String>()
+            var value: DirectiveDependencyNamed = new DirectiveDependencyName<Int>()
+            Assert.assertEquals("reference", reference.name())
+            Assert.assertEquals("value", value.name())
+            Assert.assertEquals("value", new DirectiveDependencyName<Int>().name())
+            var inherited: DirectiveDependencyNamed = new DirectiveDependencyConcreteName()
+            Assert.assertEquals("value", inherited.name())
+        }
+
+        test nullableReferenceDependencyKeepsDistinctBody() {
+            var text = new DirectiveDependencyNullableHolder<String>()
+            text.inner.store("stored")
+            var optional = new DirectiveDependencyNullableHolder<String?>()
+            Assert.assertEquals("stored", text.read())
+            Assert.assertTrue(optional.read() == null)
+        }
+    }
+}
