@@ -134,6 +134,17 @@ namespace Tests {
         }
     }
 
+    class StringGuardBox<T>(var v: T) {
+        var ran = 0
+        fun probe(): Int {
+            if (v is String) {
+                this.ran = this.ran + 1
+                return 1
+            }
+            return 0
+        }
+    }
+
     class GuardSharedBoxReverse<T>(var v: T) {
         fun matches(): Bool { return v is GuardSub }
         fun read(): Int {
@@ -201,6 +212,21 @@ namespace Tests {
             Assert.assertEquals(2, reverseString.kind())
             Assert.assertFalse(reverseString.notString())
             Assert.assertTrue(reverseBase.notString())
+        }
+
+        // #990 review: Box<String> and Box<Foo> share one C body — the
+        // `is String` guard is kept at runtime and the branch runs only for
+        // the String variant.
+        test mixedObjectVariantsKeepRuntimeGuardForIsString() {
+            var strings = new StringGuardBox<String>("s")
+            var other = new StringGuardBox<GuardOther>(new GuardOther())
+            var ints = new StringGuardBox<Int>(7)
+            Assert.assertEquals(1, strings.probe())
+            Assert.assertEquals(0, other.probe())
+            Assert.assertEquals(0, ints.probe())
+            Assert.assertEquals(1, strings.ran)
+            Assert.assertEquals(0, other.ran)
+            Assert.assertEquals(0, ints.ran)
         }
 
         test genericCastsToAnyKeepRuntimeTypesAndPrimitiveTags() {
