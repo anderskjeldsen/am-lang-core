@@ -34,8 +34,8 @@ namespace Tests {
             if (T is exact Int) { return 1 }
             return 0
         }
-        // runtime-`is` meaning: true for Int and Int? (a non-null Int? is an
-        // Int), false for others.
+        // 1 only for T = Int itself. T = Int? is NOT an Int here (a nullable
+        // binding never matches its non-null base), so Int? gives 0.
         fun isInt(): Int {
             if (T is Int) { return 1 }
             return 0
@@ -65,6 +65,34 @@ namespace Tests {
             else if (T is exact Any) { return 2 }
             else if (T is Object) { return 3 }
             else { return 4 }
+        }
+        // 1 only when T is bound to exactly Object (#1009 round 3: `exact`
+        // must force per-variant bodies when variants disagree).
+        fun isExactObject(): Int {
+            if (T is exact Object) { return 1 }
+            return 0
+        }
+    }
+
+    // #1009 round 3: a field or call result of type T carries the substituted
+    // nullability — T = String? makes `is Object` false, not always true.
+    class TpBox<T>(var v: T) {
+        fun get(): T { return this.v }
+        fun fieldIsObject(): Int {
+            if (this.v is Object) { return 1 }
+            return 0
+        }
+        fun callIsObject(): Int {
+            if (this.get() is Object) { return 1 }
+            return 0
+        }
+        // An array element of type T folds per the element type: T = Int is
+        // never a String, T = String is a runtime test.
+        fun arrayIsString(): Int {
+            var a = new T[1]
+            a[0] = this.v
+            if (a[0] is String) { return 1 }
+            return 0
         }
     }
 
@@ -170,6 +198,41 @@ namespace Tests {
             Assert.assertEquals(1, p.sideEffect())
             Assert.assertEquals(1, StaticIsProbe.calls)
         }
+
+        // #1009 round 3: `T is exact Object` is per-variant (Object -> 1,
+        // String -> 0); the body must not stay shared across disagreeing
+        // object variants.
+        test exactObjectIsPerVariant() {
+            Assert.assertEquals(1, new TpProbe<Object>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<String>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<TpItem>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<Any>().isExactObject())
+        }
+
+        // #1009 round 3: a field or call of type T with T = String? —
+        // `is Object` must be false (null is not an Object), not folded true.
+        test fieldAndCallOfTypeParamRespectNullability() {
+            Assert.assertEquals(0, new TpBox<String?>(null).fieldIsObject())
+            Assert.assertEquals(0, new TpBox<String?>(null).callIsObject())
+            Assert.assertEquals(1, new TpBox<String?>("a").fieldIsObject())
+            Assert.assertEquals(1, new TpBox<String?>("a").callIsObject())
+            Assert.assertEquals(1, new TpBox<String>("a").fieldIsObject())
+            Assert.assertEquals(0, new TpBox<Int>(1).fieldIsObject())
+        }
+
+        // #1009 round 3: `a[0] is String` with a: T[] folds per element type.
+        test arrayElementIsFoldsPerElementType() {
+            Assert.assertEquals(0, new TpBox<Int>(1).arrayIsString())
+            Assert.assertEquals(1, new TpBox<String>("a").arrayIsString())
+            Assert.assertEquals(0, new TpBox<Long>(1).arrayIsString())
+        }
+
+        // #1009 round 3: an unset object-array slot is null, so the runtime
+        // test is false and the else is NOT dropped (bind and render must
+        // agree on one decision).
+        test unsetObjectArraySlotTakesTheElse() {
+            Assert.assertEquals(2, new StaticIsProbe().unsetSlotElse())
+        }
     }
 
     class StAnimal {}
@@ -215,6 +278,10 @@ namespace Tests {
         fun sideEffect(): Int {
             if (StaticIsProbe.bump() is String) { return -1 }
             return StaticIsProbe.calls
+        }
+        fun unsetSlotElse(): Int {
+            var arr = new String[3]
+            if (arr[0] is String) { return 1 } else { return 2 }
         }
     }
 }
