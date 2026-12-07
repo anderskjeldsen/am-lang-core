@@ -15,6 +15,8 @@ are issues in the private tracker.
 
 - **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
 
+- **Core exercises per-variant generic defaults and hash collection storage** (2026-12-07, Redmine #957). Generic defaults retain the variant’s value type or existing nullable type. Reference defaults require nullable destinations. HashMap and HashSet use #992 conditional storage, with nullable slots cleared on removal in object variants and unboxed primitive arrays. The generic type guard regression covers dead String and array branches and the live Int branch. Checks passed: core 2,047/2,047 under each compiler and core v1-only 21/21.
+
 ## [0.17.0] - 2026-12-05
 
 Changes since v0.16.0.

@@ -1,0 +1,47 @@
+namespace Tests {
+    struct NullableArrayPoint {
+        var x: Int
+    }
+
+    class NullableArrayBox<T> {
+        var slots: T?[] = new T?[2]
+
+        fun put(x: T?) { this.slots[0] = x }
+        fun at(i: Int): T? { return this.slots[i] }
+    }
+
+    class GenericNullableArrayTests {
+        import Am.Tests
+
+        static fun checkSlot<T>(box: NullableArrayBox<T>, value: T) {
+            Assert.assertTrue(box.at(0) == null)
+            box.put(value)
+            Assert.assertTrue(box.at(0) != null)
+            Assert.assertEquals(value, box.at(0))
+            Assert.assertTrue(box.at(1) == null)
+            box.put(null)
+            Assert.assertTrue(box.at(0) == null)
+        }
+
+        test genericNullableArraysKeepNullSeparateFromZero() {
+            checkSlot<Int>(new NullableArrayBox<Int>(), 0)
+            checkSlot<Int?>(new NullableArrayBox<Int?>(), 0)
+            checkSlot<Long>(new NullableArrayBox<Long>(), 0L)
+            checkSlot<Bool>(new NullableArrayBox<Bool>(), false)
+            checkSlot<String>(new NullableArrayBox<String>(), "value")
+            checkSlot<String?>(new NullableArrayBox<String?>(), "value")
+        }
+
+        test genericNullableStructArrayPreservesNullSlots() {
+            var box = new NullableArrayBox<NullableArrayPoint>()
+            var point: NullableArrayPoint = { x: 0 }
+            Assert.assertTrue(box.at(0) == null)
+            box.put(point)
+            Assert.assertTrue(box.at(0) != null)
+            Assert.assertEquals(0, box.at(0)!!.x)
+            Assert.assertTrue(box.at(1) == null)
+            box.put(null)
+            Assert.assertTrue(box.at(0) == null)
+        }
+    }
+}
