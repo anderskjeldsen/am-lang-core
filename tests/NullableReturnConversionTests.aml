@@ -22,6 +22,25 @@ namespace Am.Lang.Tests {
         }
     }
 
+    class NullableValueReturn<T>(var value: T?) {
+        fun local(): T {
+            var copy: T? = this.value
+            return copy
+        }
+
+        fun nested(): T {
+            var outer: () => T = () => {
+                var inner: () => T = () => this.value
+                return inner()
+            }
+            return outer()
+        }
+
+        fun choose(flag: Bool, fallback: T): T {
+            return if (flag) fallback else this.value
+        }
+    }
+
     class NullableReturnChild(var text: String, var number: Int) {}
 
     class NullableReturnConversionTests {
@@ -95,6 +114,24 @@ namespace Am.Lang.Tests {
                 return 0
             })
             NullableReturnConversionTests.assertReturnThrows(() => NullableReturnConversionTests.point(null).x)
+        }
+
+        test genericValueReturnsKeepTheJoinedRepresentation() {
+            var present = new NullableValueReturn<Int>(0)
+            var absent = new NullableValueReturn<Int>(null)
+            var optional = new NullableValueReturn<Int?>(null)
+            Assert.assertEquals(0, present.choose(false, 3))
+            Assert.assertEquals(3, absent.choose(true, 3))
+            Assert.assertTrue(optional.choose(false, 3) == null)
+            NullableReturnConversionTests.assertReturnThrows(() => absent.choose(false, 3))
+
+            var point: ReturnPoint = { x: 8 }
+            Assert.assertEquals(8, new NullableValueReturn<ReturnPoint>(point).local().x)
+            NullableReturnConversionTests.assertReturnThrows(() => new NullableValueReturn<ReturnPoint>(null).local().x)
+            var optionalPoint = new NullableValueReturn<ReturnPoint?>(null)
+            Assert.assertTrue(optionalPoint.local() == null)
+            Assert.assertTrue(optionalPoint.nested() == null)
+            Assert.assertTrue(new NullableValueReturn<String?>(null).nested() == null)
         }
 
         test lambdaReturnsRespectTheDeclaredNullability() {
