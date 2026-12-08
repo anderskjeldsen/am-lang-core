@@ -881,15 +881,26 @@ function_result Am_Lang_Process_captureStdoutInDir_0(aobject * command, aobject 
 	}
 
 	// Build "<command> >am_cap_xxxx" — the user shell performs the redirect.
-	static char cs_cmd[1024];
+	// On the heap, not static: two tasks capturing at once (a server's worker
+	// threads) would write over each other's command line.
+	#define CS_CMD_SIZE 1024
+	char *cs_cmd = (char *) AllocVec(CS_CMD_SIZE, MEMF_ANY);
+	if (cs_cmd == NULL) {
+		if (cs_swapped) {
+			CurrentDir(cs_old_lock);
+			UnLock(cs_new_lock);
+		}
+		__throw_simple_exception("Out of memory", "in Am_Lang_Process_captureStdoutInDir_0", &__result);
+		goto __exit;
+	}
 	{
 		int p = 0;
 		const char *s = cmd_str;
-		while (*s != 0 && p < (int)(sizeof(cs_cmd) - 80)) { cs_cmd[p++] = *s++; }
+		while (*s != 0 && p < CS_CMD_SIZE - 80) { cs_cmd[p++] = *s++; }
 		cs_cmd[p++] = ' ';
 		cs_cmd[p++] = '>';
 		const char *t = (const char *) temp_path;
-		while (*t != 0 && p < (int)(sizeof(cs_cmd) - 1)) { cs_cmd[p++] = *t++; }
+		while (*t != 0 && p < CS_CMD_SIZE - 1) { cs_cmd[p++] = *t++; }
 		cs_cmd[p] = 0;
 	}
 
@@ -916,6 +927,8 @@ function_result Am_Lang_Process_captureStdoutInDir_0(aobject * command, aobject 
 		{ TAG_DONE,      0 },
 	};
 	SystemTagList((STRPTR) cs_cmd, cs_tags);
+	FreeVec(cs_cmd);
+	#undef CS_CMD_SIZE
 
 	// Read the relative temp file while cwd is still the working dir.
 	UBYTE *cs_buf = NULL;
