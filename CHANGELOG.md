@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **GenericLambdaReceiverTests cover captured `this` across generic class variants** (2026-12-08, Redmine #1016). The tests exercise nested lambdas, nullable and non-null type arguments, generic field and return values, and a generic method in a non-generic class. Core passed 2,089 tests under each compiler.
+
 - **R5TypeParamIsTests cover the round-7 review fixes at runtime** (2026-12-08, Redmine #1009). Every matrix row (String, String?, Int, Int?, Any, Any?, Dog, Dog?, struct, struct?, enum, enum?) now also asserts the full probe set inside a lambda (`lamAll()` equals the direct `all()`), and a new `memberAccessNamedLikeTypeParamIsAValueTest` pins `this.U is R5Dog` / `o.T is R5Dog` as value tests while bare `T is nullable` still folds per variant. Core 2083/2083 under v1 and V2.
 
 - **R5TypeParamIsTests cover the round-6 review fix for nullable structs** (2026-12-08, Redmine #1009). `T is R5Pt`, `T is exact R5Pt`, `#if T is R5Pt` and `#if T is exact R5Pt` are asserted true for both `R5Pt` and `R5Pt?` (V2 previously compared the `Struct<S>` box name and got them wrong). Core 2082/2082 under v1 and V2.
