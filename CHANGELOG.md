@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **R5TypeParamIsTests run the #1009 round-5 matrix at runtime** (2026-12-08, Redmine #1009). `is String`/`is Object`/`is Any`/`is Int`/`is Animal`/`is exact Animal`/`is exact Any`/`is nullable`/`is String && is nullable`/`#if T is nullable` across String, String?, Int, Int?, Any, Any? (via a nested generic), Dog, Dog?, a struct, a struct?, an enum and an enum?, plus a class used with both `Box<String>` and `Box<String?>` together and a `nullable`-as-identifier test. Core 2082/2082 under v1 and V2.
+
 - **TypeParamIsTests exercise plain `if (T is X)` / `T is exact X` per variant** (2026-12-07, Redmine #1009, #1006). The full type matrix — Int, Int?, Long, Bool, Double, String, String?, Any, an object, a struct and an enum — for `is`, `is exact` and `is Any` on class and generic-method type parameters, in `if`/`else if` chains, `while` and `&&`/`||`/`!`. Core 2039/2039 under v1 and under V2.
 
 - **TypeParamIsTests.StaticIsProbe runs the statically-known `v is X` fold table at runtime** (2026-12-07, Redmine #1009, round 2). Non-generic variables: `String is Object` and `Dog is Animal` fold true, `Int is String` folds false, `Animal is Dog` / `String? is Object` (null included) / `Any is Int` / interface-vs-class stay runtime; a mixed `else if` chain drops the folded-false first branch; a side effect in `f() is X` runs exactly once. Core 2058/2058 under v1 and V2.
@@ -18,6 +20,8 @@ are issues in the private tracker.
 - **TypeParamIsTests cover the #1009/#1006 round-3 review fixes at runtime** (2026-12-07, Redmine #1009, #1006). A field or call of type T with T = String? keeps its runtime null guard (null is not an Object), `a[0] is String` with `a: T[]` folds per element type (T = Int gives false), an unset object-array slot takes the `else` (bind and render agree), and `T is exact Object` is per variant (Object -> 1, String -> 0). The `isInt()` comment now matches its assertions (Int? gives 0). Core 2062/2062 under v1 and V2.
 
 ### Changed
+
+- **Type tests on HashMap/HashSet type parameters now ignore the nullability of the argument** (2026-12-08, Redmine #1009). Under rule 1 of round 5, `K is Object` / `V is Object` / `T is Object` are true for nullable reference arguments (e.g. `HashSet<String?>` now uses the object storage and reference iterator, as it already did for `String`), and `T is exact Any` is true for `Any?`, so `freeSlot` clears the slot there too. `Int?` against `is Object` is still false (primitives are not object-like either way). Behaviour is unchanged at runtime; core 2082/2082 under v1 and V2.
 
 - **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
 
