@@ -1,0 +1,263 @@
+namespace Tests {
+
+    // #1009 round 5: a type test on a type parameter ignores the nullability
+    // of T (`String?` tests like `String`, `Int?` like `Int`), and the new
+    // `T is nullable` reports the written nullability. Each pattern is run
+    // across String, String?, Int, Int?, Any, Any? (via a nested generic),
+    // an object, a nullable object, a struct, a nullable struct, an enum and
+    // a nullable enum.
+
+    class R5Animal {}
+    class R5Dog : R5Animal {}
+    struct R5Pt {
+        var x: Int
+    }
+    enum R5Color { red = 1 }
+
+    class R5Box<T>(var v: T) {
+        fun isString(): Int { if (T is String) { return 1 } return 0 }
+        fun isObject(): Int { if (T is Object) { return 1 } return 0 }
+        fun isAny(): Int { if (T is Any) { return 1 } return 0 }
+        fun isInt(): Int { if (T is Int) { return 1 } return 0 }
+        fun isAnimal(): Int { if (T is R5Animal) { return 1 } return 0 }
+        fun exactAnimal(): Int { if (T is exact R5Animal) { return 1 } return 0 }
+        fun exactAny(): Int { if (T is exact Any) { return 1 } return 0 }
+        fun isNullable(): Int { if (T is nullable) { return 1 } return 0 }
+        fun strAndNullable(): Int { if (T is String && T is nullable) { return 1 } return 0 }
+        fun notNullable(): Int { if (!(T is nullable)) { return 1 } return 0 }
+        #if T is nullable
+        fun dirNullable(): Int { return 1 }
+        #else
+        fun dirNullable(): Int { return 0 }
+        #endif
+    }
+
+    // Any? cannot be written directly (`Any?` is redundant), so reach it
+    // through a nested generic: R5Box<U?> with U = Any.
+    class R5Wrap<U> {
+        fun probe(): R5Box<U?> { return new R5Box<U?>(null) }
+    }
+
+    class R5IdentProbe<T> {
+        fun nullable(): Int { return 7 }
+        fun f(nullable: Int): Int {
+            var nullable2 = nullable + this.nullable()
+            return nullable2
+        }
+    }
+
+    class R5TypeParamIsTests {
+        import Am.Tests
+
+        static fun mkPt(): R5Pt? {
+            var p: R5Pt = { x: 1 }
+            return p
+        }
+
+        test stringMatrix() {
+            var s = new R5Box<String>("a")
+            Assert.assertEquals(1, s.isString())
+            Assert.assertEquals(1, s.isObject())
+            Assert.assertEquals(1, s.isAny())
+            Assert.assertEquals(0, s.isInt())
+            Assert.assertEquals(0, s.isAnimal())
+            Assert.assertEquals(0, s.exactAnimal())
+            Assert.assertEquals(0, s.exactAny())
+            Assert.assertEquals(0, s.isNullable())
+            Assert.assertEquals(0, s.strAndNullable())
+            Assert.assertEquals(1, s.notNullable())
+            Assert.assertEquals(0, s.dirNullable())
+        }
+
+        test nullableStringMatrix() {
+            // String? behaves like String in every type test; only `is nullable` differs.
+            var sq = new R5Box<String?>(null)
+            Assert.assertEquals(1, sq.isString())
+            Assert.assertEquals(1, sq.isObject())
+            Assert.assertEquals(1, sq.isAny())
+            Assert.assertEquals(0, sq.isInt())
+            Assert.assertEquals(0, sq.isAnimal())
+            Assert.assertEquals(0, sq.exactAnimal())
+            Assert.assertEquals(0, sq.exactAny())
+            Assert.assertEquals(1, sq.isNullable())
+            Assert.assertEquals(1, sq.strAndNullable())
+            Assert.assertEquals(0, sq.notNullable())
+            Assert.assertEquals(1, sq.dirNullable())
+        }
+
+        test intMatrix() {
+            var i = new R5Box<Int>(1)
+            Assert.assertEquals(0, i.isString())
+            Assert.assertEquals(0, i.isObject())
+            Assert.assertEquals(1, i.isAny())
+            Assert.assertEquals(1, i.isInt())
+            Assert.assertEquals(0, i.isAnimal())
+            Assert.assertEquals(0, i.exactAnimal())
+            Assert.assertEquals(0, i.exactAny())
+            Assert.assertEquals(0, i.isNullable())
+            Assert.assertEquals(0, i.strAndNullable())
+            Assert.assertEquals(1, i.notNullable())
+            Assert.assertEquals(0, i.dirNullable())
+        }
+
+        test nullableIntMatrix() {
+            // Int? tests like Int under rule 1.
+            var iq = new R5Box<Int?>(null)
+            Assert.assertEquals(0, iq.isString())
+            Assert.assertEquals(0, iq.isObject())
+            Assert.assertEquals(1, iq.isAny())
+            Assert.assertEquals(1, iq.isInt())
+            Assert.assertEquals(0, iq.isAnimal())
+            Assert.assertEquals(0, iq.exactAnimal())
+            Assert.assertEquals(0, iq.exactAny())
+            Assert.assertEquals(1, iq.isNullable())
+            Assert.assertEquals(0, iq.strAndNullable())
+            Assert.assertEquals(0, iq.notNullable())
+            Assert.assertEquals(1, iq.dirNullable())
+        }
+
+        test anyMatrix() {
+            // Any is wider than Object, so `is Object` is false; `is Any` is true.
+            var a = new R5Box<Any>(1)
+            Assert.assertEquals(0, a.isString())
+            Assert.assertEquals(0, a.isObject())
+            Assert.assertEquals(1, a.isAny())
+            Assert.assertEquals(0, a.isInt())
+            Assert.assertEquals(0, a.isAnimal())
+            Assert.assertEquals(0, a.exactAnimal())
+            Assert.assertEquals(1, a.exactAny())
+            Assert.assertEquals(0, a.isNullable())
+            Assert.assertEquals(0, a.strAndNullable())
+            Assert.assertEquals(1, a.notNullable())
+            Assert.assertEquals(0, a.dirNullable())
+        }
+
+        test nullableAnyMatrix() {
+            // T = Any? (via U? with U = Any): `is exact Any` is true, `is nullable` is true.
+            var aq = new R5Wrap<Any>().probe()
+            Assert.assertEquals(0, aq.isString())
+            Assert.assertEquals(0, aq.isObject())
+            Assert.assertEquals(1, aq.isAny())
+            Assert.assertEquals(0, aq.isInt())
+            Assert.assertEquals(0, aq.isAnimal())
+            Assert.assertEquals(0, aq.exactAnimal())
+            Assert.assertEquals(1, aq.exactAny())
+            Assert.assertEquals(1, aq.isNullable())
+            Assert.assertEquals(0, aq.strAndNullable())
+            Assert.assertEquals(0, aq.notNullable())
+            Assert.assertEquals(1, aq.dirNullable())
+        }
+
+        test dogMatrix() {
+            var d = new R5Box<R5Dog>(new R5Dog())
+            Assert.assertEquals(0, d.isString())
+            Assert.assertEquals(1, d.isObject())
+            Assert.assertEquals(1, d.isAny())
+            Assert.assertEquals(0, d.isInt())
+            Assert.assertEquals(1, d.isAnimal())
+            Assert.assertEquals(0, d.exactAnimal())
+            Assert.assertEquals(0, d.exactAny())
+            Assert.assertEquals(0, d.isNullable())
+            Assert.assertEquals(0, d.strAndNullable())
+            Assert.assertEquals(1, d.notNullable())
+            Assert.assertEquals(0, d.dirNullable())
+        }
+
+        test nullableDogMatrix() {
+            // Subtypes still count for `is` when T is nullable: Dog? is R5Animal.
+            var dq = new R5Box<R5Dog?>(null)
+            Assert.assertEquals(0, dq.isString())
+            Assert.assertEquals(1, dq.isObject())
+            Assert.assertEquals(1, dq.isAny())
+            Assert.assertEquals(0, dq.isInt())
+            Assert.assertEquals(1, dq.isAnimal())
+            Assert.assertEquals(0, dq.exactAnimal())
+            Assert.assertEquals(0, dq.exactAny())
+            Assert.assertEquals(1, dq.isNullable())
+            Assert.assertEquals(0, dq.strAndNullable())
+            Assert.assertEquals(0, dq.notNullable())
+            Assert.assertEquals(1, dq.dirNullable())
+        }
+
+        test structMatrix() {
+            var p: R5Pt = { x: 1 }
+            var b = new R5Box<R5Pt>(p)
+            Assert.assertEquals(0, b.isString())
+            Assert.assertEquals(0, b.isObject())
+            Assert.assertEquals(1, b.isAny())
+            Assert.assertEquals(0, b.isInt())
+            Assert.assertEquals(0, b.isAnimal())
+            Assert.assertEquals(0, b.exactAnimal())
+            Assert.assertEquals(0, b.exactAny())
+            Assert.assertEquals(0, b.isNullable())
+            Assert.assertEquals(0, b.strAndNullable())
+            Assert.assertEquals(1, b.notNullable())
+            Assert.assertEquals(0, b.dirNullable())
+        }
+
+        test nullableStructMatrix() {
+            var b = new R5Box<R5Pt?>(R5TypeParamIsTests.mkPt())
+            Assert.assertEquals(0, b.isString())
+            Assert.assertEquals(0, b.isObject())
+            Assert.assertEquals(1, b.isAny())
+            Assert.assertEquals(0, b.isInt())
+            Assert.assertEquals(0, b.isAnimal())
+            Assert.assertEquals(0, b.exactAnimal())
+            Assert.assertEquals(0, b.exactAny())
+            Assert.assertEquals(1, b.isNullable())
+            Assert.assertEquals(0, b.strAndNullable())
+            Assert.assertEquals(0, b.notNullable())
+            Assert.assertEquals(1, b.dirNullable())
+        }
+
+        test enumMatrix() {
+            var c = new R5Box<R5Color>(R5Color.red)
+            Assert.assertEquals(0, c.isString())
+            Assert.assertEquals(0, c.isObject())
+            Assert.assertEquals(1, c.isAny())
+            Assert.assertEquals(0, c.isInt())
+            Assert.assertEquals(0, c.isAnimal())
+            Assert.assertEquals(0, c.exactAnimal())
+            Assert.assertEquals(0, c.exactAny())
+            Assert.assertEquals(0, c.isNullable())
+            Assert.assertEquals(0, c.strAndNullable())
+            Assert.assertEquals(1, c.notNullable())
+            Assert.assertEquals(0, c.dirNullable())
+        }
+
+        test nullableEnumMatrix() {
+            var c = new R5Box<R5Color?>(null)
+            Assert.assertEquals(0, c.isString())
+            Assert.assertEquals(0, c.isObject())
+            Assert.assertEquals(1, c.isAny())
+            Assert.assertEquals(0, c.isInt())
+            Assert.assertEquals(0, c.isAnimal())
+            Assert.assertEquals(0, c.exactAnimal())
+            Assert.assertEquals(0, c.exactAny())
+            Assert.assertEquals(1, c.isNullable())
+            Assert.assertEquals(0, c.strAndNullable())
+            Assert.assertEquals(0, c.notNullable())
+            Assert.assertEquals(1, c.dirNullable())
+        }
+
+        test boxUsedWithStringAndNullableStringTogether() {
+            // `T is nullable` disagrees between String and String?, so the
+            // class gets concrete per-variant bodies; both must be correct.
+            var s = new R5Box<String>("a")
+            var sq = new R5Box<String?>(null)
+            Assert.assertEquals(0, s.isNullable())
+            Assert.assertEquals(1, sq.isNullable())
+            Assert.assertEquals(0, s.strAndNullable())
+            Assert.assertEquals(1, sq.strAndNullable())
+            Assert.assertEquals(0, s.dirNullable())
+            Assert.assertEquals(1, sq.dirNullable())
+        }
+
+        test nullableStaysAnOrdinaryIdentifier() {
+            // `nullable` is special only directly after `is`.
+            var nullable = 3
+            var box = new R5IdentProbe<Int>()
+            Assert.assertEquals(10, box.f(nullable))
+        }
+    }
+}

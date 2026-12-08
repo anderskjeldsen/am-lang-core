@@ -34,13 +34,13 @@ namespace Tests {
             if (T is exact Int) { return 1 }
             return 0
         }
-        // 1 only for T = Int itself. T = Int? is NOT an Int here (a nullable
-        // binding never matches its non-null base), so Int? gives 0.
+        // 1 for T = Int and T = Int? — #1009 round 5: a type test on a type
+        // parameter ignores T's nullability, so Int? tests like Int.
         fun isInt(): Int {
             if (T is Int) { return 1 }
             return 0
         }
-        // String? is object-like; exact String? is not exact String.
+        // #1009 round 5: String? tests like String, so it IS exact String.
         fun isExactString(): Int {
             if (T is exact String) { return 1 }
             return 0
@@ -127,21 +127,24 @@ namespace Tests {
             Assert.assertEquals(0, new TpProbe<TpItem>().isExactAny())
         }
 
-        test exactIntIsFalseForNullableInt() {
+        test exactIntIsTrueForNullableInt() {
+            // #1009 round 5: nullability of T is ignored — Int? is exact Int.
             Assert.assertEquals(1, new TpProbe<Int>().isExactInt())
-            Assert.assertEquals(0, new TpProbe<Int?>().isExactInt())
+            Assert.assertEquals(1, new TpProbe<Int?>().isExactInt())
             Assert.assertEquals(0, new TpProbe<Long>().isExactInt())
         }
 
         test isIntForNullableInt() {
+            // #1009 round 5: Int? tests like Int.
             Assert.assertEquals(1, new TpProbe<Int>().isInt())
-            Assert.assertEquals(0, new TpProbe<Int?>().isInt())
+            Assert.assertEquals(1, new TpProbe<Int?>().isInt())
             Assert.assertEquals(0, new TpProbe<String>().isInt())
         }
 
         test exactStringVsNullable() {
+            // #1009 round 5: nullability of T is ignored — String? is exact String.
             Assert.assertEquals(1, new TpProbe<String>().isExactString())
-            Assert.assertEquals(0, new TpProbe<String?>().isExactString())
+            Assert.assertEquals(1, new TpProbe<String?>().isExactString())
         }
 
         test logicalOperators() {
@@ -164,7 +167,7 @@ namespace Tests {
             Assert.assertEquals(2, new TpProbe<Any>().chain())
             Assert.assertEquals(3, new TpProbe<String>().chain())
             Assert.assertEquals(3, new TpProbe<TpItem>().chain())
-            Assert.assertEquals(4, new TpProbe<Int?>().chain())
+            Assert.assertEquals(1, new TpProbe<Int?>().chain()) // round 5: exact Int is true for Int?
             Assert.assertEquals(4, new TpProbe<TpPoint>().chain())
             Assert.assertEquals(4, new TpProbe<TpColor>().chain())
         }
