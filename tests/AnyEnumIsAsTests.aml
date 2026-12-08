@@ -89,6 +89,7 @@ namespace Tests {
             var a: Any = AeColor.blue
             Assert.assertTrue(a is AeColor)
             Assert.assertFalse(a is AeOther)
+            Assert.assertFalse(a is Int)
         }
 
         test asColorReturnsTheValue() {
@@ -201,7 +202,7 @@ namespace Tests {
             var a: Any = AeColor.blue
             Assert.assertEquals("2", a.toString())
             Assert.assertEquals(2, a as Int)
-            Assert.assertTrue(a is Int)
+            Assert.assertFalse(a is Int)
             var s: Any = AeSigned.down
             Assert.assertEquals("-3", s.toString())
         }

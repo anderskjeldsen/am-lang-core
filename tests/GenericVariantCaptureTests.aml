@@ -53,8 +53,7 @@ namespace Am.Lang.Tests {
                     var isNull = local == null
                     var isString = local is String
                     var isColor = local is CaptureColor
-                    var isInt = false
-                    if (!isColor) { isInt = local is Int }
+                    var isInt = local is Int
                     var isPoint = local is CapturePoint
                     var selectedPresent = true
                     if (K is nullable) {
@@ -77,8 +76,20 @@ namespace Am.Lang.Tests {
         }
     }
 
+    class CaptureEnumIsBox<T>(var value: T) {
+        fun check(): () => String {
+            var local = value
+            return () => "${local is Int},${local is CaptureColor}"
+        }
+    }
+
     class GenericVariantCaptureTests {
         import Am.Tests
+
+        test inferredGenericCaptureKeepsEnumIdentity() {
+            var check = new CaptureEnumIsBox<CaptureColor>(CaptureColor.blue).check()
+            Assert.assertEquals("false,true", check())
+        }
 
         test genericCaptureDispatchesToConcreteType() {
             var strings = new CaptureHashBox<String>("abc")
