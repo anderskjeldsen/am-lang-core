@@ -1,0 +1,36 @@
+namespace Tests {
+    struct GenericLiteralPoint {
+        var x: Int
+    }
+
+    class GenericLiteralBox<T>(var value: T) {
+        fun replace(next: T) { this.value = next }
+        fun reset() { this.value = { x: 2 } }
+    }
+
+    class GenericStructLiteralRuntimeTests {
+        import Am.Tests
+
+        static fun identity<T>(value: T): T { return value }
+        static fun fallback<T>(value: T, example: T): T { return value }
+
+        test literalUsesTheSpecializedParameter() {
+            var box = new GenericLiteralBox<GenericLiteralPoint>({ x: 5 })
+            Assert.assertEquals(5, box.value.x)
+            box.replace({ x: 4 })
+            Assert.assertEquals(4, box.value.x)
+            box.reset()
+            Assert.assertEquals(2, box.value.x)
+            var explicit = GenericStructLiteralRuntimeTests.identity<GenericLiteralPoint>({ x: 3 })
+            Assert.assertEquals(3, explicit.x)
+            var example: GenericLiteralPoint = { x: 7 }
+            var inferred = GenericStructLiteralRuntimeTests.fallback({ x: 6 }, example)
+            Assert.assertEquals(6, inferred.x)
+        }
+
+        test literalBoxesForNullableStruct() {
+            var box = new GenericLiteralBox<GenericLiteralPoint?>({ x: 9 })
+            Assert.assertEquals(9, box.value!!.x)
+        }
+    }
+}

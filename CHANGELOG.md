@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime coverage for struct literals in generic instantiations** (2026-12-08, Redmine #1040). Tests exercise constructors, methods, assignment, explicit and inferred function arguments, and boxing a nullable struct destination.
+
 - **Inferred generic lambda parameters preserve values and nulls** (2026-12-08, Redmine #1023 review). Core tests exercise nullable and plain primitives and enums, nullable references and structs, plus lambda parameters in generic functions. Four focused runtime tests passed under v1 and V2.
 
 - **Runtime tests detect generic lambda return-type leakage** (2026-12-08, Redmine #1023 review). The same lambda sites run with mixed primitive, reference and nullable variants, and verify results from method calls, fields, nested lambdas, captured member calls and a generic list. All three focused tests passed under v1 and V2.
