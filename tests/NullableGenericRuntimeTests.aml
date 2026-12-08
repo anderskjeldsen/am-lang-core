@@ -18,6 +18,10 @@ namespace Tests {
     class NgBox<T>(var v: T) {
         fun get(): T { return v }
         fun sum(): Int { return v.x + v.y }
+        fun echo(d: T): String {
+            if (d == null) { return "null" }
+            return "nn"
+        }
     }
 
     class NgAnyBox<T>(var v: T) {
@@ -58,6 +62,13 @@ namespace Tests {
         import Am.Tests
 
         static fun ngId<T>(v: T): T { return v }
+
+        static fun ngGive<T>(v: T): T { return v }
+
+        static fun ngMkPoint(): NgPoint? {
+            var p: NgPoint = { x: 1, y: 2 }
+            return p
+        }
 
         // #1012: getOrNull on a missing key is null in every form, also when
         // V itself is a nullable primitive (V? = Int?? = Int?).
@@ -238,6 +249,39 @@ namespace Tests {
                 msg2 = e.message
             }
             Assert.assertEquals("Null reference: ", msg2)
+        }
+
+        // #1014 round 3 (review p10): a null `S?` VARIABLE passed to a `T`
+        // parameter with T = S? must not be converted to non-null
+        // (NullArgumentError) — ctor arg, method param, field assignment and
+        // return through T all accept it, as in v1.
+        test nullStructVarIntoTypeParamSlots() {
+            var np: NgPoint? = null
+            var b = new NgBox<NgPoint?>(np)
+            Assert.assertTrue(b.get() == null)
+            Assert.assertEquals("null", b.echo(np))
+            var pp: NgPoint? = NullableGenericRuntimeTests.ngMkPoint()
+            Assert.assertEquals("nn", b.echo(pp))
+            b.v = np
+            Assert.assertTrue(b.v == null)
+            var r = NullableGenericRuntimeTests.ngGive<NgPoint?>(np)
+            Assert.assertTrue(r == null)
+        }
+
+        // The same with a nullable primitive and a nullable enum argument.
+        test nullPrimitiveAndEnumVarsIntoTypeParamArg() {
+            var ni: Int? = null
+            var bi = new NgAnyBox<Int?>(ni)
+            Assert.assertTrue(bi.get() == null)
+            var ri = NullableGenericRuntimeTests.ngId<Int?>(ni)
+            Assert.assertTrue(ri == null)
+            Assert.assertEquals(-4, NullableGenericRuntimeTests.ngId<Int?>(ni) ?? -4)
+            var ne: NgColor? = null
+            var be = new NgAnyBox<NgColor?>(ne)
+            Assert.assertTrue(be.get() == null)
+            var re = NullableGenericRuntimeTests.ngId<NgColor?>(ne)
+            Assert.assertTrue(re == null)
+            Assert.assertTrue(NullableGenericRuntimeTests.ngId<NgColor?>(NgColor.red) == NgColor.red)
         }
 
         test nestedGenericReceiverNullMemberThrows() {
