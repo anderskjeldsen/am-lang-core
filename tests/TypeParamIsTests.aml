@@ -98,7 +98,7 @@ namespace Tests {
 
     // #1009 round 9 (review qj): `T is X` inside a member call's arguments
     // and inside a lambda passed to a method is still a type-parameter test.
-    class TpArgs<T> {
+    class TpArgs<T>(var v: T) {
         fun id(b: Bool): Bool { return b }
         fun run(f: () => Int): Int { return f() }
         fun argIsObject(): Int {
@@ -121,7 +121,7 @@ namespace Tests {
 
     // #1009 round 9 (review qm): a method's own type parameter is visible
     // inside a lambda in that method, instance and static.
-    class TpMethod<T> {
+    class TpMethod<T>(var v: T) {
         fun m<U>(u: U): String {
             var f: () => String = () => {
                 var r = ""
