@@ -1,0 +1,25 @@
+namespace Am.Lang.Tests {
+    enum ExtensionReceiverColor { red = 1 }
+    enum ExtensionReceiverSize { big = 2 }
+
+    class EnumExtensionReceiverTests {
+        import Am.Tests
+
+        ext fun score(n: Int): Int { return n + 100 }
+        ext fun score(n: Long): Int { return 110 }
+        ext fun score(n: Byte): Int { return 120 }
+        ext fun score(c: ExtensionReceiverColor): Int { return 200 }
+        ext fun score(s: ExtensionReceiverSize): Int { return 300 }
+
+        test extensionsUseTheDeclaredReceiverType() {
+            var n = 7
+            var large = 7L
+            var small: Byte = 7
+            Assert.assertEquals(107, n.score())
+            Assert.assertEquals(110, large.score())
+            Assert.assertEquals(120, small.score())
+            Assert.assertEquals(200, ExtensionReceiverColor.red.score())
+            Assert.assertEquals(300, ExtensionReceiverSize.big.score())
+        }
+    }
+}
