@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Inferred generic lambda parameters preserve values and nulls** (2026-12-08, Redmine #1023 review). Core tests exercise nullable and plain primitives and enums, nullable references and structs, plus lambda parameters in generic functions. Four focused runtime tests passed under v1 and V2.
+
 - **Runtime tests detect generic lambda return-type leakage** (2026-12-08, Redmine #1023 review). The same lambda sites run with mixed primitive, reference and nullable variants, and verify results from method calls, fields, nested lambdas, captured member calls and a generic list. All three focused tests passed under v1 and V2.
 
 - **Regression tests cover nullable generic stores and callback results** (2026-12-08, Redmine #1018, #1019, #1020, #1023 review). Tests check null tags for primitive and enum fields, callback return nullability through a local, parameter and call result, and exact lambda member resolution through nested captures and `this`. The inference test also covers different caller variants and an inherited generic argument. All 10 focused tests passed under v1 and V2.

@@ -1,0 +1,106 @@
+namespace Tests {
+    enum LambdaParameterColor {
+        red = 1
+        blue = 2
+    }
+
+    struct LambdaParameterPoint { var x: Int }
+
+    class LambdaParameterBox<T>(var value: T) {
+        fun expression(): T {
+            var p = (x: T) => x
+            var result = p(this.value)
+            return result
+        }
+
+        fun block(): T {
+            var p = (x: T) => { return x }
+            var result = p(this.value)
+            return result
+        }
+
+        fun expressionIsNull(): Bool {
+            var p = (x: T) => x
+            var result = p(this.value)
+            return result == null
+        }
+    }
+
+    class GenericLambdaParameterVariantTests {
+        import Am.Tests
+
+        static fun throughFunction<T>(value: T): T {
+            var p = (x: T) => x
+            var result = p(value)
+            return result
+        }
+
+        static fun blockThroughFunction<T>(value: T): T {
+            var p = (x: T) => {
+                var copy = x
+                return copy
+            }
+            var result = p(value)
+            return result
+        }
+
+        test nullableAndPlainPrimitiveParametersReturnTheirValues() {
+            var missing = new LambdaParameterBox<Int?>(null)
+            var zero = new LambdaParameterBox<Int?>(0)
+            var number = new LambdaParameterBox<Int>(-5)
+            var off = new LambdaParameterBox<Bool?>(false)
+            var missingBool = new LambdaParameterBox<Bool?>(null)
+            Assert.assertTrue(missing.expressionIsNull())
+            Assert.assertTrue(missing.expression() == null)
+            Assert.assertTrue(missing.block() == null)
+            Assert.assertFalse(zero.expressionIsNull())
+            Assert.assertEquals(0, zero.expression()!!)
+            Assert.assertEquals(0, zero.block()!!)
+            Assert.assertEquals(-5, number.expression())
+            Assert.assertEquals(-5, number.block())
+            Assert.assertEquals(false, off.expression()!!)
+            Assert.assertEquals(false, off.block()!!)
+            Assert.assertTrue(missingBool.expression() == null)
+            Assert.assertTrue(missingBool.block() == null)
+        }
+
+        test nullableAndPlainEnumParametersReturnTheirValues() {
+            var missing = new LambdaParameterBox<LambdaParameterColor?>(null)
+            var red = new LambdaParameterBox<LambdaParameterColor?>(LambdaParameterColor.red)
+            var blue = new LambdaParameterBox<LambdaParameterColor>(LambdaParameterColor.blue)
+            Assert.assertTrue(missing.expressionIsNull())
+            Assert.assertTrue(missing.expression() == null)
+            Assert.assertTrue(missing.block() == null)
+            Assert.assertFalse(red.expressionIsNull())
+            Assert.assertEquals(LambdaParameterColor.red, red.expression()!!)
+            Assert.assertEquals(LambdaParameterColor.red, red.block()!!)
+            Assert.assertEquals(LambdaParameterColor.blue, blue.expression())
+            Assert.assertEquals(LambdaParameterColor.blue, blue.block())
+        }
+
+        test nullableObjectAndStructParametersReturnTheirValues() {
+            var point: LambdaParameterPoint = { x: 42 }
+            var presentPoint = new LambdaParameterBox<LambdaParameterPoint?>(point)
+            var missingPoint = new LambdaParameterBox<LambdaParameterPoint?>(null)
+            var text = new LambdaParameterBox<String?>("text")
+            var missingText = new LambdaParameterBox<String?>(null)
+            Assert.assertEquals(42, presentPoint.expression()!!.x)
+            Assert.assertEquals(42, presentPoint.block()!!.x)
+            Assert.assertTrue(missingPoint.expression() == null)
+            Assert.assertTrue(missingPoint.block() == null)
+            Assert.assertEquals("text", text.expression()!!)
+            Assert.assertEquals("text", text.block()!!)
+            Assert.assertTrue(missingText.expression() == null)
+            Assert.assertTrue(missingText.block() == null)
+        }
+
+        test genericFunctionLambdaParametersPreserveNullAndZero() {
+            Assert.assertTrue(GenericLambdaParameterVariantTests.throughFunction<Int?>(null) == null)
+            Assert.assertTrue(GenericLambdaParameterVariantTests.blockThroughFunction<Int?>(null) == null)
+            Assert.assertEquals(0, GenericLambdaParameterVariantTests.throughFunction<Int?>(0)!!)
+            Assert.assertEquals(0, GenericLambdaParameterVariantTests.blockThroughFunction<Int?>(0)!!)
+            Assert.assertEquals(-5, GenericLambdaParameterVariantTests.throughFunction<Int>(-5))
+            Assert.assertEquals(false, GenericLambdaParameterVariantTests.blockThroughFunction<Bool?>(false)!!)
+        }
+    }
+}
