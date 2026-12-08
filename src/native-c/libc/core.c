@@ -1248,8 +1248,22 @@ static bool __amlc_releasable_root(aobject * const o) {
 
 #endif
 
+static void __amlc_release_heap_body(aisolate * const iso);
+
+// See core.h: heap_ending spans the whole release, mark and sweep included.
 void __amlc_release_heap(void) {
     aisolate * const iso = __amlc_isolate();
+    iso->heap_ending = true;
+    __amlc_release_heap_body(iso);
+    iso->heap_ending = false;
+}
+
+bool __amlc_heap_ending(void) {
+    aisolate * const iso = __amlc_isolate();
+    return iso != NULL && iso->heap_ending;
+}
+
+static void __amlc_release_heap_body(aisolate * const iso) {
     __mark_root_objects();
     __sweep_unmarked_objects();
 #ifndef AMLC_RELEASE_HEAP_ON_EXIT
