@@ -1,0 +1,87 @@
+namespace Am.Lang.Tests {
+    struct CapturePoint { var x: Int }
+    enum CaptureColor {
+        red = 0
+        blue = 1
+    }
+
+    class CaptureHashBox<K>(var value: K) {
+        fun hashParameter(k: K): UInt {
+            var f = () => k.hash()
+            return f()
+        }
+
+        fun hashLocal(k: K): UInt {
+            var local: K = k
+            var f: () => UInt = () => {
+                var nested = () => local.hash()
+                return nested()
+            }
+            return f()
+        }
+    }
+
+    class CaptureBox<K>(var value: K) {
+        fun flags(k: K, fallback: K): String {
+            var local: K = k
+            var f: () => String = () => {
+                var nested: () => String = () => {
+                    var isNull = local == null
+                    var isString = local is String
+                    var isColor = local is CaptureColor
+                    var isInt = false
+                    if (!isColor) { isInt = local is Int }
+                    var isPoint = local is CapturePoint
+                    var selectedPresent = true
+                    if (K is nullable) {
+                        var selected: K = local ?? fallback
+                        selectedPresent = selected != null
+                    }
+                    return "${isNull},${isString},${isInt},${isPoint},${isColor},${selectedPresent}"
+                }
+                return nested()
+            }
+            return f()
+        }
+
+        fun point(k: K): Int {
+            var f: () => Int = () => {
+                if (K is CapturePoint) { return k!!.x }
+                return 0
+            }
+            return f()
+        }
+    }
+
+    class GenericVariantCaptureTests {
+        import Am.Tests
+
+        test genericCaptureDispatchesToConcreteType() {
+            var strings = new CaptureHashBox<String>("abc")
+            Assert.assertEquals("abc".hash(), strings.hashParameter("abc"))
+            Assert.assertEquals("abc".hash(), strings.hashLocal("abc"))
+            var ints = new CaptureHashBox<Int>(42)
+            Assert.assertEquals((42).hash(), ints.hashParameter(42))
+            Assert.assertEquals((42).hash(), ints.hashLocal(42))
+        }
+
+        test nestedCapturesKeepNullabilityAndRepresentation() {
+            var point: CapturePoint = { x: 8 }
+            Assert.assertEquals("false,true,false,false,false,true", new CaptureBox<String>("abc").flags("abc", "xyz"))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<String?>(null).flags(null, "xyz"))
+            Assert.assertEquals("false,false,true,false,false,true", new CaptureBox<Int>(0).flags(0, 8))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<Int?>(null).flags(null, 8))
+            Assert.assertEquals("false,false,false,true,false,true", new CaptureBox<CapturePoint>(point).flags(point, point))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<CapturePoint?>(null).flags(null, point))
+            Assert.assertEquals("false,false,false,false,true,true", new CaptureBox<CaptureColor>(CaptureColor.red).flags(CaptureColor.red, CaptureColor.blue))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<CaptureColor?>(null).flags(null, CaptureColor.blue))
+            Assert.assertEquals("true,false,false,false,false,false", new CaptureBox<Int?>(null).flags(null, null))
+            Assert.assertEquals("false,true,false,false,false,true", new CaptureBox<String?>("abc").flags("abc", null))
+            Assert.assertEquals("false,false,true,false,false,true", new CaptureBox<Int?>(0).flags(0, null))
+            Assert.assertEquals("false,false,false,true,false,true", new CaptureBox<CapturePoint?>(point).flags(point, null))
+            Assert.assertEquals("false,false,false,false,true,true", new CaptureBox<CaptureColor?>(CaptureColor.red).flags(CaptureColor.red, null))
+            Assert.assertEquals(8, new CaptureBox<CapturePoint>(point).point(point))
+            Assert.assertEquals(8, new CaptureBox<CapturePoint?>(point).point(point))
+        }
+    }
+}

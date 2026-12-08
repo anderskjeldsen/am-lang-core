@@ -1,0 +1,64 @@
+namespace Am.Lang.Tests {
+    struct InferencePoint { var x: Int }
+    enum InferenceColor { red = 0 }
+
+    class InferenceBox<T>(var value: T) {
+        fun kind(): Bool { return T is nullable }
+        fun direct(): Bool { return GenericVariantInferenceTests.describe(this) }
+        fun viaLambda(): Bool {
+            var f: () => Bool = () => GenericVariantInferenceTests.describe(this)
+            return f()
+        }
+    }
+
+    class InferenceReceiver<T>(var field: InferenceBox<T>) {
+        import Am.Collections
+        fun viaField(): Bool { return GenericVariantInferenceTests.describe(this.field) }
+        fun getField(): InferenceBox<T> { return this.field }
+        fun viaLocal(): Bool {
+            var local: InferenceBox<T> = this.field
+            return GenericVariantInferenceTests.describe(local)
+        }
+        fun viaCall(): Bool { return GenericVariantInferenceTests.describe(this.getField()) }
+        fun viaOtherVariant(other: InferenceBox<Int>): Bool {
+            return GenericVariantInferenceTests.describe(other)
+        }
+        fun viaParameter(items: List<T>): Bool {
+            var f: () => Bool = () => GenericVariantInferenceTests.describeList(items)
+            return f()
+        }
+    }
+
+    class GenericVariantInferenceTests {
+        import Am.Collections
+        import Am.Tests
+
+        static fun describe<U>(box: InferenceBox<U>): Bool { return box.kind() }
+        static fun describeList<U>(items: List<U>): Bool { return U is nullable }
+
+        test infersExactArgumentsInGenericBodies() {
+            var plain = new InferenceBox<Int>(1)
+            var optional = new InferenceBox<Int?>(1)
+            Assert.assertFalse(plain.direct())
+            Assert.assertFalse(plain.viaLambda())
+            Assert.assertTrue(optional.direct())
+            Assert.assertTrue(optional.viaLambda())
+            var receiver = new InferenceReceiver<Int?>(optional)
+            Assert.assertTrue(receiver.viaField())
+            Assert.assertTrue(receiver.viaLocal())
+            Assert.assertTrue(receiver.viaCall())
+            Assert.assertFalse(receiver.viaOtherVariant(plain))
+            Assert.assertTrue(receiver.viaParameter(new List<Int?>()))
+        }
+
+        test infersNullableArgumentsAcrossRepresentations() {
+            Assert.assertFalse(new InferenceBox<String>("x").viaLambda())
+            Assert.assertTrue(new InferenceBox<String?>(null).viaLambda())
+            var point: InferencePoint = { x: 1 }
+            Assert.assertFalse(new InferenceBox<InferencePoint>(point).viaLambda())
+            Assert.assertTrue(new InferenceBox<InferencePoint?>(null).viaLambda())
+            Assert.assertFalse(new InferenceBox<InferenceColor>(InferenceColor.red).viaLambda())
+            Assert.assertTrue(new InferenceBox<InferenceColor?>(null).viaLambda())
+        }
+    }
+}

@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Generic inference and capture regression tests cover exact variant arguments** (2026-12-08, Redmine #1019, #1023). Static call inference is exercised through the enclosing instance, field, local, parameter and call result. Lambda tests cover generic parameter and local captures through nested calls, field reads, null assertions, coalescing and type checks on reference, primitive, struct and enum variants. Core under v1 passed 2,124 tests.
+
 - **NestedCoalesceTests cover nullable primitive and reference fallbacks** (2026-12-08, Redmine #1016). The tests cover the generic lambda regression and two cases that already failed on compiler-next, nested coalescing outside lambdas and a captured plain nullable primitive fallback. They assert each null combination for `Int?` locals and also cover a non-null final fallback, `Long?`, `Bool?`, `String?`, and generic field reads. Core passed 2,105 tests under each compiler.
 
 - **GenericLambdaReceiverTests cover coalescing, null assertions, and more exact receiver variants** (2026-12-08, Redmine #1016). The tests cover nullable primitive field and local operands with a captured fallback, a non-null fallback, and nullable references. They also check null assertions, nested nullable type arguments, and separate class and method arguments. Core passed 2,096 tests under each compiler.
