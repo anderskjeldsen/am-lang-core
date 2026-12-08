@@ -1,0 +1,99 @@
+namespace Tests {
+    class LambdaResultVariantBox<T>(var value: T) {
+        import Am.Collections
+
+        fun get(): T { return this.value }
+
+        fun viaCall(): String {
+            var f = () => this.get()
+            var result = f()
+            if (result == null) { return "null" }
+            return "${result!!}"
+        }
+
+        fun viaField(): String {
+            var f = () => this.value
+            var result = f()
+            if (result == null) { return "null" }
+            return "${result!!}"
+        }
+
+        fun viaNested(): String {
+            var outer = () => () => this.get()
+            var inner = outer()
+            var result = inner()
+            if (result == null) { return "null" }
+            return "${result!!}"
+        }
+
+        fun listElementIsNull(): Bool {
+            var f = () => new List<T>()
+            var list = f()
+            list.add(this.value)
+            return list.get(0) == null
+        }
+    }
+
+    class LambdaResultMemberBox<T> {
+        fun show(value: T): String {
+            var f = () => value.getValue()
+            return f().toString()
+        }
+    }
+
+    class LambdaResultIntMember(var value: Int) {
+        fun getValue(): Int { return this.value }
+    }
+
+    class LambdaResultSecondMember(var value: Int) {
+        fun getValue(): Int { return this.value }
+    }
+
+    class LambdaResultThirdMember(var value: Int) {
+        fun getValue(): Int { return this.value }
+    }
+
+    class GenericLambdaResultVariantTests {
+        import Am.Tests
+
+        test primitiveResultsUseTheirOwnVariant() {
+            var a = new LambdaResultVariantBox<Int>(-5)
+            var b = new LambdaResultVariantBox<Long>(7000000000L)
+            var c = new LambdaResultVariantBox<Bool>(true)
+            Assert.assertEquals("-5", a.viaCall())
+            Assert.assertEquals("7000000000", b.viaCall())
+            Assert.assertEquals("true", c.viaCall())
+            Assert.assertEquals("-5", a.viaField())
+            Assert.assertEquals("7000000000", b.viaField())
+            Assert.assertEquals("true", c.viaField())
+            Assert.assertEquals("-5", a.viaNested())
+            Assert.assertEquals("7000000000", b.viaNested())
+            Assert.assertEquals("true", c.viaNested())
+        }
+
+        test nullableResultsAndListArgumentsStayExact() {
+            var zero = new LambdaResultVariantBox<Int>(0)
+            var missingNumber = new LambdaResultVariantBox<Int?>(null)
+            var text = new LambdaResultVariantBox<String>("text")
+            var missingText = new LambdaResultVariantBox<String?>(null)
+            Assert.assertEquals("0", zero.viaCall())
+            Assert.assertEquals("null", missingNumber.viaCall())
+            Assert.assertEquals("text", text.viaField())
+            Assert.assertEquals("null", missingText.viaField())
+            Assert.assertEquals("0", new LambdaResultVariantBox<Int?>(0).viaNested())
+            Assert.assertEquals("text", new LambdaResultVariantBox<String?>("text").viaNested())
+            Assert.assertEquals("null", missingNumber.viaNested())
+            Assert.assertEquals("null", missingText.viaNested())
+            Assert.assertFalse(zero.listElementIsNull())
+            Assert.assertTrue(missingNumber.listElementIsNull())
+            Assert.assertFalse(text.listElementIsNull())
+            Assert.assertTrue(missingText.listElementIsNull())
+        }
+
+        test capturedMethodResultsUseTheirOwnVariant() {
+            Assert.assertEquals("-5", new LambdaResultMemberBox<LambdaResultIntMember>().show(new LambdaResultIntMember(-5)))
+            Assert.assertEquals("27", new LambdaResultMemberBox<LambdaResultSecondMember>().show(new LambdaResultSecondMember(27)))
+            Assert.assertEquals("0", new LambdaResultMemberBox<LambdaResultThirdMember>().show(new LambdaResultThirdMember(0)))
+        }
+    }
+}

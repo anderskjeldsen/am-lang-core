@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime tests detect generic lambda return-type leakage** (2026-12-08, Redmine #1023 review). The same lambda sites run with mixed primitive, reference and nullable variants, and verify results from method calls, fields, nested lambdas, captured member calls and a generic list. All three focused tests passed under v1 and V2.
+
 - **Regression tests cover nullable generic stores and callback results** (2026-12-08, Redmine #1018, #1019, #1020, #1023 review). Tests check null tags for primitive and enum fields, callback return nullability through a local, parameter and call result, and exact lambda member resolution through nested captures and `this`. The inference test also covers different caller variants and an inherited generic argument. All 10 focused tests passed under v1 and V2.
 
 - **Generic inference and capture regression tests cover exact variant arguments** (2026-12-08, Redmine #1019, #1023). Static call inference is exercised through the enclosing instance, field, local, parameter and call result. Lambda tests cover generic parameter and local captures through nested calls, field reads, null assertions, coalescing and type checks on reference, primitive, struct and enum variants. Core under v1 passed 2,124 tests.
