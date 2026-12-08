@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **R5TypeParamIsTests cover the round-6 review fix for nullable structs** (2026-12-08, Redmine #1009). `T is R5Pt`, `T is exact R5Pt`, `#if T is R5Pt` and `#if T is exact R5Pt` are asserted true for both `R5Pt` and `R5Pt?` (V2 previously compared the `Struct<S>` box name and got them wrong). Core 2082/2082 under v1 and V2.
+
 - **R5TypeParamIsTests run the #1009 round-5 matrix at runtime** (2026-12-08, Redmine #1009). `is String`/`is Object`/`is Any`/`is Int`/`is Animal`/`is exact Animal`/`is exact Any`/`is nullable`/`is String && is nullable`/`#if T is nullable` across String, String?, Int, Int?, Any, Any? (via a nested generic), Dog, Dog?, a struct, a struct?, an enum and an enum?, plus a class used with both `Box<String>` and `Box<String?>` together and a `nullable`-as-identifier test. Core 2082/2082 under v1 and V2.
 
 - **TypeParamIsTests exercise plain `if (T is X)` / `T is exact X` per variant** (2026-12-07, Redmine #1009, #1006). The full type matrix — Int, Int?, Long, Bool, Double, String, String?, Any, an object, a struct and an enum — for `is`, `is exact` and `is Any` on class and generic-method type parameters, in `if`/`else if` chains, `while` and `&&`/`||`/`!`. Core 2039/2039 under v1 and under V2.
@@ -21,7 +23,7 @@ are issues in the private tracker.
 
 ### Changed
 
-- **Type tests on HashMap/HashSet type parameters now ignore the nullability of the argument** (2026-12-08, Redmine #1009). Under rule 1 of round 5, `K is Object` / `V is Object` / `T is Object` are true for nullable reference arguments (e.g. `HashSet<String?>` now uses the object storage and reference iterator, as it already did for `String`), and `T is exact Any` is true for `Any?`, so `freeSlot` clears the slot there too. `Int?` against `is Object` is still false (primitives are not object-like either way). Behaviour is unchanged at runtime; core 2082/2082 under v1 and V2.
+- **Round-6 correction to the round-5 note: in HashMap/HashSet only `T is exact Any` changes under rule 1** (2026-12-08, Redmine #1009). `K/V/T is Object` was already true for nullable reference arguments before round 5 (v1 `isObjectLike` and V2 `matches` both looked past the `?` for objects), so `HashSet<String?>` did not switch storage; what changes is `T is exact Any` for `Any?`, which is now true, so `freeSlot` clears the slot there too. `Int? is Object` stays false. Behaviour is unchanged at runtime; core 2082/2082 under v1 and V2.
 
 - **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
 

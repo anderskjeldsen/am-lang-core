@@ -25,6 +25,20 @@ namespace Tests {
         fun isNullable(): Int { if (T is nullable) { return 1 } return 0 }
         fun strAndNullable(): Int { if (T is String && T is nullable) { return 1 } return 0 }
         fun notNullable(): Int { if (!(T is nullable)) { return 1 } return 0 }
+        // #1009 round 6 (review q6): a nullable struct S? tests like S —
+        // `T is S` and `T is exact S` are true for both S and S?.
+        fun isStruct(): Int { if (T is R5Pt) { return 1 } return 0 }
+        fun exactStruct(): Int { if (T is exact R5Pt) { return 1 } return 0 }
+        #if T is R5Pt
+        fun dirIsStruct(): Int { return 1 }
+        #else
+        fun dirIsStruct(): Int { return 0 }
+        #endif
+        #if T is exact R5Pt
+        fun dirExactStruct(): Int { return 1 }
+        #else
+        fun dirExactStruct(): Int { return 0 }
+        #endif
         #if T is nullable
         fun dirNullable(): Int { return 1 }
         #else
@@ -193,6 +207,10 @@ namespace Tests {
             Assert.assertEquals(0, b.strAndNullable())
             Assert.assertEquals(1, b.notNullable())
             Assert.assertEquals(0, b.dirNullable())
+            Assert.assertEquals(1, b.isStruct())
+            Assert.assertEquals(1, b.exactStruct())
+            Assert.assertEquals(1, b.dirIsStruct())
+            Assert.assertEquals(1, b.dirExactStruct())
         }
 
         test nullableStructMatrix() {
@@ -208,6 +226,11 @@ namespace Tests {
             Assert.assertEquals(0, b.strAndNullable())
             Assert.assertEquals(0, b.notNullable())
             Assert.assertEquals(1, b.dirNullable())
+            // Round 6: S? tests like S — is/exact/#if on the struct are all true.
+            Assert.assertEquals(1, b.isStruct())
+            Assert.assertEquals(1, b.exactStruct())
+            Assert.assertEquals(1, b.dirIsStruct())
+            Assert.assertEquals(1, b.dirExactStruct())
         }
 
         test enumMatrix() {
