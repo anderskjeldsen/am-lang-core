@@ -6,6 +6,7 @@
 #include <Am/Lang/String.h>
 #include <Am/Lang/Object.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #include <morphos-ppc/morphos.h>
 
@@ -250,13 +251,14 @@ static int am_proc_join_lock(BPTR lock, const char * name, char * out, int outsz
  *
  * Records every attempt through am_proc_record_resolved so the child's
  * NP_HomeDir (its PROGDIR:) still names the drawer the binary came from. */
-static BPTR am_proc_loadseg_with_path(const char * name) {
+static BPTR am_proc_loadseg_with_path(const char * raw_name) {
 	BPTR seg;
 	BPTR sp;
 	struct CommandLineInterface * cli;
 	char buf[260];
 	int i;
 
+	AM_OS_PATH(name, raw_name);
 	if (name == NULL || name[0] == 0) return 0;
 
 	/* 1. Verbatim: absolute paths, volume-prefixed names, current dir. */
@@ -267,8 +269,8 @@ static BPTR am_proc_loadseg_with_path(const char * name) {
 	/* A path was spelled out, so failing WAS the answer. Don't go hunting
 	 * for a same-named file somewhere else on the path. */
 	i = 0;
-	while (name[i] != 0) {
-		if (name[i] == '/' || name[i] == ':') return 0;
+	while (raw_name[i] != 0) {
+		if (raw_name[i] == '/' || raw_name[i] == ':') return 0;
 		i++;
 	}
 
@@ -494,7 +496,7 @@ function_result Am_Lang_Process_canonicalPath_0(aobject * path)
 	}
 
 	string_holder *in_holder = (string_holder *) ((char *) path + sizeof(aobject));
-	const char *in_str = in_holder->string_value;
+	AM_OS_PATH(in_str, in_holder->string_value);
 
 	BPTR lock = Lock((CONST_STRPTR) in_str, ACCESS_READ);
 	if (lock == (BPTR) NULL) {
@@ -550,7 +552,8 @@ function_result Am_Lang_Process_runAndCaptureOutputInDir_0(aobject * command, ao
 	BPTR old_lock = (BPTR) NULL;
 	bool did_swap = false;
 	if (dir_str != NULL) {
-		new_lock = Lock((CONST_STRPTR) dir_str, ACCESS_READ);
+		AM_OS_PATH(os_dir, dir_str);
+		new_lock = Lock((CONST_STRPTR) os_dir, ACCESS_READ);
 		if (new_lock == (BPTR) NULL) {
 			__throw_simple_exception("Failed to lock working directory", "in Am_Lang_Process_runAndCaptureOutputInDir_0", &__result);
 			goto __exit;
@@ -757,7 +760,8 @@ function_result Am_Lang_Process_captureStdoutInDir_0(aobject * command, aobject 
 	BPTR cs_old_lock = (BPTR) NULL;
 	bool cs_swapped = false;
 	if (dir_str2 != NULL) {
-		cs_new_lock = Lock((CONST_STRPTR) dir_str2, ACCESS_READ);
+		AM_OS_PATH(os_dir, dir_str2);
+		cs_new_lock = Lock((CONST_STRPTR) os_dir, ACCESS_READ);
 		if (cs_new_lock == (BPTR) NULL) {
 			__throw_simple_exception("Failed to lock working directory", "in Am_Lang_Process_captureStdoutInDir_0", &__result);
 			goto __exit;
