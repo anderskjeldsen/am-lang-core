@@ -1,0 +1,31 @@
+namespace Tests {
+    struct NamPoint {
+        var x: Int
+    }
+
+    class NullArgumentMessageTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun accept<T>(value: T) {}
+
+        test nullableConversionsReportTheSourceLine() {
+            var number: Int? = null
+            var point: NamPoint? = null
+            var numberMessage = ""
+            var pointMessage = ""
+            try {
+                NullArgumentMessageTests.accept<Int>(number)
+            } catch (e: Exception) {
+                numberMessage = e.message
+            }
+            try {
+                NullArgumentMessageTests.accept<NamPoint>(point)
+            } catch (e: Exception) {
+                pointMessage = e.message
+            }
+            Assert.assertEquals("NullArgumentError: value at line 18 is null during non-null conversion", numberMessage)
+            Assert.assertEquals("NullArgumentError: value at line 23 is null during non-null conversion", pointMessage)
+        }
+    }
+}

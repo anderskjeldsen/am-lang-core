@@ -1,0 +1,84 @@
+namespace Tests {
+    struct NgsPoint {
+        var x: Int
+    }
+
+    enum NgsColor {
+        import Am.Lang
+        red = 1
+        blue = 2
+    }
+
+    class NgsEcho<T>(var marker: Int) {
+        suspend fun same(value: T?): T? { return value }
+        suspend fun missing(): T? { return null }
+    }
+
+    class NullableGenericSuspendTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        var finished: Bool = false
+
+        suspend fun run() {
+            var ints = new NgsEcho<Int?>(0)
+            var intValue = ints.same(7)
+            var intNull = ints.same(null)
+            var intMissing = ints.missing()
+            Assert.assertEquals(7, intValue ?? -1)
+            Assert.assertTrue(intNull == null)
+            Assert.assertTrue(intMissing == null)
+
+            var bools = new NgsEcho<Bool?>(0)
+            var boolValue = bools.same(false)
+            var boolNull = bools.same(null)
+            var boolMissing = bools.missing()
+            Assert.assertEquals(false, boolValue ?? true)
+            Assert.assertTrue(boolNull == null)
+            Assert.assertTrue(boolMissing == null)
+
+            var colors = new NgsEcho<NgsColor?>(0)
+            var colorValue = colors.same(NgsColor.red)
+            var colorNull = colors.same(null)
+            var colorMissing = colors.missing()
+            Assert.assertTrue(colorValue == NgsColor.red)
+            Assert.assertTrue(colorNull == null)
+            Assert.assertTrue(colorMissing == null)
+
+            var strings = new NgsEcho<String?>(0)
+            var input = "nullable" + this.finished.toString()
+            var stringValue = strings.same(input)
+            var stringNull = strings.same(null)
+            var stringMissing = strings.missing()
+            Assert.assertEquals(input, stringValue ?? "")
+            Assert.assertTrue(stringNull == null)
+            Assert.assertTrue(stringMissing == null)
+
+            var points = new NgsEcho<NgsPoint?>(0)
+            var point: NgsPoint = { x: 29 }
+            var pointValue = points.same(point)
+            var pointNull = points.same(null)
+            var pointMissing = points.missing()
+            Assert.assertEquals(29, pointValue!!.x)
+            Assert.assertTrue(pointNull == null)
+            Assert.assertTrue(pointMissing == null)
+            this.finished = true
+        }
+
+        static fun runOnce() {
+            var probe = new NullableGenericSuspendTests()
+            probe.run()
+            Assert.assertTrue(probe.finished)
+        }
+
+        test nullableGenericSuspendReturnsKeepValuesAndOwnership() {
+            NullableGenericSuspendTests.runOnce()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10000) {
+                NullableGenericSuspendTests.runOnce()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+    }
+}
