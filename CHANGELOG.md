@@ -41,6 +41,8 @@ are issues in the private tracker.
 
 ### Changed
 
+- **Behaviour change: Runtime type tests keep an enum’s identity** (2026-12-08, Redmine #1036). For a `Col` held in `Any`, `when (a) { is Int -> … is Col -> … }` now takes the `Col` branch. `a as Int` still gives the backing value. Test `is MyEnum` first or convert explicitly if your code relied on the old behaviour.
+
 - **HashMap and HashSet release removed references from nullable backing slots** (2026-12-07, Redmine #992). Per-variant directives keep primitive arrays unboxed and clear reference and boxed `Any` slots on removal. HashSet iterators and array results retain their element types. This source requires the 0.18.0 compiler. Core passed 2,017 tests under both compilers, and the v1-only suite passed 21 tests.
 
 - **Round-6 correction to the round-5 note: in HashMap/HashSet only `T is exact Any` changes under rule 1** (2026-12-08, Redmine #1009). `K/V/T is Object` was already true for nullable reference arguments before round 5 (v1 `isObjectLike` and V2 `matches` both looked past the `?` for objects), so `HashSet<String?>` did not switch storage; what changes is `T is exact Any` for `Any?`, which is now true, so `freeSlot` clears the slot there too. `Int? is Object` stays false. Behaviour is unchanged at runtime; core 2082/2082 under v1 and V2.
@@ -53,7 +55,7 @@ are issues in the private tracker.
 
 ### Fixed
 
-- **Core exercises checked returns from non-null slots** (2026-12-08, Redmine #989 and #970). Existing programs that returned null this way now throw NullAssignmentError at the return where they previously failed later. Focused tests under both compilers cover array and local reads, if and when values, value types, lambdas, safe chains and ARC.
+- **Core exercises checked returns from non-null slots** (2026-12-08, Redmine #989 and #970). Existing programs that returned null this way now throw NullAssignmentError at the return where they previously failed later. Focused tests under both compilers cover array and local reads, if and when values, value types, lambdas, safe chains and ARC. A guarded nullable struct is still unboxed for a value return. v1 now renders separate bodies per type argument for List, Array, their iterators, HashMap and HashSet. Core’s test build text grew from 11.9 to 13.2 MB and V2’s binary built by v1 grew from 9.7 to 10.8 MB.
 
 - **Fixed: `.` and `..` in paths work on AmigaOS, MorphOS and AROS: `new File("../sibling/x").exists()` no longer looks for a directory named `..`** (2026-12-05). AmigaDOS writes the parent step as an empty part (`/x`), and the natives passed paths to dos.library and libnix as given. A path with a `.` or `..` part is now converted on the way out (`libc/am_os_path.h`): File, FileStream, `Process.canonicalPath`, working directories and the program path of RunningProcess and the capture calls. Other paths are untouched, so `/x`, `//x`, `:x` and `Volume:x` keep their meaning, and the strings a program holds are not changed. A command line given to a shell is not rewritten, and a file literally named `.` or `..` can no longer be reached. Checks: tests/amigaos-dot-paths (new, 48 checks) under amiberry; core suite 1964/1964 on linux-x64. MorphOS and AROS were not built.
 

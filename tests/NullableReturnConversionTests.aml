@@ -1,5 +1,6 @@
 namespace Am.Lang.Tests {
-    enum ReturnColor { green = 1 }
+    enum ReturnColor { green = 1
+        blue = 2 }
     struct ReturnPoint { var x: Int }
 
     class NullableReturnBox<T> {
@@ -26,6 +27,12 @@ namespace Am.Lang.Tests {
         fun local(): T {
             var copy: T? = this.value
             return copy
+        }
+
+        fun guarded(fallback: T): T {
+            var copy = this.value
+            if (copy != null) { return copy }
+            return fallback
         }
 
         fun nested(): T {
@@ -114,6 +121,47 @@ namespace Am.Lang.Tests {
                 return 0
             })
             NullableReturnConversionTests.assertReturnThrows(() => NullableReturnConversionTests.point(null).x)
+        }
+
+        static fun guardedPoint(value: ReturnPoint?): ReturnPoint {
+            var copy = value
+            if (copy != null) { return copy }
+            return { x: -1 }
+        }
+
+        static fun guardedTypedPoint(value: ReturnPoint?): ReturnPoint {
+            var copy: ReturnPoint? = value
+            if (copy != null) { return copy }
+            return { x: -1 }
+        }
+
+        static fun guardedInt(value: Int?): Int {
+            if (value != null) { return value }
+            return -1
+        }
+
+        static fun colorOrFallback(value: ReturnColor?): ReturnColor {
+            if (value != null) { return value }
+            return ReturnColor.green
+        }
+
+        test guardedNullableValueReturnsKeepTheirPayload() {
+            var point: ReturnPoint = { x: 4 }
+            var fallback: ReturnPoint = { x: -1 }
+            Assert.assertEquals(4, NullableReturnConversionTests.guardedPoint(point).x)
+            Assert.assertEquals(-1, NullableReturnConversionTests.guardedPoint(null).x)
+            Assert.assertEquals(4, NullableReturnConversionTests.guardedTypedPoint(point).x)
+            Assert.assertEquals(-1, NullableReturnConversionTests.guardedTypedPoint(null).x)
+            Assert.assertEquals(4, new NullableValueReturn<ReturnPoint>(point).guarded(fallback).x)
+            Assert.assertEquals(-1, new NullableValueReturn<ReturnPoint>(null).guarded(fallback).x)
+            Assert.assertEquals(0, NullableReturnConversionTests.guardedInt(0))
+            Assert.assertEquals(-1, NullableReturnConversionTests.guardedInt(null))
+            Assert.assertEquals(0, new NullableValueReturn<Int>(0).guarded(-1))
+            Assert.assertEquals(-1, new NullableValueReturn<Int>(null).guarded(-1))
+            Assert.assertEquals(ReturnColor.blue, NullableReturnConversionTests.colorOrFallback(ReturnColor.blue))
+            Assert.assertEquals(ReturnColor.green, NullableReturnConversionTests.colorOrFallback(null))
+            Assert.assertEquals(ReturnColor.blue, new NullableValueReturn<ReturnColor>(ReturnColor.blue).guarded(ReturnColor.green))
+            Assert.assertEquals(ReturnColor.green, new NullableValueReturn<ReturnColor>(null).guarded(ReturnColor.green))
         }
 
         test genericValueReturnsKeepTheJoinedRepresentation() {

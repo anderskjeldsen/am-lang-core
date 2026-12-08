@@ -3,7 +3,7 @@ namespace Tests {
     // Redmine #858: an extension function called on an enum or struct receiver
     // dispatches as the extension and returns its value, under both compilers —
     // `c.tint()` on an enum, `p.px()` on a struct, and an Int extension called
-    // on an explicitly extracted enum value.
+    // on an enum through its backing type.
     enum EesColor {
         red = 1
         green = 2
@@ -29,10 +29,17 @@ namespace Tests {
             Assert.assertEquals(12, c.tint())
         }
 
-        test intExtensionUsesExplicitlyExtractedEnumValue() {
-            Assert.assertEquals(4, EesColor.green.getValue().dbl())
+        test intExtensionOnEnumReceiverGoesThroughBaseType() {
+            Assert.assertEquals(4, EesColor.green.dbl())
             var c = EesColor.red
-            Assert.assertEquals(2, c.getValue().dbl())
+            Assert.assertEquals(2, c.dbl())
+            c.dbl()
+            var local = c.dbl()
+            Assert.assertEquals(2, local)
+            Assert.assertEquals("2", "${c.dbl()}")
+            var fn: () => Int = () => c.dbl()
+            Assert.assertEquals(2, fn())
+            Assert.assertEquals(3, 1 + c.dbl())
         }
 
         test structReceiverDispatchesAsExtension() {
