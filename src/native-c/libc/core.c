@@ -2544,8 +2544,10 @@ static bool __amlc_mailbox_post(amailbox * const mb, amessage * const msg) {
     mb->tail = msg;
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit: once Permit runs, the owner can close its
+    // mailbox and exit, and a Signal after that writes into a freed Task.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
     return true;
 #else
     pthread_mutex_lock(&mb->lock);
@@ -3045,8 +3047,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
     Forbid();
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit, as in __amlc_mailbox_post.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
 #else
     pthread_mutex_lock(&mb->lock);
     pthread_cond_broadcast(&mb->cond);
