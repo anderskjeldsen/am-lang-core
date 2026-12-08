@@ -180,6 +180,27 @@ namespace Tests {
             Assert.assertEquals(1, m.getSize())
         }
 
+        test hashMapNullablePrimitiveNullKeyMessage() {
+            var map = new HashMap<Int?, Int>()
+            map.set(0, 17)
+            var setMessage = ""
+            var getMessage = ""
+            try {
+                map.set(null, 5)
+            } catch (e: Exception) {
+                setMessage = e.message
+            }
+            try {
+                map.getOrNull(null)
+            } catch (e: Exception) {
+                getMessage = e.message
+            }
+            Assert.assertEquals("Null reference: key", setMessage)
+            Assert.assertEquals("Null reference: key", getMessage)
+            Assert.assertEquals(17, map.get(0))
+            Assert.assertEquals(1, map.getSize())
+        }
+
         test hashMapContainsKeyNullThrows() {
             var m = new HashMap<String?, Int>()
             m.set("a", 1)
