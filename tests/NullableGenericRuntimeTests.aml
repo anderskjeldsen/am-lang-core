@@ -1,0 +1,160 @@
+namespace Tests {
+
+    // Redmine #1012/#1013/#1014: nullable values crossing generic boundaries
+    // under V2. A `return null` from `fun getOrNull(key: K): V?` rendered for
+    // a nullable primitive V must carry the PRIMITIVE_NULL flag (#1012); a
+    // null key/value of a `K?`/`T?` map/set must throw v1's catchable
+    // "Null reference: key/value", not segfault (#1013); a null `T` bound to a
+    // nullable struct (T = Pt?, a Struct<Pt> box) must throw a catchable
+    // exception on member access, not segfault (#1014).
+
+    struct NgPoint {
+        var x: Int
+        var y: Int
+    }
+
+    // Only ever instantiated as NgBox<NgPoint?>: the member access on the
+    // type-parameter property is checked per instantiation.
+    class NgBox<T>(var v: T) {
+        fun get(): T { return v }
+        fun sum(): Int { return v.x + v.y }
+    }
+
+    class NgAnyBox<T>(var v: T) {
+        fun get(): T { return v }
+    }
+
+    class NullableGenericRuntimeTests {
+        import Am.Collections
+        import Am.Lang
+        import Am.Tests
+
+        static fun ngId<T>(v: T): T { return v }
+
+        // #1012: getOrNull on a missing key is null in every form, also when
+        // V itself is a nullable primitive (V? = Int?? = Int?).
+        test getOrNullMissingIsNullNullablePrimitiveValue() {
+            var m = new HashMap<String, Int?>()
+            m.set("a", 1)
+            m.set("b", null)
+            Assert.assertTrue(m.getOrNull("missing") == null)
+            Assert.assertTrue(!(m.getOrNull("missing") != null))
+            var g = m.getOrNull("missing")
+            Assert.assertTrue(g == null)
+            Assert.assertFalse(g != null)
+            Assert.assertEquals(-7, m.getOrNull("missing") ?? -7)
+            Assert.assertTrue(m.get("b") == null)
+            Assert.assertTrue(m.getOrNull("a") == 1)
+        }
+
+        test getOrNullMissingIsNullOtherPrimitives() {
+            var mb = new HashMap<String, Bool?>()
+            mb.set("t", true)
+            Assert.assertTrue(mb.getOrNull("missing") == null)
+            Assert.assertEquals(false, mb.getOrNull("missing") ?? false)
+            var ml = new HashMap<Int, Long?>()
+            ml.set(1, 2L)
+            Assert.assertTrue(ml.getOrNull(9) == null)
+            Assert.assertEquals(5L, ml.getOrNull(9) ?? 5L)
+        }
+
+        test listAndUserGenericNullableReturns() {
+            var l = new List<Int?>()
+            l.add(null)
+            l.add(3)
+            Assert.assertTrue(l.get(0) == null)
+            Assert.assertTrue(l.get(1) == 3)
+            var b = new NgAnyBox<Int?>(null)
+            Assert.assertTrue(b.get() == null)
+            Assert.assertEquals(-3, b.get() ?? -3)
+            var s = new NgAnyBox<String?>(null)
+            Assert.assertTrue(s.get() == null)
+        }
+
+        // #1013: a null key/value of a nullable K/T throws v1's catchable
+        // exception, never segfaults.
+        test hashMapSetNullKeyThrows() {
+            var m = new HashMap<String?, Int>()
+            m.set("a", 1)
+            var msg = ""
+            try {
+                m.set(null, 5)
+                Assert.fail("Expected an exception for a null key")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: key", msg)
+            Assert.assertEquals(1, m.getSize())
+        }
+
+        test hashMapContainsKeyNullThrows() {
+            var m = new HashMap<String?, Int>()
+            m.set("a", 1)
+            var msg = ""
+            try {
+                var c = m.containsKey(null)
+                Assert.fail("Expected an exception for a null key")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: key", msg)
+        }
+
+        test hashSetAddNullThrows() {
+            var hs = new HashSet<String?>()
+            hs.add("x")
+            var msg = ""
+            try {
+                hs.add(null)
+                Assert.fail("Expected an exception for a null value")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: value", msg)
+            Assert.assertEquals(1, hs.getSize())
+        }
+
+        test hashSetContainsNullThrows() {
+            var hs = new HashSet<String?>()
+            hs.add("x")
+            var msg = ""
+            try {
+                var c = hs.contains(null)
+                Assert.fail("Expected an exception for a null value")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: value", msg)
+        }
+
+        // #1014: T = Pt? is a Struct<Pt> box; null through it must not crash.
+        test nullableStructBoxOfNull() {
+            var b = new NgBox<NgPoint?>(null)
+            Assert.assertTrue(b.get() == null)
+            var r = NullableGenericRuntimeTests.ngId<NgPoint?>(null)
+            Assert.assertTrue(r == null)
+            var bi = new NgAnyBox<Int?>(null)
+            Assert.assertTrue(bi.get() == null)
+            var bs = new NgAnyBox<String?>(null)
+            Assert.assertTrue(bs.get() == null)
+            var l = new List<NgPoint?>()
+            l.add(null)
+            Assert.assertTrue(l.get(0) == null)
+            var m = new HashMap<String, NgPoint?>()
+            m.set("k", null)
+            Assert.assertTrue(m.getOrNull("k") == null)
+            Assert.assertTrue(m.getOrNull("missing") == null)
+        }
+
+        test nullableStructBoxMemberAccessOnNullThrows() {
+            var b = new NgBox<NgPoint?>(null)
+            var caught = false
+            try {
+                var s = b.sum()
+            } catch (e: Exception) {
+                caught = true
+            }
+            Assert.assertTrue(caught)
+        }
+    }
+}
