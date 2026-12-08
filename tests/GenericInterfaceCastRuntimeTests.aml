@@ -1,0 +1,25 @@
+namespace Tests {
+    interface GenericCastShape {
+        fun area(): Int
+    }
+
+    class GenericCastCircle : GenericCastShape {
+        fun area(): Int { return 3 }
+    }
+
+    class GenericShapeCast<T>(var value: T) {
+        fun cast(): GenericCastShape { return value as GenericCastShape }
+        fun castNullable(): GenericCastShape? { return value as GenericCastShape? }
+    }
+
+    class GenericInterfaceCastRuntimeTests {
+        import Am.Tests
+
+        test classOperandUsesInterfaceDispatch() {
+            var circle = new GenericCastCircle()
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle>(circle).cast().area())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastShape>(circle).cast().area())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle?>(circle).castNullable()!!.area())
+        }
+    }
+}

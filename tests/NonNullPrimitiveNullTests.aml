@@ -39,6 +39,23 @@ namespace Tests {
         var tq: T?
     }
 
+    class NnLambdaBox<T>(var value: T) {
+        fun get(): T { return this.value }
+
+        fun parameterIsNull(parameter: T): Bool { return parameter == null }
+
+        fun check(): String {
+            var direct = () => this.get()
+            var nested = () => () => this.get()
+            var sum = 0
+            each (i in [1, 2]) {
+                var callback = () => this.get()
+                if (callback() == null) { sum = sum + i }
+            }
+            return "${direct() == null} ${nested()() == null} ${sum}"
+        }
+    }
+
     class NonNullPrimitiveNullTests {
         import Am.Lang
         import Am.Tests
@@ -136,6 +153,20 @@ namespace Tests {
             Assert.assertEquals(false, NnStatics.sbq == null)
             NnStatics.sbq = null
             Assert.assertEquals(true, NnStatics.sbq == null)
+        }
+
+        test genericParameterReadsNullCorrectly() {
+            Assert.assertEquals(false, new NnLambdaBox<Byte>(0).parameterIsNull(0))
+            Assert.assertEquals(false, new NnLambdaBox<Double>(0.0).parameterIsNull(0.0))
+            Assert.assertEquals(false, new NnLambdaBox<Int?>(0).parameterIsNull(0))
+            Assert.assertEquals(true, new NnLambdaBox<Int?>(null).parameterIsNull(null))
+        }
+
+        test variantLambdaResultsReadNullCorrectly() {
+            Assert.assertEquals("false false 0", new NnLambdaBox<Int>(0).check())
+            Assert.assertEquals("false false 0", new NnLambdaBox<Int?>(0).check())
+            Assert.assertEquals("true true 3", new NnLambdaBox<Int?>(null).check())
+            Assert.assertEquals("false false 0", new NnLambdaBox<String>("").check())
         }
 
         test arithmeticNullCompareIsNotCut() {
