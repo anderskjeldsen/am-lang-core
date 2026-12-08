@@ -41,6 +41,8 @@ are issues in the private tracker.
 
 ### Changed
 
+- **HashMap and HashSet release removed references from nullable backing slots** (2026-12-07, Redmine #992). Per-variant directives keep primitive arrays unboxed and clear reference and boxed `Any` slots on removal. HashSet iterators and array results retain their element types. This source requires the 0.18.0 compiler. Core passed 2,017 tests under both compilers, and the v1-only suite passed 21 tests.
+
 - **Round-6 correction to the round-5 note: in HashMap/HashSet only `T is exact Any` changes under rule 1** (2026-12-08, Redmine #1009). `K/V/T is Object` was already true for nullable reference arguments before round 5 (v1 `isObjectLike` and V2 `matches` both looked past the `?` for objects), so `HashSet<String?>` did not switch storage; what changes is `T is exact Any` for `Any?`, which is now true, so `freeSlot` clears the slot there too. `Int? is Object` stays false. Behaviour is unchanged at runtime; core 2082/2082 under v1 and V2.
 
 - **HashMap and HashSet use plain `if (K is Object)` / `if (T is exact Any)` in function bodies** (2026-12-07, Redmine #1009, #1006). In-function `#if` blocks became plain `if` (now a compile error inside functions), and HashSet's `#if T is Any` became `#if T is exact Any` since `#if T is X` now has the runtime `is` meaning (`T is Any` is always true). HashMap/HashSet behaviour is unchanged, including instance counts dropping after remove for object keys/values, Any included. Core 2039/2039 under v1 and V2, tests-v1-only 21/21.
@@ -79,8 +81,6 @@ Changes since v0.16.0.
 - **EnumBaseTypeTests** (2026-11-28, Redmine #692, #693, #694, #695). Enums with a declared backing type, as am-mui's `MuiAttribute<ULong>` uses them: members with the top bit set (`(0x80423661 as ULong)`, bare `0x8042654b`, `0xF000000000000001`) keep their unsigned value through `getValue()`, a parameter, a field, a static, a `List` and an `Any`; a UByte enum's bare `200` and `0xFF`, a Short enum's `-3` and `0xFFFF` (-1); and a hex literal cast or declared as a ULong or Long isn't sign-extended. Needs the compiler fixes of the same issues.
 
 ### Changed
-
-- **HashMap and HashSet release removed references from nullable backing slots** (2026-12-07, Redmine #992). Per-variant directives keep primitive arrays unboxed and clear reference and boxed `Any` slots on removal. HashSet iterators and array results retain their element types. This source requires the 0.18.0 compiler. Core passed 2,017 tests under both compilers, and the v1-only suite passed 21 tests.
 
 - **Tests: a struct assigned to a variable declared outside the current block is copied** (2026-12-02, Redmine #886; decision by Anders, 2026-12-02; compiler change in both compilers). `StructSharingTests.aStoreIntoAnOuterVariableCopies` (new: a loop body's local stored into an outer one, nested ifs, sibling blocks, a parameter assigned in an inner block); `StructMemberStoreTests.structLiteralsMakeNewStructs` expects the copy again, and `aSharedInnerLocalOutlivesItsBlock` becomes `anOuterLocalGetsACopyOfAnInnerOne`. 1940 under v1 and V2.
 
