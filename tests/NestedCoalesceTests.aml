@@ -1,0 +1,145 @@
+namespace Tests {
+    class NestedCoalesceBox<T>(var value: T) {
+        import Am.Lang
+
+        fun coalesce(d: T, e: T): T {
+            var chosen: T = this.value ?? d ?? e
+            return chosen
+        }
+
+        fun coalesceInLambda(d: T, e: T): T {
+            var read: () => T = () => {
+                var chosen: T = this.value ?? d ?? e
+                return chosen
+            }
+            return read()
+        }
+    }
+
+    class NestedCoalescePlainBox(var value: Int?) {
+        import Am.Lang
+
+        fun coalesceInLambda(d: Int?): Int? {
+            var read: () => Int? = () => {
+                var chosen = this.value ?? d
+                return chosen
+            }
+            return read()
+        }
+    }
+
+    class NestedCoalesceTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun coalesceInts(first: Int?, second: Int?, third: Int?, expected: Int?) {
+            var a: Int? = first
+            var b: Int? = second
+            var c: Int? = third
+            var chosen = a ?? b ?? c
+            if (expected == null) {
+                Assert.assertTrue(chosen == null)
+            } else {
+                Assert.assertTrue(chosen != null)
+                Assert.assertEquals(expected!!, chosen!!)
+            }
+        }
+
+        test nullableIntLocals() {
+            NestedCoalesceTests.coalesceInts(null, null, null, null)
+            NestedCoalesceTests.coalesceInts(null, null, 9, 9)
+            NestedCoalesceTests.coalesceInts(null, 0, null, 0)
+            NestedCoalesceTests.coalesceInts(null, 0, 9, 0)
+            NestedCoalesceTests.coalesceInts(7, null, null, 7)
+            NestedCoalesceTests.coalesceInts(7, null, 9, 7)
+            NestedCoalesceTests.coalesceInts(7, 0, null, 7)
+            NestedCoalesceTests.coalesceInts(7, 0, 9, 7)
+            var missing: Int? = null
+            Assert.assertTrue((missing ?? (missing)) == null)
+        }
+
+        static fun coalesceWithInt(first: Int?, second: Int?): Int {
+            var a: Int? = first
+            var b: Int? = second
+            var chosen = a ?? b ?? 3
+            return chosen
+        }
+
+        test nonNullableLastFallback() {
+            Assert.assertEquals(3, NestedCoalesceTests.coalesceWithInt(null, null))
+            Assert.assertEquals(0, NestedCoalesceTests.coalesceWithInt(null, 0))
+            Assert.assertEquals(7, NestedCoalesceTests.coalesceWithInt(7, 0))
+        }
+
+        test nullableLongs() {
+            var a: Long? = null
+            var b: Long? = null
+            var c: Long? = null
+            var empty = a ?? b ?? c
+            Assert.assertTrue(empty == null)
+            c = 3000000000L
+            var chosen = a ?? b ?? c
+            Assert.assertTrue(chosen!! == 3000000000L)
+        }
+
+        test nullableBools() {
+            var a: Bool? = null
+            var b: Bool? = null
+            var c: Bool? = null
+            var empty = a ?? b ?? c
+            Assert.assertTrue(empty == null)
+            b = false
+            c = true
+            var chosen = a ?? b ?? c
+            Assert.assertFalse(chosen!!)
+        }
+
+        test nullableStrings() {
+            var a: String? = null
+            var b: String? = null
+            var c: String? = null
+            var empty = a ?? b ?? c
+            Assert.assertTrue(empty == null)
+            c = "last"
+            var chosen = a ?? b ?? c
+            Assert.assertEquals("last", chosen!!)
+        }
+
+        test nullableGenericField() {
+            var missing: Int? = null
+            var zero: Int? = 0
+            var seven: Int? = 7
+            var box = new NestedCoalesceBox<Int?>(missing)
+            Assert.assertTrue(box.coalesce(missing, missing) == null)
+            Assert.assertEquals(0, box.coalesce(missing, zero)!!)
+            Assert.assertEquals(7, box.coalesce(seven, zero)!!)
+        }
+
+        test nullableGenericFieldInLambda() {
+            var missing: Int? = null
+            var zero: Int? = 0
+            var seven: Int? = 7
+            var box = new NestedCoalesceBox<Int?>(missing)
+            Assert.assertTrue(box.coalesceInLambda(missing, missing) == null)
+            Assert.assertEquals(0, box.coalesceInLambda(missing, zero)!!)
+            Assert.assertEquals(7, box.coalesceInLambda(seven, zero)!!)
+            Assert.assertEquals(7, new NestedCoalesceBox<Int?>(seven).coalesceInLambda(missing, zero)!!)
+        }
+
+        test nullableReferenceFieldInLambda() {
+            var missing: String? = null
+            var first: String? = "first"
+            var last: String? = "last"
+            var box = new NestedCoalesceBox<String?>(missing)
+            Assert.assertTrue(box.coalesceInLambda(missing, missing) == null)
+            Assert.assertEquals("last", box.coalesceInLambda(missing, last)!!)
+            Assert.assertEquals("first", box.coalesceInLambda(first, last)!!)
+        }
+
+        test nullablePrimitiveCaptureInPlainClass() {
+            var box = new NestedCoalescePlainBox(null)
+            Assert.assertTrue(box.coalesceInLambda(null) == null)
+            Assert.assertEquals(0, box.coalesceInLambda(0)!!)
+        }
+    }
+}

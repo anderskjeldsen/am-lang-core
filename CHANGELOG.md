@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **NestedCoalesceTests cover nullable primitive and reference fallbacks** (2026-12-08, Redmine #1016). The tests cover the generic lambda regression and two cases that already failed on compiler-next, nested coalescing outside lambdas and a captured plain nullable primitive fallback. They assert each null combination for `Int?` locals and also cover a non-null final fallback, `Long?`, `Bool?`, `String?`, and generic field reads. Core passed 2,105 tests under each compiler.
+
 - **GenericLambdaReceiverTests cover coalescing, null assertions, and more exact receiver variants** (2026-12-08, Redmine #1016). The tests cover nullable primitive field and local operands with a captured fallback, a non-null fallback, and nullable references. They also check null assertions, nested nullable type arguments, and separate class and method arguments. Core passed 2,096 tests under each compiler.
 
 - **GenericLambdaReceiverTests cover captured `this` across generic class variants** (2026-12-08, Redmine #1016). The tests exercise nested lambdas, nullable and non-null type arguments, generic field and return values, and a generic method in a non-generic class. Core passed 2,089 tests under each compiler.
