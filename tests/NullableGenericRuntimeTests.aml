@@ -74,6 +74,16 @@ namespace Tests {
     }
 
     // `T?` return with T = a nullable enum / primitive: #1012 round 2.
+    class NgHashReceiver<T>(var value: T) {
+        fun get(): T { return this.value }
+        fun hashField(): UInt { return this.value.hash() }
+        fun hashResult(): UInt { return this.get().hash() }
+        fun hashLocal(p: T): UInt {
+            var key: T = p
+            return key.hash()
+        }
+    }
+
     class NgRBox<T>(var d: Int) {
         fun orNull(): T? { return null }
         fun same(x: T?): T? { return x }
@@ -233,6 +243,31 @@ namespace Tests {
             Assert.assertEquals("Null reference: key", getMessage)
             Assert.assertEquals(17, map.get(0))
             Assert.assertEquals(1, map.getSize())
+        }
+
+        test nullablePrimitiveGenericReceiversReportTheirNames() {
+            var empty = new NgHashReceiver<Int?>(null)
+            var fieldMessage = ""
+            var resultMessage = ""
+            var localMessage = ""
+            try {
+                empty.hashField()
+            } catch (e: Exception) {
+                fieldMessage = e.message
+            }
+            try {
+                empty.hashResult()
+            } catch (e: Exception) {
+                resultMessage = e.message
+            }
+            try {
+                empty.hashLocal(null)
+            } catch (e: Exception) {
+                localMessage = e.message
+            }
+            Assert.assertEquals("Null reference: value", fieldMessage)
+            Assert.assertEquals("Null reference: ", resultMessage)
+            Assert.assertEquals("Null reference: key", localMessage)
         }
 
         test hashMapContainsKeyNullThrows() {
