@@ -1,0 +1,55 @@
+namespace Tests {
+    interface GenericCastShape {
+        fun area(): Int
+    }
+
+    interface GenericCastNamed {
+        fun name(): String
+    }
+
+    class GenericCastCircle : GenericCastShape, GenericCastNamed {
+        fun name(): String { return "c" }
+        fun area(): Int { return 3 }
+    }
+
+    class GenericShapeCast<T>(var value: T) {
+        fun cast(): GenericCastShape { return value as GenericCastShape }
+        fun get(): T { return this.value }
+        fun castCall(): Int {
+            var k = () => this.get()
+            return (k() as GenericCastShape).area()
+        }
+        fun castNullable(): GenericCastShape? { return value as GenericCastShape? }
+    }
+
+    class GenericInterfaceCastRuntimeTests {
+        import Am.Tests
+
+        static fun make(): GenericCastShape { return new GenericCastCircle() }
+
+        static fun throughParameter(f: () => GenericCastShape): String {
+            return (f() as GenericCastNamed).name()
+        }
+
+        test interfaceCastOperandsPreserveTheirRepresentation() {
+            var k = () => GenericInterfaceCastRuntimeTests.make()
+            Assert.assertEquals("c", (k() as GenericCastNamed).name())
+            var arr: GenericCastShape[] = [GenericInterfaceCastRuntimeTests.make()]
+            Assert.assertEquals("c", (arr[0] as GenericCastNamed).name())
+            var optional: GenericCastShape? = null
+            Assert.assertEquals("c", ((optional ?? GenericInterfaceCastRuntimeTests.make()) as GenericCastNamed).name())
+            Assert.assertEquals("c", GenericInterfaceCastRuntimeTests.throughParameter(k))
+            var nested = () => () => GenericInterfaceCastRuntimeTests.make()
+            Assert.assertEquals("c", (nested()() as GenericCastNamed).name())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastShape>(GenericInterfaceCastRuntimeTests.make()).castCall())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastNamed>(new GenericCastCircle()).castCall())
+        }
+
+        test classOperandUsesInterfaceDispatch() {
+            var circle = new GenericCastCircle()
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle>(circle).cast().area())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastShape>(circle).cast().area())
+            Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle?>(circle).castNullable()!!.area())
+        }
+    }
+}

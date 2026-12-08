@@ -1,0 +1,66 @@
+namespace Tests {
+    struct GenericLiteralPoint {
+        var x: Int
+    }
+
+    class GenericLiteralBox<T>(var value: T) {
+        fun replace(next: T) { this.value = next }
+        fun reset() { this.value = { x: 2 } }
+        fun ret(): T { return { x: 11 } }
+        fun local(): T {
+            var point: T = { x: 12 }
+            return point
+        }
+    }
+
+    class PlainStructLiteralKeeper {
+        var value: GenericLiteralPoint = { x: 0 }
+        fun set(point: GenericLiteralPoint) { this.value = point }
+    }
+
+    class GenericStructLiteralRuntimeTests {
+        import Am.Tests
+
+        static fun identity<T>(value: T): T { return value }
+        static fun fallback<T>(value: T, example: T): T { return value }
+
+        static fun sum(point: GenericLiteralPoint): Int { return point.x }
+
+        test plainStructParametersSupplyLiteralTypes() {
+            Assert.assertEquals(5, GenericStructLiteralRuntimeTests.sum({ x: 5 }))
+            var keeper = new PlainStructLiteralKeeper()
+            keeper.set({ x: 7 })
+            Assert.assertEquals(7, keeper.value.x)
+        }
+
+        test nullableInferenceAndGenericReturnsUseThePayloadStruct() {
+            var box = new GenericLiteralBox<GenericLiteralPoint>({ x: 5 })
+            Assert.assertEquals(11, box.ret().x)
+            Assert.assertEquals(12, box.local().x)
+            var nullableBox = new GenericLiteralBox<GenericLiteralPoint?>({ x: 9 })
+            Assert.assertEquals(11, nullableBox.ret()!!.x)
+            var example: GenericLiteralPoint? = { x: 7 }
+            var inferred = GenericStructLiteralRuntimeTests.fallback({ x: 16 }, example)
+            Assert.assertEquals(16, inferred!!.x)
+        }
+
+        test literalUsesTheSpecializedParameter() {
+            var box = new GenericLiteralBox<GenericLiteralPoint>({ x: 5 })
+            Assert.assertEquals(5, box.value.x)
+            box.replace({ x: 4 })
+            Assert.assertEquals(4, box.value.x)
+            box.reset()
+            Assert.assertEquals(2, box.value.x)
+            var explicit = GenericStructLiteralRuntimeTests.identity<GenericLiteralPoint>({ x: 3 })
+            Assert.assertEquals(3, explicit.x)
+            var example: GenericLiteralPoint = { x: 7 }
+            var inferred = GenericStructLiteralRuntimeTests.fallback({ x: 6 }, example)
+            Assert.assertEquals(6, inferred.x)
+        }
+
+        test literalBoxesForNullableStruct() {
+            var box = new GenericLiteralBox<GenericLiteralPoint?>({ x: 9 })
+            Assert.assertEquals(9, box.value!!.x)
+        }
+    }
+}
