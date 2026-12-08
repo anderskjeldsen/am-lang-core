@@ -1,0 +1,139 @@
+namespace Am.Lang.Tests {
+    enum ReturnColor { green = 1 }
+    struct ReturnPoint { var x: Int }
+
+    class NullableReturnBox<T> {
+        var values: T?[] = new T?[2]
+
+        fun put(value: T) { this.values[0] = value }
+        fun indexed(index: Int): T { return this.values[index] }
+        fun local(value: T?): T {
+            var copy: T? = value
+            return copy
+        }
+        fun conditional(flag: Bool, value: T?, fallback: T): T {
+            return if (flag) fallback else value
+        }
+        fun selected(index: Int, value: T?, fallback: T): T {
+            return when (index) {
+                0 -> fallback
+                else -> value
+            }
+        }
+    }
+
+    class NullableReturnChild(var text: String, var number: Int) {}
+
+    class NullableReturnConversionTests {
+        import Am.Tests
+
+        static fun integer(value: Int?): Int { return value }
+        static fun color(value: ReturnColor?): ReturnColor { return value }
+        static fun point(value: ReturnPoint?): ReturnPoint { return value }
+        static fun guarded(value: String?): String {
+            if (value != null) { return value }
+            return "fallback"
+        }
+        static fun block(value: String?): String {
+            var fn: () => String = () => { return value }
+            return fn()
+        }
+        static fun expression(value: String?): String {
+            var fn: () => String = () => value
+            return fn()
+        }
+        static fun safeText(child: NullableReturnChild?): String { return child?.text }
+        static fun safeNumber(child: NullableReturnChild?): Int { return child?.number }
+
+        static fun assertReturnThrows(run: () => Int) {
+            var checked = false
+            try {
+                run()
+            } catch (e: Exception) {
+                checked = e.message.startsWith("NullAssignmentError: value at line ") &&
+                    e.message.endsWith(" is null during non-null conversion")
+            }
+            Assert.assertTrue(checked)
+        }
+
+        test nullCannotEscapeANonNullGenericReturn() {
+            var box = new NullableReturnBox<String>()
+            box.put("abc")
+            Assert.assertEquals("abc", box.indexed(0))
+            Assert.assertEquals("abc", box.local("abc"))
+            Assert.assertEquals("abc", box.conditional(false, "abc", "other"))
+            Assert.assertEquals("other", box.selected(0, null, "other"))
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = box.indexed(1)
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = box.local(null)
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = box.conditional(false, null, "other")
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = box.selected(1, null, "other")
+                return 0
+            })
+            var optional = new NullableReturnBox<String?>()
+            Assert.assertTrue(optional.indexed(1) == null)
+            Assert.assertTrue(optional.conditional(false, null, "other") == null)
+        }
+
+        test nullCannotEscapeANonNullValueReturn() {
+            var p: ReturnPoint = { x: 8 }
+            Assert.assertEquals(0, NullableReturnConversionTests.integer(0))
+            Assert.assertEquals(ReturnColor.green, NullableReturnConversionTests.color(ReturnColor.green))
+            Assert.assertEquals(8, NullableReturnConversionTests.point(p).x)
+            NullableReturnConversionTests.assertReturnThrows(() => NullableReturnConversionTests.integer(null))
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = NullableReturnConversionTests.color(null)
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => NullableReturnConversionTests.point(null).x)
+        }
+
+        test lambdaReturnsRespectTheDeclaredNullability() {
+            Assert.assertEquals("abc", NullableReturnConversionTests.guarded("abc"))
+            Assert.assertEquals("fallback", NullableReturnConversionTests.guarded(null))
+            Assert.assertEquals("abc", NullableReturnConversionTests.block("abc"))
+            Assert.assertEquals("abc", NullableReturnConversionTests.expression("abc"))
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = NullableReturnConversionTests.block(null)
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = NullableReturnConversionTests.expression(null)
+                return 0
+            })
+        }
+        test safeChainChecksTheWholeReturnValue() {
+            var child = new NullableReturnChild("abc", 0)
+            Assert.assertEquals("abc", NullableReturnConversionTests.safeText(child))
+            Assert.assertEquals(0, NullableReturnConversionTests.safeNumber(child))
+            NullableReturnConversionTests.assertReturnThrows(() => {
+                var result = NullableReturnConversionTests.safeText(null)
+                return 0
+            })
+            NullableReturnConversionTests.assertReturnThrows(() => NullableReturnConversionTests.safeNumber(null))
+        }
+
+        test successfulReturnConversionDoesNotLeak() {
+            var box = new NullableReturnBox<String>()
+            var value = "abcdef".substring(1UI, 3UI)
+            box.put(value)
+            var body: () => Int = () => {
+                return box.indexed(0).length() + box.local(value).length() +
+                    box.conditional(false, value, "other").length()
+            }
+            Assert.assertEquals(9, body())
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (i = 0 until 5) { body() }
+            Assert.assertEquals(before, Am.Lang.Diagnostics.Arc.getAllocationCount())
+        }
+    }
+}

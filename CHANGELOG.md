@@ -53,6 +53,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Core exercises checked returns from non-null slots** (2026-12-08, Redmine #989 and #970). Existing programs that returned null this way now throw NullAssignmentError at the return where they previously failed later. Focused tests under both compilers cover array and local reads, if and when values, value types, lambdas, safe chains and ARC.
+
 - **Fixed: `.` and `..` in paths work on AmigaOS, MorphOS and AROS: `new File("../sibling/x").exists()` no longer looks for a directory named `..`** (2026-12-05). AmigaDOS writes the parent step as an empty part (`/x`), and the natives passed paths to dos.library and libnix as given. A path with a `.` or `..` part is now converted on the way out (`libc/am_os_path.h`): File, FileStream, `Process.canonicalPath`, working directories and the program path of RunningProcess and the capture calls. Other paths are untouched, so `/x`, `//x`, `:x` and `Volume:x` keep their meaning, and the strings a program holds are not changed. A command line given to a shell is not rewritten, and a file literally named `.` or `..` can no longer be reached. Checks: tests/amigaos-dot-paths (new, 48 checks) under amiberry; core suite 1964/1964 on linux-x64. MorphOS and AROS were not built.
 
 ## [0.17.0] - 2026-12-05
