@@ -39,6 +39,34 @@ namespace Tests {
         #else
         fun dirExactStruct(): Int { return 0 }
         #endif
+        // The same probes as a string code, directly and inside a lambda —
+        // #1009 round 7 (qd): the lambda must see the same per-variant values,
+        // including the `?` of a nullable argument.
+        // #1009 round 7 (qd): the same if-based probes as a string code, once
+        // directly and once inside a lambda — the lambda must see the same
+        // per-variant values, including the `?` of a nullable argument.
+        fun all(): String {
+            return isString().toString() + isObject().toString() + isAny().toString() + isInt().toString() + isAnimal().toString() + exactAnimal().toString() + exactAny().toString() + isNullable().toString() + strAndNullable().toString() + notNullable().toString() + isStruct().toString() + exactStruct().toString()
+        }
+        fun lamAll(): String {
+            var f: () => String = () => {
+                var r = ""
+                if (T is String) { r = r + "1" } else { r = r + "0" }
+                if (T is Object) { r = r + "1" } else { r = r + "0" }
+                if (T is Any) { r = r + "1" } else { r = r + "0" }
+                if (T is Int) { r = r + "1" } else { r = r + "0" }
+                if (T is R5Animal) { r = r + "1" } else { r = r + "0" }
+                if (T is exact R5Animal) { r = r + "1" } else { r = r + "0" }
+                if (T is exact Any) { r = r + "1" } else { r = r + "0" }
+                if (T is nullable) { r = r + "1" } else { r = r + "0" }
+                if (T is String && T is nullable) { r = r + "1" } else { r = r + "0" }
+                if (!(T is nullable)) { r = r + "1" } else { r = r + "0" }
+                if (T is R5Pt) { r = r + "1" } else { r = r + "0" }
+                if (T is exact R5Pt) { r = r + "1" } else { r = r + "0" }
+                return r
+            }
+            return f()
+        }
         #if T is nullable
         fun dirNullable(): Int { return 1 }
         #else
@@ -50,6 +78,28 @@ namespace Tests {
     // through a nested generic: R5Box<U?> with U = Any.
     class R5Wrap<U> {
         fun probe(): R5Box<U?> { return new R5Box<U?>(null) }
+    }
+
+    // #1009 round 7 (qi/qh): a member access named like a type parameter is
+    // NOT the type parameter — `this.U is R5Dog` and `o.T is R5Dog` are value
+    // tests on the fields.
+    class R5Holder {
+        var T: R5Dog = new R5Dog()
+    }
+    class R7Member<T> {
+        var U: R5Dog = new R5Dog()
+        fun f<U>(): Int {
+            if (this.U is R5Dog) { return 1 }
+            return 0
+        }
+        fun h(o: R5Holder): Int {
+            if (o.T is R5Dog) { return 1 }
+            return 0
+        }
+        fun bareT(): Int {
+            if (T is nullable) { return 1 }
+            return 0
+        }
     }
 
     class R5IdentProbe<T> {
@@ -81,6 +131,7 @@ namespace Tests {
             Assert.assertEquals(0, s.strAndNullable())
             Assert.assertEquals(1, s.notNullable())
             Assert.assertEquals(0, s.dirNullable())
+            Assert.assertEquals(s.all(), s.lamAll())
         }
 
         test nullableStringMatrix() {
@@ -97,6 +148,7 @@ namespace Tests {
             Assert.assertEquals(1, sq.strAndNullable())
             Assert.assertEquals(0, sq.notNullable())
             Assert.assertEquals(1, sq.dirNullable())
+            Assert.assertEquals(sq.all(), sq.lamAll())
         }
 
         test intMatrix() {
@@ -112,6 +164,7 @@ namespace Tests {
             Assert.assertEquals(0, i.strAndNullable())
             Assert.assertEquals(1, i.notNullable())
             Assert.assertEquals(0, i.dirNullable())
+            Assert.assertEquals(i.all(), i.lamAll())
         }
 
         test nullableIntMatrix() {
@@ -128,6 +181,7 @@ namespace Tests {
             Assert.assertEquals(0, iq.strAndNullable())
             Assert.assertEquals(0, iq.notNullable())
             Assert.assertEquals(1, iq.dirNullable())
+            Assert.assertEquals(iq.all(), iq.lamAll())
         }
 
         test anyMatrix() {
@@ -144,6 +198,7 @@ namespace Tests {
             Assert.assertEquals(0, a.strAndNullable())
             Assert.assertEquals(1, a.notNullable())
             Assert.assertEquals(0, a.dirNullable())
+            Assert.assertEquals(a.all(), a.lamAll())
         }
 
         test nullableAnyMatrix() {
@@ -160,6 +215,7 @@ namespace Tests {
             Assert.assertEquals(0, aq.strAndNullable())
             Assert.assertEquals(0, aq.notNullable())
             Assert.assertEquals(1, aq.dirNullable())
+            Assert.assertEquals(aq.all(), aq.lamAll())
         }
 
         test dogMatrix() {
@@ -175,6 +231,7 @@ namespace Tests {
             Assert.assertEquals(0, d.strAndNullable())
             Assert.assertEquals(1, d.notNullable())
             Assert.assertEquals(0, d.dirNullable())
+            Assert.assertEquals(d.all(), d.lamAll())
         }
 
         test nullableDogMatrix() {
@@ -191,6 +248,7 @@ namespace Tests {
             Assert.assertEquals(0, dq.strAndNullable())
             Assert.assertEquals(0, dq.notNullable())
             Assert.assertEquals(1, dq.dirNullable())
+            Assert.assertEquals(dq.all(), dq.lamAll())
         }
 
         test structMatrix() {
@@ -211,6 +269,7 @@ namespace Tests {
             Assert.assertEquals(1, b.exactStruct())
             Assert.assertEquals(1, b.dirIsStruct())
             Assert.assertEquals(1, b.dirExactStruct())
+            Assert.assertEquals(b.all(), b.lamAll())
         }
 
         test nullableStructMatrix() {
@@ -231,6 +290,7 @@ namespace Tests {
             Assert.assertEquals(1, b.exactStruct())
             Assert.assertEquals(1, b.dirIsStruct())
             Assert.assertEquals(1, b.dirExactStruct())
+            Assert.assertEquals(b.all(), b.lamAll())
         }
 
         test enumMatrix() {
@@ -246,6 +306,7 @@ namespace Tests {
             Assert.assertEquals(0, c.strAndNullable())
             Assert.assertEquals(1, c.notNullable())
             Assert.assertEquals(0, c.dirNullable())
+            Assert.assertEquals(c.all(), c.lamAll())
         }
 
         test nullableEnumMatrix() {
@@ -261,6 +322,7 @@ namespace Tests {
             Assert.assertEquals(0, c.strAndNullable())
             Assert.assertEquals(0, c.notNullable())
             Assert.assertEquals(1, c.dirNullable())
+            Assert.assertEquals(c.all(), c.lamAll())
         }
 
         test boxUsedWithStringAndNullableStringTogether() {
@@ -273,7 +335,18 @@ namespace Tests {
             Assert.assertEquals(0, s.strAndNullable())
             Assert.assertEquals(1, sq.strAndNullable())
             Assert.assertEquals(0, s.dirNullable())
+            Assert.assertEquals(s.all(), s.lamAll())
             Assert.assertEquals(1, sq.dirNullable())
+            Assert.assertEquals(sq.all(), sq.lamAll())
+        }
+
+        test memberAccessNamedLikeTypeParamIsAValueTest() {
+            var m = new R7Member<String>()
+            Assert.assertEquals(1, m.f<Int>())
+            Assert.assertEquals(1, m.h(new R5Holder()))
+            // the bare T is still the type parameter
+            Assert.assertEquals(0, m.bareT())
+            Assert.assertEquals(1, new R7Member<String?>().bareT())
         }
 
         test nullableStaysAnOrdinaryIdentifier() {

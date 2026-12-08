@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **R5TypeParamIsTests cover the round-7 review fixes at runtime** (2026-12-08, Redmine #1009). Every matrix row (String, String?, Int, Int?, Any, Any?, Dog, Dog?, struct, struct?, enum, enum?) now also asserts the full probe set inside a lambda (`lamAll()` equals the direct `all()`), and a new `memberAccessNamedLikeTypeParamIsAValueTest` pins `this.U is R5Dog` / `o.T is R5Dog` as value tests while bare `T is nullable` still folds per variant. Core 2083/2083 under v1 and V2.
+
 - **R5TypeParamIsTests cover the round-6 review fix for nullable structs** (2026-12-08, Redmine #1009). `T is R5Pt`, `T is exact R5Pt`, `#if T is R5Pt` and `#if T is exact R5Pt` are asserted true for both `R5Pt` and `R5Pt?` (V2 previously compared the `Struct<S>` box name and got them wrong). Core 2082/2082 under v1 and V2.
 
 - **R5TypeParamIsTests run the #1009 round-5 matrix at runtime** (2026-12-08, Redmine #1009). `is String`/`is Object`/`is Any`/`is Int`/`is Animal`/`is exact Animal`/`is exact Any`/`is nullable`/`is String && is nullable`/`#if T is nullable` across String, String?, Int, Int?, Any, Any? (via a nested generic), Dog, Dog?, a struct, a struct?, an enum and an enum?, plus a class used with both `Box<String>` and `Box<String?>` together and a `nullable`-as-identifier test. Core 2082/2082 under v1 and V2.
