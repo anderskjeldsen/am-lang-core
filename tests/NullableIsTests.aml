@@ -1,0 +1,89 @@
+namespace Tests {
+
+    // #1009 round 4: `is` on a nullable operand must stay a runtime test —
+    // null fails it. These run under both v1 and V2 and check the OUTPUT, not
+    // just the C: a fold to true on a null member/return/slot is a silent
+    // miscompile (review reproducers q3/q1).
+
+    class NAnimal {}
+    class NDog : NAnimal {}
+
+    class NHolder {
+        var opt: String? = null
+        var a: NAnimal? = null
+        fun get(): String? { return null }
+        fun getAnimal(): NAnimal? { return null }
+    }
+
+    class NullableIsTests {
+        import Am.Tests
+        import Am.Collections
+
+        static fun staticNullable(): String? { return null }
+
+        test nullableFieldAndReturnsStayRuntime() {
+            var h = new NHolder()
+            // h.opt is null -> false
+            Assert.assertFalse(h.opt is String)
+            // h.get() is null -> false
+            Assert.assertFalse(h.get() is String)
+            // static nullable return is null -> not an Object
+            Assert.assertFalse(NullableIsTests.staticNullable() is Object)
+            // nullable class-typed field is null -> false
+            Assert.assertFalse(h.a is NAnimal)
+            // non-null values still pass
+            h.opt = "s"
+            Assert.assertTrue(h.opt is String)
+            h.a = new NDog()
+            Assert.assertTrue(h.a is NAnimal)
+            Assert.assertTrue(h.a is Object)
+        }
+
+        test safeCallChainWithNullAndNonNullReceiver() {
+            var x: String? = null
+            // x is null: the whole `?.` chain is null, the `is` must not fold
+            // to true and neither branch may be dropped.
+            if (x?.trim() is String) { Assert.fail("null receiver: then taken") } else { Assert.assertTrue(true) }
+            Assert.assertFalse(x?.trim() is String)
+            var y: String? = "abc"
+            Assert.assertTrue(y?.trim() is String)
+            if (y?.trim() is String) { Assert.assertTrue(true) } else { Assert.fail("non-null receiver: else taken") }
+        }
+
+        test nullableArraySlotStaysRuntime() {
+            var arr = new NAnimal?[2]
+            // unset slot is null
+            Assert.assertFalse(arr[1] is NAnimal)
+            arr[1] = new NDog()
+            Assert.assertTrue(arr[1] is NAnimal)
+            var y2 = arr[0]
+            Assert.assertFalse(y2 is NAnimal)
+        }
+
+        test annotatedNullableLocalStaysRuntime() {
+            var m: Int? = null
+            Assert.assertFalse(m is Int)
+            var n: Int? = 5
+            Assert.assertTrue(n is Int)
+            Assert.assertFalse(n is Long)
+        }
+
+        test mapGetNullableResultStaysRuntime() {
+            var m = new HashMap<String, NAnimal>()
+            m.set("k", new NDog())
+            Assert.assertTrue(m.get("k") is NAnimal)
+            var arr = new NAnimal?[1]
+            Assert.assertFalse(arr[0] is NAnimal)
+        }
+
+        test anyCastOperandStaysRuntime() {
+            // An Any operand is always a runtime test — `(5 as Any) is String`
+            // is false at runtime (the box holds an Int) and must never warn.
+            Assert.assertFalse((5 as Any) is String)
+            Assert.assertTrue((5 as Any) is Int)
+            var n = new NDog()
+            Assert.assertTrue((n as Any) is NAnimal)
+            
+        }
+    }
+}
