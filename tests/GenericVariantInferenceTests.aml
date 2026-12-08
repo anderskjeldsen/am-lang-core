@@ -29,12 +29,23 @@ namespace Am.Lang.Tests {
         }
     }
 
+    class InferenceBase<T>(var value: T) {}
+    class InferenceSub<A,B>(value: B) : InferenceBase<B>(value) {
+        fun describe(): String { return GenericVariantInferenceTests.describeBase(this) }
+    }
+
     class GenericVariantInferenceTests {
         import Am.Collections
         import Am.Tests
 
         static fun describe<U>(box: InferenceBox<U>): Bool { return box.kind() }
         static fun describeList<U>(items: List<U>): Bool { return U is nullable }
+
+        static fun describeBase<U>(base: InferenceBase<U>): String { return base.value.toString() }
+
+        test infersFromGenericBaseVariant() {
+            Assert.assertEquals("text", new InferenceSub<Int,String>("text").describe())
+        }
 
         test infersExactArgumentsInGenericBodies() {
             var plain = new InferenceBox<Int>(1)
@@ -49,6 +60,9 @@ namespace Am.Lang.Tests {
             Assert.assertTrue(receiver.viaCall())
             Assert.assertFalse(receiver.viaOtherVariant(plain))
             Assert.assertTrue(receiver.viaParameter(new List<Int?>()))
+            var plainReceiver = new InferenceReceiver<Int>(plain)
+            Assert.assertFalse(plainReceiver.viaField())
+            Assert.assertFalse(plainReceiver.viaParameter(new List<Int>()))
         }
 
         test infersNullableArgumentsAcrossRepresentations() {

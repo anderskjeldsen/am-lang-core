@@ -21,6 +21,30 @@ namespace Am.Lang.Tests {
         }
     }
 
+    class CaptureMemberBox<K>(var value: K) {
+        fun length(k: K): Int {
+            var f = () => k.length()
+            return f()
+        }
+    }
+
+    class CaptureStructMemberBox<K>(var value: K) {
+        fun coordinate(k: K): Int {
+            var outer: () => Int = () => {
+                var inner = () => k.x
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class CaptureFieldHashBox<K>(var value: K) {
+        fun valueHash(): UInt {
+            var f = () => this.value.hash()
+            return f()
+        }
+    }
+
     class CaptureBox<K>(var value: K) {
         fun flags(k: K, fallback: K): String {
             var local: K = k
@@ -63,6 +87,17 @@ namespace Am.Lang.Tests {
             var ints = new CaptureHashBox<Int>(42)
             Assert.assertEquals((42).hash(), ints.hashParameter(42))
             Assert.assertEquals((42).hash(), ints.hashLocal(42))
+            var optional = new CaptureHashBox<String?>("abc")
+            Assert.assertEquals("abc".hash(), optional.hashParameter("abc"))
+        }
+
+        test inferredLambdaUsesVariantMembers() {
+            Assert.assertEquals(4, new CaptureMemberBox<String>("four").length("four"))
+            var point: CapturePoint = { x: 8 }
+            Assert.assertEquals(8, new CaptureStructMemberBox<CapturePoint>(point).coordinate(point))
+            Assert.assertEquals("four".hash(), new CaptureFieldHashBox<String?>("four").valueHash())
+            Assert.assertEquals((4).hash(), new CaptureFieldHashBox<Int>(4).valueHash())
+            Assert.assertEquals((4).hash(), new CaptureFieldHashBox<Int?>(4).valueHash())
         }
 
         test nestedCapturesKeepNullabilityAndRepresentation() {
