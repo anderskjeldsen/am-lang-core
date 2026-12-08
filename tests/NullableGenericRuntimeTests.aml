@@ -24,6 +24,34 @@ namespace Tests {
         fun get(): T { return v }
     }
 
+    enum NgColor {
+        import Am.Lang
+
+        red = 1
+        green = 2
+    }
+
+    // `T?` return with T = a nullable enum / primitive: #1012 round 2.
+    class NgRBox<T>(var d: Int) {
+        fun orNull(): T? { return null }
+        fun same(x: T?): T? { return x }
+    }
+
+    class NgHolder<T>(var v: T) {
+        fun get(): T { return v }
+    }
+
+    // Instantiated as NgOuter<String?> and NgOuter<NgPoint?>: member access on
+    // ANOTHER generic receiver (NgHolder<Int>/Long/Bool) must not pick up
+    // this class's nullable T (#1012/#1013/#1014 round 2, review f1/f3).
+    class NgOuter<T>(var o: T) {
+        fun viaProp(h: NgHolder<Int>): String { return h.v.toString() }
+        fun viaCall(h: NgHolder<Int>): String { return h.get().toString() }
+        fun viaLong(h: NgHolder<Long>): String { return h.v.toString() }
+        fun viaBool(h: NgHolder<Bool>): String { return h.v.toString() }
+        fun viaLongCall(h: NgHolder<Long>): String { return h.get().toString() }
+    }
+
     class NullableGenericRuntimeTests {
         import Am.Collections
         import Am.Lang
@@ -148,13 +176,80 @@ namespace Tests {
 
         test nullableStructBoxMemberAccessOnNullThrows() {
             var b = new NgBox<NgPoint?>(null)
-            var caught = false
+            var msg = ""
             try {
                 var s = b.sum()
+                Assert.fail("Expected an exception for member access on null T = NgPoint?")
             } catch (e: Exception) {
-                caught = true
+                msg = e.message
             }
-            Assert.assertTrue(caught)
+            // v1 throws NullAssertionError ("value at line N is null during
+            // non-null conversion"); V2 must throw the same exception type.
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+        }
+
+        // #1012 round 2: a `T?` return with T itself nullable (enum, primitive).
+        test nullableEnumAndPrimitiveTypeParamOrNull() {
+            Assert.assertTrue(new NgRBox<NgColor?>(0).orNull() == null)
+            Assert.assertTrue(new NgRBox<NgColor>(0).orNull() == null)
+            Assert.assertTrue(new NgRBox<Int?>(0).orNull() == null)
+            Assert.assertEquals(-9, new NgRBox<Int?>(0).orNull() ?? -9)
+            Assert.assertTrue(new NgRBox<NgColor?>(0).same(null) == null)
+            Assert.assertTrue(new NgRBox<NgColor?>(0).same(NgColor.red) == NgColor.red)
+            Assert.assertTrue(new NgRBox<Int?>(0).same(5) == 5)
+        }
+
+        // Round 2 review f1/f3: inside NgOuter<String?> / NgOuter<NgPoint?>,
+        // member access on an NgHolder<Int>/Long/Bool receiver must NOT get a
+        // null check from the enclosing class's nullable T (a valid 0/false
+        // must not throw).
+        test otherGenericReceiverKeepsItsOwnVariant() {
+            var os = new NgOuter<String?>(null)
+            var op = new NgOuter<NgPoint?>(null)
+            var hi = new NgHolder<Int>(0)
+            var hl = new NgHolder<Long>(0L)
+            var hb = new NgHolder<Bool>(false)
+            Assert.assertEquals("0", os.viaProp(hi))
+            Assert.assertEquals("0", os.viaCall(hi))
+            Assert.assertEquals("0", op.viaProp(hi))
+            Assert.assertEquals("0", op.viaCall(hi))
+            Assert.assertEquals("0", os.viaLong(hl))
+            Assert.assertEquals("0", os.viaLongCall(hl))
+            Assert.assertEquals("false", os.viaBool(hb))
+        }
+
+        // Round 2 review f1 B1/B2, f8: an EXTERNAL receiver bound to a nullable
+        // argument gets v1's check too (was a segfault).
+        test externalReceiverNullMemberThrows() {
+            var hs = new NgHolder<String?>(null)
+            var msg = ""
+            try {
+                var n = hs.v.length()
+                Assert.fail("Expected an exception for hs.v.length() on null")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: v", msg)
+            var msg2 = ""
+            try {
+                var n2 = hs.get().length()
+                Assert.fail("Expected an exception for hs.get().length() on null")
+            } catch (e: Exception) {
+                msg2 = e.message
+            }
+            Assert.assertEquals("Null reference: ", msg2)
+        }
+
+        test nestedGenericReceiverNullMemberThrows() {
+            var hh = new NgHolder<NgHolder<String?>>(new NgHolder<String?>(null))
+            var msg = ""
+            try {
+                var n = hh.v.v.length()
+                Assert.fail("Expected an exception for hh.v.v.length() on null")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: v", msg)
         }
     }
 }
