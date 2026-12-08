@@ -24,6 +24,25 @@ namespace Tests {
         }
     }
 
+    struct NgReceiverPoint {
+        var x: Int
+        fun read(): Int { return x }
+    }
+
+    class NgReceiverBox<T>(var value: T) {
+        fun readParameter(p: T): Int { return p.read() }
+        fun readLocal(p: T): Int {
+            var local: T = p
+            return local.x
+        }
+        fun callParameter(p: T) {
+            p.read()
+        }
+        fun writeParameter(p: T) {
+            p.x = 9
+        }
+    }
+
     class NgAnyBox<T>(var v: T) {
         fun get(): T { return v }
     }
@@ -60,6 +79,41 @@ namespace Tests {
         import Am.Collections
         import Am.Lang
         import Am.Tests
+
+        test nullableStructGenericParameterAndLocalMembers() {
+            var point: NgReceiverPoint = { x: 7 }
+            var box = new NgReceiverBox<NgReceiverPoint?>(null)
+            Assert.assertEquals(7, box.readParameter(point))
+            Assert.assertEquals(7, box.readLocal(point))
+            box.callParameter(point)
+            box.writeParameter(point)
+            var caught = 0
+            try {
+                box.readParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.readLocal(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.callParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.writeParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            Assert.assertEquals(4, caught)
+        }
 
         static fun ngId<T>(v: T): T { return v }
 
