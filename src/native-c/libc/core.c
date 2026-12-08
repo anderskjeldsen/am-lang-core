@@ -2756,7 +2756,14 @@ void __amlc_require_stack(unsigned long required) {
 #if defined(AMLC_AMIGA_FAMILY)
     unsigned long have = __amlc_stack_size();
     if (have < required) {
+#if defined(__MORPHOS__)
+        // The Shell's Stack does not size a PowerPC program's stack: it is
+        // fixed when the program is built (__stack in morphos-ppc/morphos.c,
+        // from requiredStack), so only a rebuild can help (#904).
+        printf("This program needs a stack of at least %lu bytes but has %lu. It was built without its requiredStack; rebuild it with amlc 0.18.0 or later.\n", required, have);
+#else
         printf("This program needs a stack of at least %lu bytes but has %lu. Use: Stack %lu\n", required, have, required);
+#endif
         exit(20);
     }
 #else
