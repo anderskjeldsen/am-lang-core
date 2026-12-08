@@ -13,6 +13,8 @@ are issues in the private tracker.
 
 - **TypeParamIsTests.StaticIsProbe runs the statically-known `v is X` fold table at runtime** (2026-12-07, Redmine #1009, round 2). Non-generic variables: `String is Object` and `Dog is Animal` fold true, `Int is String` folds false, `Animal is Dog` / `String? is Object` (null included) / `Any is Int` / interface-vs-class stay runtime; a mixed `else if` chain drops the folded-false first branch; a side effect in `f() is X` runs exactly once. Core 2058/2058 under v1 and V2.
 
+- **NullableIsTests run the #1009 round-4 reproducers at runtime** (2026-12-07, Redmine #1009). `is` on a nullable field, nullable or static-nullable return, nullable class-typed field, an unset nullable array slot, a map `get` result, an annotated nullable local, a `?.` chain with null and non-null receivers, and `(5 as Any) is X` all stay runtime tests — null fails them. Core 2068/2068 under v1 and V2; both compilers print the same 7 "`is` test is always false" warnings over core.
+
 - **TypeParamIsTests cover the #1009/#1006 round-3 review fixes at runtime** (2026-12-07, Redmine #1009, #1006). A field or call of type T with T = String? keeps its runtime null guard (null is not an Object), `a[0] is String` with `a: T[]` folds per element type (T = Int gives false), an unset object-array slot takes the `else` (bind and render agree), and `T is exact Object` is per variant (Object -> 1, String -> 0). The `isInt()` comment now matches its assertions (Int? gives 0). Core 2062/2062 under v1 and V2.
 
 ### Changed
