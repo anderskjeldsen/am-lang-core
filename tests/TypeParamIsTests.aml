@@ -96,8 +96,75 @@ namespace Tests {
         }
     }
 
+    // #1009 round 9 (review qj): `T is X` inside a member call's arguments
+    // and inside a lambda passed to a method is still a type-parameter test.
+    class TpArgs<T> {
+        fun id(b: Bool): Bool { return b }
+        fun run(f: () => Int): Int { return f() }
+        fun argIsObject(): Int {
+            if (this.id(T is Object)) { return 1 }
+            return 0
+        }
+        fun lambdaIsObject(): Int {
+            return this.run(() => {
+                if (T is Object) { return 1 }
+                return 0
+            })
+        }
+        fun lambdaIsNullable(): Int {
+            return this.run(() => {
+                if (T is nullable) { return 1 }
+                return 0
+            })
+        }
+    }
+
+    // #1009 round 9 (review qm): a method's own type parameter is visible
+    // inside a lambda in that method, instance and static.
+    class TpMethod<T> {
+        fun m<U>(u: U): String {
+            var f: () => String = () => {
+                var r = ""
+                if (U is nullable) { r = r + "?" } else { r = r + "-" }
+                if (U is exact Int) { r = r + "i" } else { r = r + "-" }
+                return r
+            }
+            return f()
+        }
+    }
+    class TpStaticMethod {
+        static fun s<U>(u: U): String {
+            var f: () => String = () => {
+                if (U is nullable) { return "?" }
+                return "-"
+            }
+            return f()
+        }
+    }
+
     class TypeParamIsTests {
         import Am.Tests
+
+        // #1009 round 9 (review qm): method type parameter U inside a lambda.
+        test methodTypeParamIsVisibleInsideLambda() {
+            Assert.assertEquals("-i", new TpMethod<Int>(1).m<Int>(1))
+            var iq: Int? = 1
+            Assert.assertEquals("?i", new TpMethod<Int>(1).m<Int?>(iq))
+            Assert.assertEquals("-", TpStaticMethod.s<Int>(1))
+            Assert.assertEquals("?", TpStaticMethod.s<Int?>(iq))
+        }
+
+        // #1009 round 9 (review qj): type-parameter tests in call arguments
+        // and in a lambda passed to a method fold per variant, under v1 and V2.
+        test typeParamIsInCallArgsAndLambda() {
+            Assert.assertEquals(1, new TpArgs<String>("a").argIsObject())
+            Assert.assertEquals(0, new TpArgs<Int>(1).argIsObject())
+            Assert.assertEquals(1, new TpArgs<String>("a").lambdaIsObject())
+            Assert.assertEquals(0, new TpArgs<Int>(1).lambdaIsObject())
+            Assert.assertEquals(0, new TpArgs<String>("a").lambdaIsNullable())
+            var sq: String? = "a"
+            Assert.assertEquals(1, new TpArgs<String?>(sq).lambdaIsNullable())
+        }
 
         test isObjectAcrossTypes() {
             Assert.assertEquals(0, new TpProbe<Int>().isObject())
