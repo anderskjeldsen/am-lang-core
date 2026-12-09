@@ -171,3 +171,80 @@ BPTR __build_spawn_path(void)
 	}
 	return head != NULL ? MKBADDR(head) : BNULL;
 }
+
+/* TRUE when `path` names a plain file. Looked up, never loaded: the
+ * candidates are compilers and servers of many megabytes. */
+static BOOL __is_plain_file(CONST_STRPTR path)
+{
+	BOOL file = FALSE;
+	BPTR l = Lock(path, ACCESS_READ);
+	if (l != BNULL) {
+		struct FileInfoBlock * fib = (struct FileInfoBlock *) AllocDosObject(DOS_FIB, NULL);
+		if (fib != NULL) {
+			if (Examine(l, fib) && fib->fib_DirEntryType < 0) file = TRUE;
+			FreeDosObject(DOS_FIB, fib);
+		}
+		UnLock(l);
+	}
+	return file;
+}
+
+char * __resolve_shell_command(const char * cmd)
+{
+	char name[256];
+	char full[512];
+	const char * rest;
+	int n = 0;
+	BOOL found = FALSE;
+	BPTR chain;
+	struct __sp_node * pn;
+
+	if (cmd == NULL) return NULL;
+	while (*cmd == ' ' || *cmd == '\t') cmd++;
+	/* A quoted program name was spelled out by the caller: leave it. */
+	if (*cmd == '"' || *cmd == 0) return NULL;
+	rest = cmd;
+	while (*rest != 0 && *rest != ' ' && *rest != '\t' && *rest != '\n') {
+		/* A path ("Work:x/amlc", "bin/amlc") is the caller's answer, and so
+		 * is a redirection glued to the name. */
+		if (*rest == ':' || *rest == '/' || *rest == '>' || *rest == '<') return NULL;
+		if (n >= (int) sizeof(name) - 1) return NULL;
+		name[n++] = *rest++;
+	}
+	name[n] = 0;
+
+	/* The shell's own order first: resident commands, then the current
+	 * directory (the workspace). What it finds there it finds without us. */
+	Forbid();
+	found = FindSegment((CONST_STRPTR) name, NULL, FALSE) != NULL
+	     || FindSegment((CONST_STRPTR) name, NULL, TRUE) != NULL;
+	Permit();
+	if (found || __is_plain_file((CONST_STRPTR) name)) return NULL;
+
+	/* Then the extension drawers, followed by our (or the desktop's) path. */
+	chain = __build_spawn_path();
+	found = FALSE;
+	for (pn = (struct __sp_node *) BADDR(chain); pn != NULL && !found;
+	     pn = (struct __sp_node *) BADDR(pn->pn_Next)) {
+		if (pn->pn_Lock != BNULL
+		        && NameFromLock(pn->pn_Lock, (STRPTR) full, sizeof(full))
+		        && AddPart((STRPTR) full, (CONST_STRPTR) name, sizeof(full))
+		        && __is_plain_file((CONST_STRPTR) full)) {
+			found = TRUE;
+		}
+	}
+	__free_spawn_path(chain);
+	if (!found) return NULL;   /* the shell tries C: and reports the rest */
+
+	{
+		size_t flen = strlen(full);
+		size_t rlen = strlen(rest);
+		char * out = (char *) malloc(flen + rlen + 3);
+		if (out == NULL) return NULL;
+		out[0] = '"';
+		memcpy(out + 1, full, flen);
+		out[flen + 1] = '"';
+		memcpy(out + flen + 2, rest, rlen + 1);
+		return out;
+	}
+}

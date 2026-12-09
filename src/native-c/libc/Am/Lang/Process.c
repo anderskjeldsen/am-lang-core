@@ -15,6 +15,7 @@
 #include <libc/core_inline_functions.h>
 #ifdef __AROS__
 #include <proto/dos.h>
+#include <aros/aros.h>
 #endif
 
 function_result Am_Lang_Process__native_init_0(aobject * const this)
@@ -47,7 +48,15 @@ function_result Am_Lang_Process_run_0(aobject * command)
 	bool __returning = false;
 
 	string_holder *cmd_holder = (string_holder *) ((char *) command + sizeof(aobject));
+#if defined(__AROS__)
+	// The Shell system() starts searches the caller's path only -- not the
+	// extension drawers -- so a bare extension command is resolved here.
+	char *resolved = __resolve_shell_command(cmd_holder->string_value);
+	int status = system(resolved != NULL ? resolved : cmd_holder->string_value);
+	if (resolved != NULL) free(resolved);
+#else
 	int status = system(cmd_holder->string_value);
+#endif
 
 	if (status == -1) {
 		__result.return_value.value.int_value = -1;
@@ -67,10 +76,20 @@ function_result Am_Lang_Process_runAndCaptureOutput_0(aobject * command)
 {
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
+#if defined(__AROS__)
+	char *resolved = NULL;
+#endif
 
 	string_holder *cmd_holder = (string_holder *) ((char *) command + sizeof(aobject));
 
+#if defined(__AROS__)
+	// Same as run(): resolve a bare extension command for the Shell. Freed at
+	// __exit, after pclose, in case the pipe still refers to the string.
+	resolved = __resolve_shell_command(cmd_holder->string_value);
+	FILE *pipe = popen(resolved != NULL ? resolved : cmd_holder->string_value, "r");
+#else
 	FILE *pipe = popen(cmd_holder->string_value, "r");
+#endif
 	if (!pipe) {
 		__throw_simple_exception("Failed to execute command", "in Am_Lang_Process_runAndCaptureOutput_0", &__result);
 		goto __exit;
@@ -112,6 +131,9 @@ function_result Am_Lang_Process_runAndCaptureOutput_0(aobject * command)
 	}
 
 __exit: ;
+#if defined(__AROS__)
+	if (resolved != NULL) free(resolved);
+#endif
 	return __result;
 }
 
