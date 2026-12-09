@@ -1,0 +1,87 @@
+namespace Am.Lang.Tests {
+    interface ReviewNamed { fun name(): String }
+
+    class ReviewKid : ReviewNamed {
+        var tag: String = "kidtag"
+        fun name(): String { return this.tag }
+    }
+
+    class ReviewBase {
+        fun go(value: String, cb: () => String) {
+            ReviewBase.verify(value, cb())
+        }
+
+        static fun verify(expected: String, actual: String) {
+            Am.Tests.Assert.assertEquals(expected, actual)
+        }
+    }
+
+    class ReviewDerived : ReviewBase {
+        fun go(value: Int, cb: () => Int) {
+            ReviewBase.verify(value.toString(), cb().toString())
+        }
+
+        fun check() {
+            go("base", () => "base")
+            this.go("qualified", () => "qualified")
+            go(7, () => 7)
+        }
+    }
+
+    class CastLambdaReviewTests {
+        import Am.Tests
+
+        static fun viaParam(cb: (f: () => Int) => void) { cb(() => 9) }
+
+        static fun viaCapture(cb: (f: () => Int) => void) {
+            var run: () => void = () => { cb(() => 9) }
+            run()
+        }
+
+        test functionValueStatementsTypeCallbackArguments() {
+            CastLambdaReviewTests.viaParam((f) => { Assert.assertEquals(9, f()) })
+            CastLambdaReviewTests.viaCapture((f) => { Assert.assertEquals(9, f()) })
+            var cb: (f: () => String) => void = (f) => { Assert.assertEquals("local", f()) }
+            cb(() => "local")
+        }
+
+        static fun check(expected: String, cb: () => String) {
+            Assert.assertEquals(expected, cb())
+        }
+
+        static fun check(expected: String, actual: String) {
+            Assert.assertEquals(expected, actual)
+        }
+
+        test bareAndInheritedStatementOverloads() {
+            check("text", "text")
+            check("lambda", () => "lambda")
+            new ReviewDerived().check()
+        }
+
+        test castCapturedInterfaceValue() {
+            var named: ReviewNamed = new ReviewKid()
+            var f: () => String = () => (named as ReviewKid).tag
+            Assert.assertEquals("kidtag", f())
+        }
+
+        static fun continued(o: Object): String {
+            var f: () => String = () => (o as ReviewKid)
+                .name()
+            return f()
+        }
+
+        test groupedCastLambdaCanContinueOnNextLine() {
+            Assert.assertEquals("kidtag", CastLambdaReviewTests.continued(new ReviewKid()))
+        }
+
+        test groupedCastComparisons() {
+            var low = 3
+            var high = 9
+            var compare: () => Bool = () => (low as Long) < (high as Long)
+            Assert.assertTrue(compare())
+            Assert.assertFalse((high as Long) < 5L)
+            Assert.assertTrue((high as Long) > 5L)
+        }
+    }
+}
