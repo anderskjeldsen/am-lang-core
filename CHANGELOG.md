@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime regressions for nullable lambda results, shared generic casts, and interface operator arguments** (2026-12-09, Redmine #1061, #1064, #959). The tests cover safe field and method reads from present and absent receivers, a cast in a closure used by multiple generic variants, and interface dispatch from an arithmetic operator. Core passed 2187 tests under v1.
+
 - **Runtime coverage for struct literals in generic instantiations** (2026-12-08, Redmine #1040). Tests exercise constructors, methods, assignment, explicit and inferred function arguments, and boxing a nullable struct destination.
 
 - **Inferred generic lambda parameters preserve values and nulls** (2026-12-08, Redmine #1023 review). Core tests exercise nullable and plain primitives and enums, nullable references and structs, plus lambda parameters in generic functions. Four focused runtime tests passed under v1 and V2.

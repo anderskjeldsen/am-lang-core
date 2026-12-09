@@ -1,0 +1,35 @@
+namespace Tests {
+    interface OperatorArgumentValue {
+        import Am.Lang
+        fun value(): Int
+    }
+
+    class OperatorArgumentImpl(var n: Int) : OperatorArgumentValue {
+        import Am.Lang
+        fun value(): Int { return this.n }
+    }
+
+    class OperatorArgumentReceiver {
+        import Am.Lang
+        op + (x: OperatorArgumentValue): Int { return x.value() }
+        op - (x: OperatorArgumentValue): Int { return -x.value() }
+        op * (x: OperatorArgumentValue): Int { return x.value() * 2 }
+        op / (x: OperatorArgumentValue): Int { return x.value() / 2 }
+        op % (x: OperatorArgumentValue): Int { return x.value() % 2 }
+    }
+
+    class OperatorInterfaceArgumentTests {
+        import Am.Lang
+        import Am.Tests
+
+        test arithmeticOperatorsConvertTheArgument() {
+            var receiver = new OperatorArgumentReceiver()
+            var x = new OperatorArgumentImpl(9)
+            Assert.assertEquals(9, receiver + x)
+            Assert.assertEquals(-9, receiver - x)
+            Assert.assertEquals(18, receiver * x)
+            Assert.assertEquals(4, receiver / x)
+            Assert.assertEquals(1, receiver % x)
+        }
+    }
+}

@@ -1,0 +1,33 @@
+namespace Tests {
+    class SafeLambdaValue(var number: Int, var text: String) {
+        import Am.Lang
+        fun getText(): String { return this.text }
+    }
+
+    class SafeLambdaResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun check(s: String?, v: SafeLambdaValue?, expected: Int) {
+            var method = () => s?.length()
+            var field = () => v?.number
+            var objectMethod = () => v?.getText()
+            var objectField = () => v?.text
+            var declared: () => Int? = () => s?.length()
+            var nested = () => { var inner = () => s?.length()  return inner() }
+            var fallback = () => s?.length() ?? -1
+            Assert.assertEquals(expected, method() ?? -1)
+            Assert.assertEquals(expected, field() ?? -1)
+            Assert.assertEquals(expected, declared() ?? -1)
+            Assert.assertEquals(expected, nested() ?? -1)
+            Assert.assertEquals(expected, fallback())
+            Assert.assertEquals(expected < 0, objectMethod() == null)
+            Assert.assertEquals(expected < 0, objectField() == null)
+        }
+
+        test inferredSafeCallResults() {
+            SafeLambdaResultTests.check(null, null, -1)
+            SafeLambdaResultTests.check("abc", new SafeLambdaValue(3, "abc"), 3)
+        }
+    }
+}
