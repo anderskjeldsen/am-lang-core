@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Regression tests for callback results and safe-chain receivers** (2026-12-09, Redmine #1061 review). The tests exercise inferred callbacks, overloads, checked array reads, `Int` plus `Long` in a grouped lambda, a struct store through a safe assertion, and a static call before a safe link.
+
 - **Tests cover assertions around safe calls and source types in cast errors** (2026-12-09, Redmine #1061, #1064). The core tests exercise grouped values, an asserted method in the middle of a chain, and null paths before and after a safe link, inside and outside lambdas. A v1-only test checks the source type in an erased generic closure's cast error. Core passed 2193 tests under v1 and the v1-only suite passed 33.
 
 - **Regression tests cover generic safe receivers and operator argument variants** (2026-12-09, Redmine #1061, #959). The cases verify safe null results across two receiver variants, argument conversion in a compound assignment, and overload selection from a method's return type. Core passed 2190 tests under v1.
