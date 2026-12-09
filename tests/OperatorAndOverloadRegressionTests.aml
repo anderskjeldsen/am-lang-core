@@ -1,0 +1,74 @@
+namespace Tests {
+    interface OverloadedContract<T> {
+        fun h(x: T): Int
+        fun h(x: Bool): Int
+    }
+
+    class IntOverloadedContract : OverloadedContract<Int> {
+        fun h(x: Bool): Int { return 2 }
+        fun h(x: Int): Int { return x }
+    }
+
+    class CallbackNullabilityBox<T>(var callback: (y: T) => String) {
+        fun call(y: T?): String { return this.callback(y) }
+
+        fun nested(y: T?): String {
+            var outer = () => {
+                var inner = () => callback(y)
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class OperatorAndOverloadRegressionTests {
+        import Am.Collections
+        import Am.Tests
+
+        static fun first(s: String): String { return s }
+        static fun first(f: () => String): String { return f() }
+        static fun second(f: () => String): String { return f() }
+        static fun second(s: String): String { return s }
+
+        test inlineLambdaOverloadOrder() {
+            Assert.assertEquals("inline", OperatorAndOverloadRegressionTests.first(() => "inline"))
+            Assert.assertEquals("inline", OperatorAndOverloadRegressionTests.second(() => "inline"))
+            Assert.assertEquals("plain", OperatorAndOverloadRegressionTests.first("plain"))
+            var callback: () => String = () => "value"
+            Assert.assertEquals("value", OperatorAndOverloadRegressionTests.first(callback))
+            Assert.assertEquals("value", OperatorAndOverloadRegressionTests.second(callback))
+        }
+
+        test genericInterfaceDispatch() {
+            var c: OverloadedContract<Int> = new IntOverloadedContract()
+            Assert.assertEquals(12, c.h(12))
+            Assert.assertEquals(2, c.h(true))
+        }
+
+        test callbackParameterNullability() {
+            var strict = new CallbackNullabilityBox<String>((y: String) => y)
+            var acceptsNull = new CallbackNullabilityBox<String?>((y: String?) => y ?? "null")
+            Assert.assertEquals("strict", strict.call("strict"))
+            Assert.assertEquals("strict", strict.nested("strict"))
+            Assert.assertEquals("null", acceptsNull.call(null))
+            Assert.assertEquals("null", acceptsNull.nested(null))
+        }
+
+        test comparisonsAfterCasts() {
+            var i = 3
+            var j = 7
+            Assert.assertTrue(i as Long < 5L)
+            Assert.assertTrue(j as Long > 5L)
+            Assert.assertTrue(i as Int < j as Int)
+        }
+
+        test genericCasts() {
+            var strings: Object = new List<String>()
+            var map: Object = new HashMap<String, Int>()
+            var nested: Object = new List<List<Int>>()
+            Assert.assertEquals(0, (strings as List<String>).getSize())
+            Assert.assertTrue((map as Map<String, Int>?) != null)
+            Assert.assertEquals(0, (nested as List<List<Int>>).getSize())
+        }
+    }
+}

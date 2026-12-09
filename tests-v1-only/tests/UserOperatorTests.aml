@@ -1,0 +1,91 @@
+namespace Tests {
+    open class EqualityBox(var value: Int) {
+        op == (other: EqualityBox): Bool { return value == other.value }
+    }
+
+    class EqualityChild(value: Int) : EqualityBox(value) {}
+
+    class GenericEquality<T>(var value: T) {
+        op == (other: GenericEquality<T>): Bool { return value == other.value }
+    }
+
+    interface EqualityContract {
+        op == (other: EqualityContract): Bool
+        fun number(): Int
+    }
+
+    class EqualityImplementation(var value: Int) : EqualityContract {
+        op == (other: EqualityContract): Bool { return value == other.number() }
+        fun number(): Int { return value }
+    }
+
+    class StepCounter(var value: Int) {
+        op ++ (): Int { value += 2
+            return value }
+        op -- (): Int { value -= 3
+            return value }
+    }
+
+    class UserOperatorTests {
+        import Am.Tests
+
+        static fun textFirst(s: String): String { return s }
+        static fun textFirst(f: () => String): String { return f() }
+        static fun callbackFirst(f: () => String): String { return f() }
+        static fun callbackFirst(s: String): String { return s }
+
+        test inferredCallbackOverload() {
+            var callback = () => "value"
+            Assert.assertEquals("value", UserOperatorTests.textFirst(callback))
+            Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
+        }
+
+        test userEquality() {
+            var a = new EqualityBox(5)
+            var b = new EqualityBox(5)
+            Assert.assertTrue(a == b)
+            Assert.assertFalse(a != b)
+            Assert.assertTrue(a != new EqualityBox(7))
+            var absent: EqualityBox? = null
+            Assert.assertTrue(absent == null)
+            Assert.assertFalse(a == null)
+        }
+
+        test inheritedUserEquality() {
+            var a = new EqualityChild(5)
+            var b = new EqualityChild(5)
+            Assert.assertTrue(a == b)
+        }
+
+        test genericAndInterfaceEquality() {
+            var a = new GenericEquality<Int>(5)
+            var b = new GenericEquality<Int>(5)
+            Assert.assertTrue(a == b)
+            var p: EqualityContract = new EqualityImplementation(5)
+            var q: EqualityContract = new EqualityImplementation(5)
+            Assert.assertTrue(p == q)
+            Assert.assertFalse(p != q)
+            Assert.assertTrue(p == new EqualityImplementation(5))
+        }
+
+        test nullableUserEquality() {
+            var a: EqualityBox? = new EqualityBox(5)
+            var b: EqualityBox? = new EqualityBox(5)
+            var missing: EqualityBox? = null
+            Assert.assertTrue(a == b)
+            Assert.assertTrue(missing == null)
+            Assert.assertTrue(missing == missing)
+            Assert.assertFalse(missing == b)
+            Assert.assertTrue(a != missing)
+        }
+
+        test bothUserStepOperators() {
+            var counter = new StepCounter(10)
+            Assert.assertEquals(12, ++counter)
+            Assert.assertEquals(14, counter++)
+            Assert.assertEquals(11, --counter)
+            Assert.assertEquals(8, counter--)
+            Assert.assertEquals(8, counter.value)
+        }
+    }
+}
