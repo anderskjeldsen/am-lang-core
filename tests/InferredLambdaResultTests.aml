@@ -9,6 +9,10 @@ namespace Tests {
         }
     }
 
+    struct IlrPoint { var n: Int }
+
+    enum IlrChoice { first = 1  second = 2 }
+
     // #579: `var z = () => body` is a function type `() => R` from the body, as
     // `var f = (x: Int) => body` is (#189); a lambda local inside a lambda too.
     class InferredLambdaResultTests {
@@ -54,6 +58,47 @@ namespace Tests {
                 return t + 1
             }
             Assert.assertEquals(21, f())
+        }
+
+        test inferredBlocksPreserveTheirResultRepresentation() {
+            var box = new IlrHolder()
+            var values = new Int[1]
+            values[0] = 3
+            var sum = () => {
+                var own = 1
+                return box.made + values[0] + own
+            }
+            Assert.assertEquals(46, sum())
+
+            var wide: Long = 4000000000L
+            var wideSum = () => {
+                var own: Long = 2L
+                return wide + own
+            }
+            var mixedSum = () => {
+                var own = 1
+                return values[0] + wide + own
+            }
+            Assert.assertEquals(4000000002L, wideSum())
+            Assert.assertEquals(4000000004L, mixedSum())
+
+            var point: IlrPoint = { n: 7 }
+            var pointResult = () => {
+                var own = point
+                return own
+            }
+            Assert.assertEquals(7, pointResult().n)
+            var enumResult = () => {
+                var own = IlrChoice.second
+                return own
+            }
+            Assert.assertTrue(enumResult() == IlrChoice.second)
+
+            var stringResult = () => {
+                var own: String? = null
+                return own
+            }
+            Assert.assertTrue(stringResult() == null)
         }
 
         test voidLambdaLocalIsCalled() {
