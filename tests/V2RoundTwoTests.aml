@@ -1,0 +1,121 @@
+namespace RoundTwo {
+    struct Point { var x: Int }
+    class Choice<T>(var own: T) {
+        fun choose(flag: Bool): T { return if (flag) own else own }
+        fun inferred(flag: Bool): T {
+            var result = if (flag) own else own
+            return result
+        }
+    }
+    class Callback<T>(var cb: (x: T?) => Int) {
+        fun call(x: T?): Int { return cb(x) }
+    }
+    class Holder { var name: String = "original" }
+
+    interface Named { fun name(): String }
+    interface Shape { fun area(): Int }
+    open class Base(var value: Int) : Shape {
+        fun area(): Int { return value }
+    }
+    class Derived(value: Int) : Base(value) {}
+    class Consumer {
+        fun take(s: Shape): Int { return s.area() }
+        op + (s: Shape): Int { return s.area() }
+    }
+    interface Putter {
+        fun put(value: String)
+    }
+    class Sink : Putter {
+        static var last: String = ""
+        fun put(a: Int, b: Int) { Sink.last = "wrong" }
+        fun put(value: String) { Sink.last = value }
+    }
+
+    class V2RoundTwoTests {
+        import Am.Tests
+        import Am.Collections
+
+        test genericConditionalDoesNotDropItsResult() {
+            var a = new Choice<Int>(9)
+            var b = new Choice<String>("chosen")
+            Assert.assertEquals(9, a.choose(true))
+            Assert.assertEquals(9, a.inferred(false))
+            Assert.assertEquals("chosen", b.choose(false))
+            Assert.assertEquals("chosen", b.inferred(true))
+        }
+
+        test nullableStructCallbackKeepsItsPayload() {
+            var cb = new Callback<Point>((x: Point?) => if (x == null) -1 else x!!.x)
+            var value: Point? = { x: 42 }
+            Assert.assertEquals(42, cb.call(value))
+            Assert.assertEquals(-1, cb.call(null))
+        }
+
+        test capturedStoreChecksNull() {
+            var missing: String? = null
+            var holder = new Holder()
+            var store = () => { holder.name = missing
+                return 0 }
+            var message = ""
+            try { store() } catch (e: Exception) { message = e.message }
+            Assert.assertTrue(message.startsWith("NullAssignmentError:"))
+            Assert.assertEquals("original", holder.name)
+        }
+
+        ext fun label(b: Base): Int { return b.area() }
+        ext fun magnitude(b: Choice<Int>): Int { return b.own }
+
+        static fun bounded<T : Base>(item: T): Int { return item.label() }
+
+        test extensionReceiverUsesTheBoundAndTypeArguments() {
+            var d = new Derived(7)
+            Assert.assertEquals(7, V2RoundTwoTests.bounded<Derived>(d))
+            var box = new Choice<Int>(4)
+            Assert.assertEquals(4, box.magnitude())
+        }
+
+        test statementLambdaResolvesTheOverload() {
+            var p: Putter = new Sink()
+            var action = () => {
+                p.put("called")
+                return 0
+            }
+            action()
+            Assert.assertEquals("called", Sink.last)
+        }
+
+        test capturedObjectConvertsAtInterfaceParameters() {
+            var worker = new Consumer()
+            var actual = new Derived(10)
+            var method = () => worker.take(actual)
+            var operatorCall = () => worker + (actual as Shape)
+            Assert.assertEquals(10, method())
+            Assert.assertEquals(10, operatorCall())
+        }
+
+        test nullableInterfaceCastRejectsIncompatibleObjects() {
+            var shape: Shape = new Derived(4)
+            var message = ""
+            try {
+                var named = shape as Named?
+                Assert.assertTrue(named == null)
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("Can't cast Shape to Named", message)
+        }
+
+        ext fun total(values: List<Int>): Int { return values.get(0) + values.get(1) }
+        ext fun applyToOne(f: (x: Int) => Int): Int { return f(1) }
+
+        test extensionsOnListsAndFunctionValues() {
+            var list = List.newList<Int>()
+            list.add(2)
+            list.add(3)
+            Assert.assertEquals(5, list.total())
+            list.total()
+            var fn = (x: Int) => x + 1
+            Assert.assertEquals(2, fn.applyToOne())
+        }
+    }
+}
