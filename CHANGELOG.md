@@ -57,7 +57,7 @@ are issues in the private tracker.
 
 ### Fixed
 
-- **Core covers null operands and checked destinations after nullable casts** (2026-12-09, Redmine #1089 and #1064). Tests check null propagation through class and interface casts, both representations of null in `Any`, and checks at returns, declarations, assignments and arguments. The v1-only suite adds strict reference casts, null local stores and expression lambdas. Core passed 2,175 tests under each compiler and the v1-only suite passed 25.
+- **Core exercises null propagation through explicit and implicit casts** (2026-12-09, Redmine #1089 and #1064). The interface allocator can check for a dispatch table before wrapping the concrete object. Tests cover nullable interface slots at calls, constructors, declarations, assignments and returns, and ensure v1 guards only operands that may be null. The v1-only suite also covers dynamic interface failures and cast diagnostics. Core passed 2,175 tests under v1 and the v1-only suite passed 31.
 
 - **Core exercises checked returns from non-null slots** (2026-12-08, Redmine #989 and #970). Existing programs that returned null this way now throw NullAssignmentError at the return where they previously failed later. Focused tests under both compilers cover array and local reads, if and when values, value types, lambdas, safe chains and ARC. A guarded nullable struct is still unboxed for a value return. v1 now renders separate bodies per type argument for List, Array, their iterators, HashMap and HashSet. Core’s test build text grew from 11.9 to 13.2 MB and V2’s binary built by v1 grew from 9.7 to 10.8 MB.
 

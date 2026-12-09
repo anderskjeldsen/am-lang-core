@@ -786,6 +786,8 @@ void __amlc_watch_check(const char * where, const char * cls, void * site);
 void __detach_object(aobject * const __obj);
 
 aobject * __allocate_iface_object(aclass * const __class, aobject * const implementation_object);
+// Returns NULL when the concrete object has no table for the interface.
+aobject * __try_allocate_iface_object(aclass *iface, aobject *object);
 //aobject * __allocate_object(aclass * const __class);
 aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size);
 //void * __allocate_object_data(aobject * const __obj, int __size);

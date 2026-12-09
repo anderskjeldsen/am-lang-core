@@ -1,8 +1,21 @@
 namespace Am.Lang.Tests {
     interface V1CastNamed { fun name(): String }
 
-    class V1CastKid : V1CastNamed {
+    interface V1CastOther { fun other(): Int }
+
+    class V1CastOnlyOther : V1CastOther {
+        fun other(): Int { return 1 }
+    }
+
+    struct V1CastPoint { var x: Int }
+
+    class V1CastKid : V1CastNamed, V1CastOther {
+        fun other(): Int { return 2 }
         fun name(): String { return "kid" }
+    }
+
+    class V1CastContainer<T>(var value: T) {
+        fun strict(): V1CastNamed { return this.value as V1CastNamed }
     }
 
     class NullableCastV1Tests {
@@ -40,6 +53,55 @@ namespace Am.Lang.Tests {
                 message = e.message
             }
             Assert.assertEquals("Can't cast Any to V1CastNamed", message)
+        }
+
+        static fun invalidCast(action: () => Int, expected: String) {
+            var message = ""
+            try { action() } catch (e: Exception) { message = e.message }
+            Assert.assertEquals(expected, message)
+        }
+
+        test dynamicInterfaceCastsRejectObjectsWithoutTheInterface() {
+            var boxed: Any = "text"
+            var object: Object = "text"
+            var other: V1CastOther = new V1CastOnlyOther()
+            NullableCastV1Tests.invalidCast(() => {
+                var r = boxed as V1CastNamed?
+                return 0
+            }, "Can't cast Any to V1CastNamed")
+            NullableCastV1Tests.invalidCast(() => {
+                var r = boxed as V1CastNamed
+                return 0
+            }, "Can't cast Any to V1CastNamed")
+            NullableCastV1Tests.invalidCast(() => {
+                var r = object as V1CastNamed?
+                return 0
+            }, "Can't cast Object to V1CastNamed")
+            NullableCastV1Tests.invalidCast(() => {
+                var r = other as V1CastNamed
+                return 0
+            }, "Can't cast V1CastOther to V1CastNamed")
+
+            var valid: V1CastOther = new V1CastKid()
+            Assert.assertEquals("kid", (valid as V1CastNamed).name())
+        }
+
+        test nullStructCastUsesTheSameDiagnosticAsReferenceCasts() {
+            var p: V1CastPoint? = null
+            NullableCastV1Tests.invalidCast(() => {
+                var value = p as V1CastPoint
+                return value.x
+            }, "NullCastError: cannot cast null V1CastPoint? to non-null V1CastPoint")
+        }
+
+        test sharedCastDiagnosticNamesTheDeclaredTypeParameter() {
+            var present = new V1CastContainer<V1CastKid>(new V1CastKid())
+            var missing = new V1CastContainer<V1CastOther?>(null)
+            Assert.assertEquals("kid", present.strict().name())
+            NullableCastV1Tests.invalidCast(() => {
+                var result = missing.strict()
+                return 0
+            }, "NullCastError: cannot cast null T? to non-null V1CastNamed")
         }
 
         static fun expression(source: Object?): String {

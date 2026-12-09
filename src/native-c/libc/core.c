@@ -338,41 +338,40 @@ void __register_class(class_static * const __class_static) {
     __first_class_static = __class_static;
 }
 
-aobject * __allocate_iface_object(aclass * const __class, aobject * const implementation_object) {
-    aobject * iface_object = __allocate_object(__class);
-//    iface_reference * ref = (iface_reference *) malloc(sizeof(iface_reference)); // TODO: Uhm, what is this actually used for?
-
-    __increase_reference_count(implementation_object); // decreased when this iface object is deallocted
-
-    iface_implementation * impl = NULL;
-    for(int i = 0; i < implementation_object->class_ptr->iface_implementation_count; i++) {
-        iface_implementation * impl2 = &implementation_object->class_ptr->iface_implementations[i];
-        if (impl2->iface_class == __class) {
-            impl = impl2;
-            break;
+static iface_implementation *find_iface_implementation(aclass *iface, aclass *cls) {
+    for (int i = 0; i < cls->iface_implementation_count; i++) {
+        iface_implementation *impl = &cls->iface_implementations[i];
+        if (impl->iface_class == iface) {
+            return impl;
         }
     }
 
-    // Fallback: match by iface CLASS (same class_static) when the exact
-    // variant pointer misses — e.g. shared generic code wrapping against
-    // one variant of an interface while the object's table names another
-    // variant of the SAME interface. Safe: the table found is the object's
-    // OWN implementation table, so dispatch stays self-consistent.
-    if (impl == NULL) {
-        for(int i = 0; i < implementation_object->class_ptr->iface_implementation_count; i++) {
-            iface_implementation * impl2 = &implementation_object->class_ptr->iface_implementations[i];
-            if (impl2->iface_class != NULL && impl2->iface_class->statics == __class->statics) {
-                impl = impl2;
-                break;
-            }
+    // Shared generic bodies can wrap a different variant of the same
+    // interface class. Use the concrete object's own dispatch table.
+    for (int i = 0; i < cls->iface_implementation_count; i++) {
+        iface_implementation *impl = &cls->iface_implementations[i];
+        if (impl->iface_class != NULL && impl->iface_class->statics == iface->statics) {
+            return impl;
         }
     }
+    return NULL;
+}
 
-    iface_reference ref_t = { .implementation_object = implementation_object, .iface_implementation = impl };
-    memcpy(&iface_object->object_properties.iface_reference, &ref_t, sizeof(iface_reference));
+static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_implementation *impl) {
+    aobject *wrapper = __allocate_object(iface);
+    __increase_reference_count(object);
+    iface_reference reference = { .implementation_object = object, .iface_implementation = impl };
+    memcpy(&wrapper->object_properties.iface_reference, &reference, sizeof(reference));
+    return wrapper;
+}
 
-//    iface_object->object_properties.iface_reference = ref_t;
-    return iface_object;
+aobject * __allocate_iface_object(aclass * const iface, aobject * const object) {
+    return allocate_iface_object(iface, object, find_iface_implementation(iface, object->class_ptr));
+}
+
+aobject * __try_allocate_iface_object(aclass *iface, aobject *object) {
+    iface_implementation *impl = find_iface_implementation(iface, object->class_ptr);
+    return impl == NULL ? NULL : allocate_iface_object(iface, object, impl);
 }
 
 unsigned int __utf8_decode(const char * const s, unsigned int const len, unsigned int const i, unsigned int * const out_cp) {

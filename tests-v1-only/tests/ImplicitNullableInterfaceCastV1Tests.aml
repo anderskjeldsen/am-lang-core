@@ -1,0 +1,82 @@
+namespace Am.Lang.Tests {
+    interface CastNamed { fun name(): String }
+    interface CastSub : CastNamed { fun extra(): Int }
+
+    class CastKid : CastSub {
+        fun name(): String { return "kid" }
+        fun extra(): Int { return 1 }
+    }
+
+    class NullableNamedSlot(var named: CastNamed?) {}
+
+    class ImplicitNullableInterfaceCastV1Tests {
+        import Am.Tests
+
+        static fun describeNamed(value: CastNamed?): String {
+            if (value == null) { return "null" }
+            return value!!.name()
+        }
+
+        static fun returnKidAsNamed(value: CastKid?): CastNamed? { return value }
+
+        static fun checkKidConversion(value: CastKid?, expected: String) {
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(value))
+            var local: CastNamed? = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(local))
+            var slot = new NullableNamedSlot(new CastKid())
+            slot.named = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(slot.named))
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(ImplicitNullableInterfaceCastV1Tests.returnKidAsNamed(value)))
+            local = new CastKid()
+            local = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(local))
+            var constructed = new NullableNamedSlot(value)
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(constructed.named))
+        }
+
+        test implicitNullableKidConversions() {
+            ImplicitNullableInterfaceCastV1Tests.checkKidConversion(null, "null")
+            ImplicitNullableInterfaceCastV1Tests.checkKidConversion(new CastKid(), "kid")
+        }
+
+        static fun returnSubAsNamed(value: CastSub?): CastNamed? { return value }
+
+        static fun checkSubConversion(value: CastSub?, expected: String) {
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(value))
+            var local: CastNamed? = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(local))
+            var slot = new NullableNamedSlot(new CastKid())
+            slot.named = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(slot.named))
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(ImplicitNullableInterfaceCastV1Tests.returnSubAsNamed(value)))
+            local = new CastKid()
+            local = value
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(local))
+            var constructed = new NullableNamedSlot(value)
+            Assert.assertEquals(expected, ImplicitNullableInterfaceCastV1Tests.describeNamed(constructed.named))
+        }
+
+        test implicitNullableSubConversions() {
+            ImplicitNullableInterfaceCastV1Tests.checkSubConversion(null, "null")
+            ImplicitNullableInterfaceCastV1Tests.checkSubConversion(new CastKid(), "kid")
+        }
+
+        static fun takeRequired(value: CastNamed): String { return value.name() }
+
+        test requiredSlotsCheckNullBeforeTheImplicitInterfaceCast() {
+            var value: CastKid? = null
+            var message = ""
+            try {
+                var required: CastNamed = value
+            } catch (e: Exception) { message = e.message }
+            Assert.assertTrue(message.startsWith("NullAssignmentError: value at line "))
+            Assert.assertTrue(message.endsWith(" is null during non-null conversion"))
+            message = ""
+            try {
+                ImplicitNullableInterfaceCastV1Tests.takeRequired(value)
+            } catch (e: Exception) { message = e.message }
+            Assert.assertTrue(message.startsWith("NullArgumentError: value at line "))
+            Assert.assertTrue(message.endsWith(" is null during non-null conversion"))
+        }
+    }
+}
