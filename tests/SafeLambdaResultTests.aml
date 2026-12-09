@@ -4,6 +4,17 @@ namespace Tests {
         fun getText(): String { return this.text }
     }
 
+    class SafeLambdaGenericValue<T>(var value: T) {
+        fun get(): T { return this.value }
+    }
+
+    class SafeLambdaGenericDriver<T> {
+        fun returnsNull(box: SafeLambdaGenericValue<T>?): Bool {
+            var read = () => box?.get()
+            return read() == null
+        }
+    }
+
     class SafeLambdaResultTests {
         import Am.Lang
         import Am.Tests
@@ -23,6 +34,15 @@ namespace Tests {
             Assert.assertEquals(expected, fallback())
             Assert.assertEquals(expected < 0, objectMethod() == null)
             Assert.assertEquals(expected < 0, objectField() == null)
+        }
+
+        test safeCallUsesTheReceiversGenericArgument() {
+            var numbers = new SafeLambdaGenericDriver<Int>()
+            var strings = new SafeLambdaGenericDriver<String>()
+            Assert.assertFalse(numbers.returnsNull(new SafeLambdaGenericValue<Int>(0)))
+            Assert.assertTrue(numbers.returnsNull(null))
+            Assert.assertFalse(strings.returnsNull(new SafeLambdaGenericValue<String>("text")))
+            Assert.assertTrue(strings.returnsNull(null))
         }
 
         test inferredSafeCallResults() {

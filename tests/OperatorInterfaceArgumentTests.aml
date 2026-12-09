@@ -9,8 +9,19 @@ namespace Tests {
         fun value(): Int { return this.n }
     }
 
+    class OperatorArgumentSupplier {
+        fun make(): OperatorArgumentImpl { return new OperatorArgumentImpl(9) }
+    }
+
+    class OperatorArgumentAccumulator(var n: Int) {
+        op + (x: OperatorArgumentValue): OperatorArgumentAccumulator {
+            return new OperatorArgumentAccumulator(this.n + x.value())
+        }
+    }
+
     class OperatorArgumentReceiver {
         import Am.Lang
+        op + (x: OperatorArgumentSupplier): Int { return -1 }
         op + (x: OperatorArgumentValue): Int { return x.value() }
         op - (x: OperatorArgumentValue): Int { return -x.value() }
         op * (x: OperatorArgumentValue): Int { return x.value() * 2 }
@@ -30,6 +41,19 @@ namespace Tests {
             Assert.assertEquals(18, receiver * x)
             Assert.assertEquals(4, receiver / x)
             Assert.assertEquals(1, receiver % x)
+        }
+
+        test overloadUsesTheResultOfTheArgumentCall() {
+            var receiver = new OperatorArgumentReceiver()
+            var supplier = new OperatorArgumentSupplier()
+            Assert.assertEquals(9, receiver + supplier.make())
+        }
+
+        test compoundOperatorConvertsItsArgument() {
+            var receiver = new OperatorArgumentAccumulator(4)
+            var x = new OperatorArgumentImpl(9)
+            receiver += x
+            Assert.assertEquals(13, receiver.n)
         }
     }
 }
