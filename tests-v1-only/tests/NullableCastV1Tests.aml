@@ -1,0 +1,77 @@
+namespace Am.Lang.Tests {
+    interface V1CastNamed { fun name(): String }
+
+    class V1CastKid : V1CastNamed {
+        fun name(): String { return "kid" }
+    }
+
+    class NullableCastV1Tests {
+        import Am.Tests
+
+        static fun unwrap(o: Object?): String { return o as String }
+
+        test nullToNonNullClassThrowsAtTheCast() {
+            var message = ""
+            try {
+                NullableCastV1Tests.unwrap(null)
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("NullCastError: cannot cast null Object? to non-null String", message)
+            Assert.assertEquals("present", NullableCastV1Tests.unwrap("present"))
+        }
+
+        test anyToInterfaceChecksBeforeUnboxing() {
+            var empty: Int? = null
+            var numberNull: Any = empty
+            var objectNull: Any = null
+            Assert.assertTrue((numberNull as V1CastNamed?) == null)
+            Assert.assertTrue((objectNull as V1CastNamed?) == null)
+
+            var kid: Any = new V1CastKid()
+            var wrapped: V1CastNamed? = kid as V1CastNamed?
+            Assert.assertEquals("kid", wrapped!!.name())
+
+            var number: Any = 1
+            var message = ""
+            try {
+                var unexpected = number as V1CastNamed?
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("Can't cast Any to V1CastNamed", message)
+        }
+
+        static fun expression(source: Object?): String {
+            var cast: () => String = () => source as String?
+            return cast()
+        }
+
+        static fun local(source: Object?): String {
+            var text: String = "initial"
+            text = source as String?
+            return text
+        }
+
+        static fun checkAssignment(run: () => String) {
+            var message = ""
+            try {
+                run()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.startsWith("NullAssignmentError: value at line "))
+            Assert.assertTrue(message.endsWith(" is null during non-null conversion"))
+        }
+
+        test expressionLambdaChecksItsNullableCastResult() {
+            Assert.assertEquals("present", NullableCastV1Tests.expression("present"))
+            NullableCastV1Tests.checkAssignment(() => { return NullableCastV1Tests.expression(null) })
+        }
+
+        test localStoreChecksItsNullableCastResult() {
+            Assert.assertEquals("present", NullableCastV1Tests.local("present"))
+            NullableCastV1Tests.checkAssignment(() => { return NullableCastV1Tests.local(null) })
+        }
+    }
+}
