@@ -1,6 +1,6 @@
 namespace Am.Lang
 {
-    #implementationPlatforms "libc", "amigaos", "morphos-ppc"
+    #implementationPlatforms "libc", "amigaos", "morphos-ppc", "aros"
     /**
      * Runs external commands. There are two families here: the run* methods, which execute a
      * command, block until it finishes and hand back the exit code or the captured output; and

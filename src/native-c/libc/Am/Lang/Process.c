@@ -13,10 +13,6 @@
 #endif
 #include <unistd.h>
 #include <libc/core_inline_functions.h>
-#ifdef __AROS__
-#include <proto/dos.h>
-#include <aros/aros.h>
-#endif
 
 function_result Am_Lang_Process__native_init_0(aobject * const this)
 {
@@ -48,15 +44,7 @@ function_result Am_Lang_Process_run_0(aobject * command)
 	bool __returning = false;
 
 	string_holder *cmd_holder = (string_holder *) ((char *) command + sizeof(aobject));
-#if defined(__AROS__)
-	// The Shell system() starts searches the caller's path only -- not the
-	// extension drawers -- so a bare extension command is resolved here.
-	char *resolved = __resolve_shell_command(cmd_holder->string_value);
-	int status = system(resolved != NULL ? resolved : cmd_holder->string_value);
-	if (resolved != NULL) free(resolved);
-#else
 	int status = system(cmd_holder->string_value);
-#endif
 
 	if (status == -1) {
 		__result.return_value.value.int_value = -1;
@@ -76,20 +64,10 @@ function_result Am_Lang_Process_runAndCaptureOutput_0(aobject * command)
 {
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
-#if defined(__AROS__)
-	char *resolved = NULL;
-#endif
 
 	string_holder *cmd_holder = (string_holder *) ((char *) command + sizeof(aobject));
 
-#if defined(__AROS__)
-	// Same as run(): resolve a bare extension command for the Shell. Freed at
-	// __exit, after pclose, in case the pipe still refers to the string.
-	resolved = __resolve_shell_command(cmd_holder->string_value);
-	FILE *pipe = popen(resolved != NULL ? resolved : cmd_holder->string_value, "r");
-#else
 	FILE *pipe = popen(cmd_holder->string_value, "r");
-#endif
 	if (!pipe) {
 		__throw_simple_exception("Failed to execute command", "in Am_Lang_Process_runAndCaptureOutput_0", &__result);
 		goto __exit;
@@ -131,9 +109,6 @@ function_result Am_Lang_Process_runAndCaptureOutput_0(aobject * command)
 	}
 
 __exit: ;
-#if defined(__AROS__)
-	if (resolved != NULL) free(resolved);
-#endif
 	return __result;
 }
 
@@ -152,26 +127,6 @@ function_result Am_Lang_Process_canonicalPath_0(aobject * path)
 	string_holder *in_holder = (string_holder *) ((char *) path + sizeof(aobject));
 	const char *in_str = in_holder->string_value;
 
-#if defined(__AROS__)
-	// posixc's realpath() cannot resolve "" or "." on AROS, so startup-relative
-	// paths (extension drawers) stayed relative. Use dos.library, like the
-	// amigaos native: "" locks the current directory, NameFromLock gives
-	// the volume form ("Work:TucanStudio").
-	BPTR aros_lock = Lock((CONST_STRPTR) in_str, ACCESS_READ);
-	UBYTE aros_buffer[1024];
-	if (aros_lock == BNULL || NameFromLock(aros_lock, aros_buffer, sizeof(aros_buffer)) == 0) {
-		if (aros_lock != BNULL) {
-			UnLock(aros_lock);
-		}
-		__result.return_value.value.object_value = path;
-		__increase_reference_count(path);
-		goto __exit;
-	}
-	UnLock(aros_lock);
-	aros_buffer[sizeof(aros_buffer) - 1] = 0;
-	aobject *out_str = __create_string((char const *) aros_buffer, &Am_Lang_String);
-	__result.return_value.value.object_value = out_str;
-#else
 	char resolved[4096];
 	if (realpath(in_str, resolved) == NULL) {
 		__result.return_value.value.object_value = path;
@@ -181,7 +136,6 @@ function_result Am_Lang_Process_canonicalPath_0(aobject * path)
 
 	aobject *out_str = __create_string(resolved, &Am_Lang_String);
 	__result.return_value.value.object_value = out_str;
-#endif
 
 __exit: ;
 	if (path != NULL) {
@@ -306,20 +260,9 @@ __exit: ;
 
 // PATH is the OS mechanism on the libc hosts and children inherit it without
 // help, so there is nothing to store here. Callers set PATH via Environment.
-#if defined(__AROS__)
-void __set_spawn_search_path(const char * dirs);  /* aros/aros.c */
-#endif
 function_result Am_Lang_Process_setSpawnSearchPath_0(aobject * dirs)
 {
 	function_result __result = { .has_return_value = true };
-#if defined(__AROS__)
-	// The extension drawers, for every child the AROS RunningProcess spawns
-	// (NP_Path) -- so amlc's own children (am-git, make) resolve by name.
-	if (dirs != NULL) {
-		string_holder *h = (string_holder *) ((char *) dirs + sizeof(aobject));
-		__set_spawn_search_path((const char *) h->string_value);
-	}
-#endif
 	__result.return_value.value.bool_value = true;
 	return __result;
 }
