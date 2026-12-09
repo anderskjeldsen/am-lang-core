@@ -16,6 +16,19 @@ namespace Am.Lang.Tests {
 
     class V1CastContainer<T>(var value: T) {
         fun strict(): V1CastNamed { return this.value as V1CastNamed }
+
+        fun inLambda(): V1CastNamed? {
+            var run: () => V1CastNamed? = () => { return this.value as V1CastNamed? }
+            return run()
+        }
+
+        fun inNestedLambda(): V1CastNamed? {
+            var outer: () => V1CastNamed? = () => {
+                var inner: () => V1CastNamed? = () => { return this.value as V1CastNamed? }
+                return inner()
+            }
+            return outer()
+        }
     }
 
     class NullableCastV1Tests {
@@ -102,6 +115,21 @@ namespace Am.Lang.Tests {
                 var result = missing.strict()
                 return 0
             }, "NullCastError: cannot cast null T? to non-null V1CastNamed")
+        }
+
+        test sharedGenericLambdaPreservesNullableSpecializations() {
+            var present = new V1CastContainer<V1CastKid>(new V1CastKid())
+            var missing = new V1CastContainer<V1CastKid?>(null)
+            Assert.assertEquals("kid", present.inLambda()!!.name())
+            Assert.assertEquals("kid", present.inNestedLambda()!!.name())
+            Assert.assertTrue(missing.inLambda() == null)
+            Assert.assertTrue(missing.inNestedLambda() == null)
+
+            var wrong = new V1CastContainer<V1CastOnlyOther>(new V1CastOnlyOther())
+            NullableCastV1Tests.invalidCast(() => {
+                wrong.inLambda()
+                return 0
+            }, "Can't cast T to V1CastNamed")
         }
 
         static fun expression(source: Object?): String {
