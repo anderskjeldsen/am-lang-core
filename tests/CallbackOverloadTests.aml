@@ -45,6 +45,19 @@ namespace Tests {
             Assert.assertEquals("string:value", CallbackOverloadTests.reverse("value"))
         }
 
+        static fun typedResult(value: String): String { return value }
+        static fun typedResult(callback: () => Int): Int { return callback() }
+        static fun reverseTypedResult(callback: () => Int): Int { return callback() }
+        static fun reverseTypedResult(value: String): String { return value }
+
+        test resultTypeComesFromTheSelectedOverload() {
+            var callback = () => 4
+            var number = CallbackOverloadTests.typedResult(callback)
+            var text = CallbackOverloadTests.reverseTypedResult("word")
+            Assert.assertEquals(5, number + 1)
+            Assert.assertEquals(4, text.getLength())
+        }
+
         test instanceOverloadsDistinguishFunctionValuesInBothOrders() {
             var f = () => "value"
             var receiver = new CallbackOverloadTests()

@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime test checks result inference for callback overloads** (2026-12-09, Redmine #1115). An Int callback overload and a String overload each produce a local of the selected return type in both declaration orders.
+
 - **Runtime tests cover callback overloads and inferred block results** (2026-12-09, Redmine #1115, #1116, #1105). The overload tests cover static and instance declarations in both orders and check v1 precedence for generic, Any, and Object slots. The block tests cover Int, Long, mixed widths, struct, enum, and nullable String results.
 
 - **Regression tests for callback results and safe-chain receivers** (2026-12-09, Redmine #1061 review). The tests exercise inferred callbacks, overloads, checked array reads, `Int` plus `Long` in a grouped lambda, a struct store through a safe assertion, and a static call before a safe link.
