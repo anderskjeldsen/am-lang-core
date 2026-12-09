@@ -1,0 +1,64 @@
+namespace Tests {
+    class SafeAssertNode(var s: String, var n: Int) {
+        var sub: SafeAssertNode? = null
+        fun child(): SafeAssertNode? { return this.sub }
+        fun me(): SafeAssertNode { return this }
+    }
+
+    class SafeChainAssertionTests {
+        import Am.Tests
+
+        static fun grouped(k: SafeAssertNode?): String {
+            var q = (k?.s)!!
+            var n = (k?.n)!!
+            var f = () => (k?.n)!!
+            return "${q} ${n + 1} ${f() + 1}"
+        }
+
+        static fun method(k: SafeAssertNode): String {
+            var q = k.child()?.me()!!.s
+            var n = k.child()?.me()!!.n + 1
+            return "${q} ${n}"
+        }
+
+        static fun groupedNull(k: SafeAssertNode?): Bool {
+            var f = () => (k?.n)
+            return f() == null
+        }
+
+        static fun fails(f: () => Int?): Bool {
+            try {
+                f()
+            } catch (e: Exception) {
+                return e.message.startsWith("NullAssertionError")
+            }
+            return false
+        }
+
+        static fun prefix(k: SafeAssertNode?): Int? { return k!!.sub?.n }
+        static fun middle(k: SafeAssertNode?): Int { return k?.sub!!.n }
+
+        test groupedAndMethodAssertionsHaveNonNullTypes() {
+            var k = new SafeAssertNode("abc", 5)
+            k.sub = new SafeAssertNode("abc", 5)
+            Assert.assertEquals("abc 6 6", SafeChainAssertionTests.grouped(k))
+            Assert.assertEquals("abc 6", SafeChainAssertionTests.method(k))
+        }
+
+        test groupedLambdaPreservesNull() {
+            Assert.assertTrue(SafeChainAssertionTests.groupedNull(null))
+            Assert.assertFalse(SafeChainAssertionTests.groupedNull(new SafeAssertNode("abc", 0)))
+        }
+
+        test assertionsAreCheckedBeforeDereference() {
+            var k: SafeAssertNode? = null
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => SafeChainAssertionTests.prefix(k)))
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => SafeChainAssertionTests.middle(k)))
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => k!!.sub?.n))
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => k?.sub!!.n))
+            var present: SafeAssertNode? = new SafeAssertNode("abc", 0)
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => present?.sub!!.n))
+            Assert.assertTrue(SafeChainAssertionTests.fails(() => k?.me()!!.n))
+        }
+    }
+}

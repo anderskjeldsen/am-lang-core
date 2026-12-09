@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Tests cover assertions around safe calls and source types in cast errors** (2026-12-09, Redmine #1061, #1064). The core tests exercise grouped values, an asserted method in the middle of a chain, and null paths before and after a safe link, inside and outside lambdas. A v1-only test checks the source type in an erased generic closure's cast error. Core passed 2193 tests under v1 and the v1-only suite passed 33.
+
 - **Regression tests cover generic safe receivers and operator argument variants** (2026-12-09, Redmine #1061, #959). The cases verify safe null results across two receiver variants, argument conversion in a compound assignment, and overload selection from a method's return type. Core passed 2190 tests under v1.
 
 - **Runtime regressions for nullable lambda results, shared generic casts, and interface operator arguments** (2026-12-09, Redmine #1061, #1064, #959). The tests cover safe field and method reads from present and absent receivers, a cast in a closure used by multiple generic variants, and interface dispatch from an arithmetic operator. Core passed 2187 tests under v1.
