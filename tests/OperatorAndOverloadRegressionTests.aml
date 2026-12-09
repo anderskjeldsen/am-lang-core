@@ -34,9 +34,6 @@ namespace Tests {
             Assert.assertEquals("inline", OperatorAndOverloadRegressionTests.first(() => "inline"))
             Assert.assertEquals("inline", OperatorAndOverloadRegressionTests.second(() => "inline"))
             Assert.assertEquals("plain", OperatorAndOverloadRegressionTests.first("plain"))
-            var callback: () => String = () => "value"
-            Assert.assertEquals("value", OperatorAndOverloadRegressionTests.first(callback))
-            Assert.assertEquals("value", OperatorAndOverloadRegressionTests.second(callback))
         }
 
         test genericInterfaceDispatch() {

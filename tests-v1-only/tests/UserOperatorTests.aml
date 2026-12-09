@@ -40,6 +40,12 @@ namespace Tests {
             Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
         }
 
+        test declaredCallbackOverload() {
+            var callback: () => String = () => "value"
+            Assert.assertEquals("value", UserOperatorTests.textFirst(callback))
+            Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
+        }
+
         test userEquality() {
             var a = new EqualityBox(5)
             var b = new EqualityBox(5)
