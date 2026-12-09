@@ -88,7 +88,7 @@ namespace RoundTwo {
             var worker = new Consumer()
             var actual = new Derived(10)
             var method = () => worker.take(actual)
-            var operatorCall = () => worker + actual
+            var operatorCall = () => worker + (actual as Shape)
             Assert.assertEquals(10, method())
             Assert.assertEquals(10, operatorCall())
         }
