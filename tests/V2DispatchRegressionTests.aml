@@ -24,7 +24,9 @@ namespace Tests {
             var missing: T? = null
             return f(missing)
         }
+    }
 
+    class RegressionNestedCallback<T> {
         fun nested(value: T): T {
             var outer: () => T = () => {
                 var inner: () => T = () => value
@@ -65,13 +67,13 @@ namespace Tests {
         }
 
         test nestedLambdaUsesItsGenericClassVariant() {
-            var strings = new RegressionCallback<String?>()
+            var strings = new RegressionNestedCallback<String?>()
             Assert.assertEquals("text", strings.nested("text"))
             Assert.assertTrue(strings.nested(null) == null)
-            var ints = new RegressionCallback<Int?>()
+            var ints = new RegressionNestedCallback<Int?>()
             Assert.assertEquals(7, ints.nested(7)!!)
             Assert.assertTrue(ints.nested(null) == null)
-            var points = new RegressionCallback<RegressionPoint>()
+            var points = new RegressionNestedCallback<RegressionPoint>()
             var p: RegressionPoint = { x: 6 }
             Assert.assertEquals(6, points.nested(p).x)
         }
@@ -93,7 +95,7 @@ namespace Tests {
             } catch (e: Exception) {
                 error = e.message
             }
-            Assert.assertEquals("NullAssignmentError: value at line 91 is null during non-null conversion", error)
+            Assert.assertEquals("NullAssignmentError: value at line 93 is null during non-null conversion", error)
         }
 
         static fun nonNullReturn(missing: Int?): Int {
@@ -108,7 +110,7 @@ namespace Tests {
             } catch (e: Exception) {
                 error = e.message
             }
-            Assert.assertEquals("NullAssignmentError: value at line 101 is null during non-null conversion", error)
+            Assert.assertEquals("NullAssignmentError: value at line 103 is null during non-null conversion", error)
         }
 
         test nullableCastReportsNullCastError() {
