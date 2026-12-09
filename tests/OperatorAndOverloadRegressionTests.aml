@@ -21,6 +21,16 @@ namespace Tests {
         }
     }
 
+    class CallbackMiddle<T>(var box: CallbackNullabilityBox<T>) {
+        fun call(y: T?): String { return box.call(y) }
+    }
+
+    class CallbackOuter<T>(var middle: CallbackMiddle<T>) {
+        fun call(y: T?): String { return middle.call(y) }
+    }
+
+    data class RegressionEqualityKey(var value: Int) {}
+
     class OperatorAndOverloadRegressionTests {
         import Am.Collections
         import Am.Tests
@@ -49,6 +59,40 @@ namespace Tests {
             Assert.assertEquals("strict", strict.nested("strict"))
             Assert.assertEquals("null", acceptsNull.call(null))
             Assert.assertEquals("null", acceptsNull.nested(null))
+        }
+
+        test nullableCallbacksThroughTwoWrappers() {
+            var strict = new CallbackOuter<String>(new CallbackMiddle<String>(
+                new CallbackNullabilityBox<String>((y: String) => y)))
+            var nullable = new CallbackOuter<String?>(new CallbackMiddle<String?>(
+                new CallbackNullabilityBox<String?>((y: String?) => y ?? "null")))
+            var integer = new CallbackOuter<Int>(new CallbackMiddle<Int>(
+                new CallbackNullabilityBox<Int>((y: Int) => y.toString())))
+            var optional = new CallbackOuter<Int?>(new CallbackMiddle<Int?>(
+                new CallbackNullabilityBox<Int?>((y: Int?) => if (y == null) "null" else y!!.toString())))
+            Assert.assertEquals("s", strict.call("s"))
+            Assert.assertEquals("null", nullable.call(null))
+            Assert.assertEquals("7", integer.call(7))
+            Assert.assertEquals("null", optional.call(null))
+        }
+
+        test objectEqualityAgreesWithCollectionsAndWhen() {
+            var a = new RegressionEqualityKey(5)
+            var b = new RegressionEqualityKey(5)
+            var c = new RegressionEqualityKey(7)
+            Assert.assertTrue(a == b)
+            Assert.assertFalse(a != b)
+            Assert.assertTrue(a != c)
+            var list = new List<RegressionEqualityKey>()
+            list.add(a)
+            Assert.assertTrue(list.contains(b))
+            var map = new HashMap<RegressionEqualityKey, Int>()
+            map.set(a, 12)
+            Assert.assertEquals(12, map.get(b))
+            Assert.assertEquals(1, when (a) {
+                b -> 1
+                else -> 0
+            })
         }
 
         test comparisonsAfterCasts() {

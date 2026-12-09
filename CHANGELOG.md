@@ -51,6 +51,8 @@ are issues in the private tracker.
 
 ### Changed
 
+- **Behaviour change: declaring `op ==` or `op !=` is a compile error** (2026-12-09, Redmine #1103, decision by Anders). Baseline v1 silently ignored `op ==`, and V2 could emit an invalid C symbol. Override `equals(other: Object)` and `hash()` together so object comparisons and collection operations agree. The shared core suite checks equality through comparisons, List, HashMap, and when. All 2,221 shared core tests passed under both compilers.
+
 - **Behaviour change: Runtime type tests keep an enum’s identity** (2026-12-08, Redmine #1036). For a `Col` held in `Any`, `when (a) { is Int -> … is Col -> … }` now takes the `Col` branch. `a as Int` still gives the backing value. Test `is MyEnum` first or convert explicitly if your code relied on the old behaviour.
 
 - **HashMap and HashSet release removed references from nullable backing slots** (2026-12-07, Redmine #992). Per-variant directives keep primitive arrays unboxed and clear reference and boxed `Any` slots on removal. HashSet iterators and array results retain their element types. This source requires the 0.18.0 compiler. Core passed 2,017 tests under both compilers, and the v1-only suite passed 21 tests.
