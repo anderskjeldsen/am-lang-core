@@ -64,6 +64,7 @@ namespace Am.Collections {
         }
 
         fun next(): T {
+            if (T is nullable) { return this.slots.next() }
             return this.slots.next()!!
         }
     }

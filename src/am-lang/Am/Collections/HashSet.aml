@@ -6,7 +6,7 @@ namespace Am.Collections {
      * this far better than List.contains() when you test membership often. Element types need
      * hash() and equals() that agree. Iteration order is unspecified. Not synchronised.
      * remove() recycles the slot it frees and releases the value it held, so add/remove churn
-     * does not grow the set or keep removed objects alive.
+     * does not grow the set or keep removed objects alive. Nullable element types can hold null.
      */
     class HashSet<T>: Set<T>, Iterable<T> {
         import Am.Lang
@@ -71,7 +71,7 @@ namespace Am.Collections {
             }
             var hash = 0UI
             if (T is Object) {
-                hash = value.hash()
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
             } else if (value != null) {
                 hash = value.hash()
             }
@@ -148,6 +148,11 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var vi = oldValueIndexes[b] - 1
                     while (vi > -1) {
+                        if (T is Object && T is nullable) {
+                            this.privateSetValue(oldValues[vi])
+                            vi = oldNextIndexes[vi] - 1
+                            continue
+                        }
                         if (T is Object) {
                             this.privateSetValue(oldValues[vi]!!)
                         } else {
@@ -170,7 +175,7 @@ namespace Am.Collections {
         private fun privateSetValue(value: T) {
             var hash = 0UI
             if (T is Object) {
-                hash = value.hash()
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
             } else if (value != null) {
                 hash = value.hash()
             }
@@ -233,7 +238,7 @@ namespace Am.Collections {
             }
             var hash = 0UI
             if (T is Object) {
-                hash = value.hash()
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
             } else if (value != null) {
                 hash = value.hash()
             }
@@ -354,6 +359,12 @@ namespace Am.Collections {
             while(bucketIndex < this.bucketSize && arrIndex < this.size) {
                 var valueIndex = this.valueIndexes[bucketIndex] - 1
                 while((valueIndex > -1) && (arrIndex < this.size)) {
+                    if (T is Object && T is nullable) {
+                        arr[arrIndex] = this.values[valueIndex]
+                        arrIndex++
+                        valueIndex = this.nextIndexes[valueIndex] - 1
+                        continue
+                    }
                     if (T is Object) {
                         arr[arrIndex] = this.values[valueIndex]!!
                     } else {

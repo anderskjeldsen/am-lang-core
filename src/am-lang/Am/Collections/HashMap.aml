@@ -5,7 +5,7 @@ namespace Am.Collections {
      * A hash table mapping keys to values, and the standard Map implementation. Any type works as
      * a key provided its hash() and equals() agree — String and the primitives do, and your own
      * classes do once you override both. Lookups and inserts are constant time on average; the
-     * table grows and rehashes itself when it passes half full. Two things to plan for: get()
+     * table grows and rehashes itself when it passes half full. Nullable keys may be null. get()
      * throws on a missing key rather than returning null, so guard with containsKey() when the key
      * may be absent, and iteration order is unspecified — buildKeys() hands back keys in bucket
      * order, not insertion order. Not synchronised.
@@ -116,9 +116,12 @@ namespace Am.Collections {
          */
         fun get(key: K): V {
             if (this.keyIndexes.length() == 0) {
+                if (K is nullable || K is exact Any) {
+                    if (key == null) { throw new KeyNotFoundException("null") }
+                }
                 throw new KeyNotFoundException(key.toString())
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
@@ -133,6 +136,9 @@ namespace Am.Collections {
                 } else {
                     return this.values[entryIndex]
                 }
+            }
+            if (K is nullable || K is exact Any) {
+                if (key == null) { throw new KeyNotFoundException("null") }
             }
             throw new KeyNotFoundException(key.toString())
         }
@@ -222,6 +228,11 @@ namespace Am.Collections {
                     var ki = oldKeyIndexes[b] - 1
                     while (ki > -1) {
                         var liveValue = oldValues[ki]
+                        if (K is Object && K is nullable) {
+                            this.privateSetKeyValue(oldKeys[ki], liveValue)
+                            ki = oldNextIndexes[ki] - 1
+                            continue
+                        }
                         if (K is Object) {
                             this.privateSetKeyValue(oldKeys[ki]!!, liveValue)
                         } else {
@@ -243,7 +254,7 @@ namespace Am.Collections {
          * @param value The value to store
          */
         private fun privateSetKeyValue(key: K, value: V) {
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
 
             // Update existing value if the key is already present.
@@ -288,7 +299,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return false
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
 
@@ -389,7 +400,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return null
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
@@ -408,7 +419,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return false
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
@@ -465,6 +476,11 @@ namespace Am.Collections {
             while (b < this.bucketSize) {
                 var ki = this.keyIndexes[b] - 1
                 while (ki > -1) {
+                    if (K is Object && K is nullable) {
+                        keyList.add(this.keys[ki])
+                        ki = this.nextIndexes[ki] - 1
+                        continue
+                    }
                     if (K is Object) {
                         keyList.add(this.keys[ki]!!)
                     } else {

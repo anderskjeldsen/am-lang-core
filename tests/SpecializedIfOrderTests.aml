@@ -1,0 +1,66 @@
+namespace Tests {
+    class SpecializedIfOrderHolder(var value: Int) {}
+
+    class SpecializedIfOrderProbe<T> {
+        var direct: Int = 1
+        var holder = new SpecializedIfOrderHolder(7)
+
+        fun bumpDirect(): Int {
+            this.direct += 100
+            return 0
+        }
+
+        fun bumpHolder(): Int {
+            this.holder.value += 1000
+            return 0
+        }
+
+        fun fieldBeforeCall(): Int {
+            return (if (T is nullable) 0 else this.direct) + this.bumpDirect()
+        }
+
+        fun nestedFieldBeforeCall(): Int {
+            var result = 0
+            result = (if (T is nullable) this.holder.value else 0) + this.bumpHolder()
+            return result
+        }
+
+        fun chainedBeforeCall(): Int {
+            return (if (T is nullable) this.holder.value else if (T is String) this.direct else 0) + this.bumpDirect() + this.bumpHolder()
+        }
+
+        fun nestedInLambda(): Int {
+            var probe: () => Int = () => {
+                var inner: () => Int = () => {
+                    return (if (T is String) (if (T is nullable) this.holder.value else this.direct) else 0) + this.bumpDirect() + this.bumpHolder()
+                }
+                return inner()
+            }
+            return probe()
+        }
+    }
+
+    class SpecializedIfOrderTests {
+        import Am.Lang
+        import Am.Tests
+
+        test readsFieldBeforeLaterOperandInNonNullVariant() {
+            Assert.assertEquals(1, new SpecializedIfOrderProbe<String>().fieldBeforeCall())
+        }
+
+        test readsNestedFieldBeforeLaterOperandInNullableVariant() {
+            Assert.assertEquals(7, new SpecializedIfOrderProbe<String?>().nestedFieldBeforeCall())
+        }
+
+        test readsSelectedFieldInElseIfChain() {
+            Assert.assertEquals(1, new SpecializedIfOrderProbe<String>().chainedBeforeCall())
+            Assert.assertEquals(7, new SpecializedIfOrderProbe<String?>().chainedBeforeCall())
+            Assert.assertEquals(0, new SpecializedIfOrderProbe<Int>().chainedBeforeCall())
+        }
+
+        test readsSelectedFieldInNestedIfValuesAndLambdas() {
+            Assert.assertEquals(1, new SpecializedIfOrderProbe<String>().nestedInLambda())
+            Assert.assertEquals(7, new SpecializedIfOrderProbe<String?>().nestedInLambda())
+        }
+    }
+}

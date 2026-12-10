@@ -1,0 +1,77 @@
+namespace Tests {
+    class SpecializedSuspendProbe<T> {
+        import Am.Async
+
+        var pending: Continuation? = null
+        var result: Int = -1
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                this.pending = cont
+            }
+            return 8
+        }
+
+        suspend fun value() {
+            var first = if (T is nullable) this.park() else 4
+            this.result = first + this.park()
+        }
+
+        suspend fun statement() {
+            var first = 4
+            if (T is nullable) {
+                first = this.park()
+            }
+            this.result = first + this.park()
+        }
+
+        fun resume(): Bool {
+            var continuation = this.pending
+            this.pending = null
+            if (continuation == null) { return false }
+            continuation.resume()
+            return true
+        }
+    }
+
+    class SpecializedSuspendTests {
+        import Am.Lang
+        import Am.Tests
+
+        test valueResumesOnlySelectedCalls() {
+            var plain = new SpecializedSuspendProbe<String>()
+            plain.value()
+            Assert.assertEquals(-1, plain.result)
+            Assert.assertTrue(plain.resume())
+            Assert.assertEquals(12, plain.result)
+            Assert.assertFalse(plain.resume())
+
+            var optional = new SpecializedSuspendProbe<String?>()
+            optional.value()
+            Assert.assertEquals(-1, optional.result)
+            Assert.assertTrue(optional.resume())
+            Assert.assertEquals(-1, optional.result)
+            Assert.assertTrue(optional.resume())
+            Assert.assertEquals(16, optional.result)
+            Assert.assertFalse(optional.resume())
+        }
+
+        test statementResumesOnlySelectedCalls() {
+            var plain = new SpecializedSuspendProbe<String>()
+            plain.statement()
+            Assert.assertEquals(-1, plain.result)
+            Assert.assertTrue(plain.resume())
+            Assert.assertEquals(12, plain.result)
+            Assert.assertFalse(plain.resume())
+
+            var optional = new SpecializedSuspendProbe<String?>()
+            optional.statement()
+            Assert.assertEquals(-1, optional.result)
+            Assert.assertTrue(optional.resume())
+            Assert.assertEquals(-1, optional.result)
+            Assert.assertTrue(optional.resume())
+            Assert.assertEquals(16, optional.result)
+            Assert.assertFalse(optional.resume())
+        }
+    }
+}
