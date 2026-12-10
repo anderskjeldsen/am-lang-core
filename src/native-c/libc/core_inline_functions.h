@@ -614,27 +614,31 @@ static inline bool __object_equals(aobject * const a_in, aobject * const b_in) {
     // compare equal).
     aobject * const a = __unwrap(a_in);
     aobject * const b = __unwrap(b_in);
-    if (a != NULL) {
-        if (a->class_ptr->statics->type == interface) {
-            return __object_equals(a->object_properties.iface_reference.implementation_object, b);
-        }
-        if (b != NULL && b->class_ptr->statics->type == interface) {
-            return __object_equals(a, b->object_properties.iface_reference.implementation_object);
-        }
-        __object_equals_alias af = (__object_equals_alias) a->class_ptr->functions[__object_equals_index];
-        // ABI-follows-throws: under -fthrows-opt the equals chain is
-        // contract-nothrow, so the slot (and its generated typedef, which
-        // __object_equals_alias is #defined to) returns plain bool. The
-        // generated Am/Lang/Object.h defines the marker macro.
-#ifdef Am_Lang_Object_f_equals_0__DIRECT_NOTHROW_ABI
-        return af(a, b);
-#else
-        function_result res = af(a, b);
-        // Am_Lang_Object_equals_0(a, b);
-        return res.return_value.value.bool_value;
-#endif
+    if (a == NULL || b == NULL) {
+        // #1119: `a == b` is true iff both are NULL, false iff exactly one
+        // is. Never dispatch a NULL argument to the virtual equals(): an
+        // override declares a non-null `other: Object` and its cast would
+        // dereference NULL (segfault) instead of returning false.
+        return a == b;
     }
-    return a == b;
+    if (a->class_ptr->statics->type == interface) {
+        return __object_equals(a->object_properties.iface_reference.implementation_object, b);
+    }
+    if (b->class_ptr->statics->type == interface) {
+        return __object_equals(a, b->object_properties.iface_reference.implementation_object);
+    }
+    __object_equals_alias af = (__object_equals_alias) a->class_ptr->functions[__object_equals_index];
+    // ABI-follows-throws: under -fthrows-opt the equals chain is
+    // contract-nothrow, so the slot (and its generated typedef, which
+    // __object_equals_alias is #defined to) returns plain bool. The
+    // generated Am/Lang/Object.h defines the marker macro.
+#ifdef Am_Lang_Object_f_equals_0__DIRECT_NOTHROW_ABI
+    return af(a, b);
+#else
+    function_result res = af(a, b);
+    // Am_Lang_Object_equals_0(a, b);
+    return res.return_value.value.bool_value;
+#endif
 }
 /*
 inline aobject * __create_exception(aobject * const message) {
