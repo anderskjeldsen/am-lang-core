@@ -1,0 +1,181 @@
+namespace Tests {
+
+    // Redmine #1119: since #1103 `==`/`!=` dispatch to the virtual equals(),
+    // so `a == b` with b null must never reach a user equals() with a NULL
+    // argument: true iff both operands are null, false iff exactly one is,
+    // otherwise a.equals(b). The override casts its argument with
+    // `(other as EnKey).x`, so a NULL argument would crash the test binary
+    // (segfault) instead of just failing an assertion.
+
+    interface EnValue {
+        import Am.Lang
+        fun value(): Int
+    }
+
+    class EnKey(var x: Int) : EnValue {
+        import Am.Lang
+
+        fun value(): Int { return this.x }
+
+        override fun equals(other: Object): Bool {
+            try { return (other as EnKey).x == this.x } catch (e: Exception) { return false }
+        }
+    }
+
+    class EnHolder(var key: EnKey?) {
+        import Am.Lang
+    }
+
+    class EqualsNullOperandTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun keyOrNull(n: Int): EnKey? {
+            if (n > 0) { return new EnKey(n) }
+            return null
+        }
+
+        static fun eqGeneric<T>(a: T, b: T): Bool {
+            return a == b
+        }
+
+        test nullOnTheRightAndLeft() {
+            var a = new EnKey(1)
+            var z: EnKey? = null
+            Assert.assertFalse(a == z)
+            Assert.assertTrue(a != z)
+            Assert.assertFalse(z == a)
+            Assert.assertTrue(z != a)
+        }
+
+        test bothNullAndNullLiteral() {
+            var z: EnKey? = null
+            var z2: EnKey? = null
+            Assert.assertTrue(z == z2)
+            Assert.assertFalse(z != z2)
+            Assert.assertTrue(z == null)
+            Assert.assertTrue(null == z)
+            Assert.assertFalse(z != null)
+            var a = new EnKey(1)
+            Assert.assertFalse(a == null)
+            Assert.assertFalse(null == a)
+            Assert.assertTrue(a != null)
+        }
+
+        test equalValuesStillCompareThroughEquals() {
+            var a = new EnKey(1)
+            var b = new EnKey(1)
+            var c = new EnKey(2)
+            Assert.assertTrue(a == b)
+            Assert.assertFalse(a == c)
+            Assert.assertTrue(a != c)
+        }
+
+        test fieldOperand() {
+            var a = new EnKey(1)
+            var h = new EnHolder(null)
+            Assert.assertFalse(a == h.key)
+            Assert.assertFalse(h.key == a)
+            Assert.assertTrue(h.key == h.key)
+            h.key = a
+            Assert.assertTrue(a == h.key)
+            Assert.assertTrue(h.key == a)
+        }
+
+        test callResultOperand() {
+            var a = new EnKey(1)
+            Assert.assertFalse(a == EqualsNullOperandTests.keyOrNull(0))
+            Assert.assertFalse(EqualsNullOperandTests.keyOrNull(0) == a)
+            Assert.assertTrue(EqualsNullOperandTests.keyOrNull(0) == EqualsNullOperandTests.keyOrNull(0))
+            Assert.assertTrue(a == EqualsNullOperandTests.keyOrNull(1))
+        }
+
+        test insideLambda() {
+            var a = new EnKey(1)
+            var z: EnKey? = null
+            var f: () => Bool = () => a == z
+            var g: () => Bool = () => z == a
+            var h: () => Bool = () => z == z
+            Assert.assertFalse(f())
+            Assert.assertFalse(g())
+            Assert.assertTrue(h())
+        }
+
+        test whenSubjectAndCases() {
+            var a = new EnKey(1)
+            var z: EnKey? = null
+            var z2: EnKey? = null
+            var r1 = when (a) {
+                z -> "null"
+                else -> "notNull"
+            }
+            Assert.assertEquals("notNull", r1)
+            var r2 = when (z) {
+                a -> "a"
+                z2 -> "null"
+                else -> "other"
+            }
+            Assert.assertEquals("null", r2)
+            var r3 = when (z) {
+                a -> "a"
+                else -> "other"
+            }
+            Assert.assertEquals("other", r3)
+        }
+
+        test genericTypeParameterOperands() {
+            var a = new EnKey(1)
+            var b = new EnKey(1)
+            var z: EnKey? = null
+            var z2: EnKey? = null
+            Assert.assertTrue(EqualsNullOperandTests.eqGeneric<EnKey>(a, b))
+            Assert.assertFalse(EqualsNullOperandTests.eqGeneric<EnKey?>(a, z))
+            Assert.assertFalse(EqualsNullOperandTests.eqGeneric<EnKey?>(z, a))
+            Assert.assertTrue(EqualsNullOperandTests.eqGeneric<EnKey?>(z, z2))
+        }
+
+        test interfaceTypedOperands() {
+            var a = new EnKey(1)
+            var b = new EnKey(1)
+            var i: EnValue = a
+            var iz: EnValue? = null
+            var iz2: EnValue? = null
+            Assert.assertFalse(i == iz)
+            Assert.assertTrue(i != iz)
+            Assert.assertFalse(iz == i)
+            Assert.assertTrue(iz == iz2)
+            Assert.assertTrue(i == b)
+            Assert.assertTrue(i == a)
+        }
+
+        test anyHoldingNullComparedWithObject() {
+            var a = new EnKey(1)
+            var z: EnKey? = null
+            var anyNull: Any = EqualsNullOperandTests.keyOrNull(0)
+            Assert.assertFalse(a == anyNull)
+            Assert.assertFalse(anyNull == a)
+            Assert.assertTrue(anyNull == z)
+            Assert.assertTrue(z == anyNull)
+        }
+
+        test listWithNullElements() {
+            var a = new EnKey(1)
+            var b = new EnKey(2)
+            var l = new List<EnKey?>()
+            l.add(a)
+            l.add(null)
+            l.add(b)
+            Assert.assertTrue(l.contains(null))
+            Assert.assertTrue(l.contains(a))
+            Assert.assertFalse(l.contains(new EnKey(3)))
+            l.remove(null)
+            Assert.assertFalse(l.contains(null))
+            Assert.assertEquals(2, l.getSize())
+            Assert.assertTrue(l.contains(a))
+            var empty = new List<EnKey?>()
+            Assert.assertFalse(empty.contains(null))
+            Assert.assertFalse(empty.contains(a))
+        }
+    }
+}
