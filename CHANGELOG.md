@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime tests cover stepping Short, Float and Double locals** (2026-12-10, Redmine #1121). The assertions check the postfix result, the updated local and the prefix result while compiler rejection tests replace the v1-only custom step test. Core under v1 passed all 2,236 tests.
+
 - **Runtime tests cover inline callback result adaptation and struct interface dispatch** (2026-12-09, Redmine #1115 and #1116 review). The tests exercise overloaded Unit callbacks, discarded result side effects, subtype and nullable results, signed Int-to-Long widening, and a nested callback with a struct argument through a generic interface.
 
 - **Runtime tests cover callback interface and override variants** (2026-12-09, Redmine #1115, #1116, #1111, #1112 review). The matrix exercises callback parameters, results, and nested callbacks for Int, String, String?, and a struct. The tests also exercise a callback returned by a generic constructor's getter and a chained interface call inside an extension body.
@@ -76,6 +78,7 @@ are issues in the private tracker.
 ### Fixed
 
 - **`a == b` with b null no longer segfaults when the class overrides equals()** (2026-12-10, Redmine #1119). `__object_equals` (`src/native-c/libc/core_inline_functions.h`) dispatched to the virtual `equals()` whenever the left operand was non-NULL, even with a NULL right operand, so an override declaring `other: Object` and casting it (`(other as K).x`) dereferenced NULL and the program exited 139, under v1 and V2. The helper now returns `a == b` when either side is NULL — true iff both are, false iff exactly one is — before the interface unwrap and the virtual dispatch, so every `==`/`!=` path (v1 and V2 codegen, `when` subjects, generic `T == T`, interface-typed and Any operands, List.contains/remove with null elements) shares the same semantics. Checks: new tests/EqualsNullOperandTests.aml (11 run tests whose equals override casts its argument) passes under v1 and V2; core 2246/2246 under both compilers, v1-only suite 38/38, V2 suite 510/510, am-json 48/48 under both, maven 1144/1144, stage check identical. **Behaviour change:** a null operand no longer reaches `equals()` at all, so an override that treated null as equal (e.g. one that always returns true) now gets false for `t == null`; before, the result depended on which side was null.
+- **Core exercises calls between generic variants** (2026-12-10, Redmine #1120). The runtime test checks allocations, type tests, casts, and forwarding through instance and static calls, initializers, and nested closures. Core passed 2,236 tests under both compilers.
 
 - **Core exercises null propagation through explicit and implicit casts** (2026-12-09, Redmine #1089 and #1064). The interface allocator can check for a dispatch table before wrapping the concrete object. Tests cover nullable interface slots at calls, constructors, declarations, assignments and returns, and ensure v1 guards only operands that may be null. The v1-only suite also covers dynamic interface failures, cast diagnostics, and nullable captures in shared generic lambdas. Core passed 2,175 tests under v1 and the v1-only suite passed 32.
 

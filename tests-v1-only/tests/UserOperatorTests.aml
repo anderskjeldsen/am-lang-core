@@ -1,10 +1,11 @@
 namespace Tests {
-    class StepCounter(var value: Int) {
-        op ++ (): Int { value += 2
-            return value }
-        op -- (): Int { value -= 3
-            return value }
-    }
+    // #1121: user op ++/-- disabled (Anders 2026-12-10); kept for possible value types later
+    // class StepCounter(var value: Int) {
+    //     op ++ (): Int { value += 2
+    //         return value }
+    //     op -- (): Int { value -= 3
+    //         return value }
+    // }
 
     class UserOperatorTests {
         import Am.Tests
@@ -26,13 +27,14 @@ namespace Tests {
             Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
         }
 
-        test bothUserStepOperators() {
-            var counter = new StepCounter(10)
-            Assert.assertEquals(12, ++counter)
-            Assert.assertEquals(14, counter++)
-            Assert.assertEquals(11, --counter)
-            Assert.assertEquals(8, counter--)
-            Assert.assertEquals(8, counter.value)
-        }
+        // #1121: user op ++/-- disabled (Anders 2026-12-10); kept for possible value types later
+        // test bothUserStepOperators() {
+        //     var counter = new StepCounter(10)
+        //     Assert.assertEquals(12, ++counter)
+        //     Assert.assertEquals(14, counter++)
+        //     Assert.assertEquals(11, --counter)
+        //     Assert.assertEquals(8, counter--)
+        //     Assert.assertEquals(8, counter.value)
+        // }
     }
 }
