@@ -72,6 +72,34 @@ namespace Tests {
         override fun tag(o: Object): String { return "contract-sub:${o is U}" }
     }
 
+    // Abstract callee (#1123 review): a call to it no longer forces the
+    // caller's body to be specialized; the shared body dispatches virtually.
+    open class OpenDispatchAbs<U> {
+        import Am.Lang
+
+        abstract fun f(o: Object): String
+        fun call(o: Object): String { return f(o) }
+        fun callVia(x: OpenDispatchAbs<U>, o: Object): String { return x.f(o) }
+    }
+
+    class OpenDispatchImpl1<U> : OpenDispatchAbs<U> {
+        import Am.Lang
+
+        override fun f(o: Object): String { return "i1:${o is U}" }
+    }
+
+    class OpenDispatchImpl2 : OpenDispatchAbs<OpenDispatchItem> {
+        import Am.Lang
+
+        override fun f(o: Object): String { return "i2:${o is OpenDispatchItem}" }
+    }
+
+    class OpenDispatchImpl3<U> : OpenDispatchAbs<U> {
+        import Am.Lang
+
+        override fun f(o: Object): String { return "i3:${o is U}" }
+    }
+
     class SharedOpenDispatchTests {
         import Am.Lang
         import Am.Tests
@@ -130,6 +158,22 @@ namespace Tests {
             Assert.assertEquals("contract-sub:true", aabs.self(p))
             Assert.assertEquals("base-tag:true", abase.via(abase, i))
             Assert.assertEquals("base-tag:true", abase.self(i))
+        }
+
+        test abstractMethodCallsInSharedGenericBodiesDispatchVirtually() {
+            var p = new OpenDispatchPlain(1)
+            var i = new OpenDispatchItem(1)
+            var a1 = new OpenDispatchImpl1<OpenDispatchPlain>()
+            var a1i = new OpenDispatchImpl1<OpenDispatchItem>()
+            var a2 = new OpenDispatchImpl2()
+            var a3 = new OpenDispatchImpl3<OpenDispatchPlain>()
+            Assert.assertEquals("i1:true", a1.call(p))
+            Assert.assertEquals("i1:false", a1i.call(p))
+            Assert.assertEquals("i1:true", a1i.call(i))
+            Assert.assertEquals("i2:true", a2.call(i))
+            Assert.assertEquals("i3:true", a3.call(p))
+            Assert.assertEquals("i2:true", a1i.callVia(a2, i))
+            Assert.assertEquals("i3:true", a1.callVia(a3, p))
         }
 
         test openMethodCallsWithPrimitiveTypeArgsDispatchVirtually() {
