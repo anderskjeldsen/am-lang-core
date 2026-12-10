@@ -1,0 +1,148 @@
+namespace Tests {
+
+    class OpenDispatchPlain(var x: Int) {}
+    class OpenDispatchItem(var x: Int) {}
+
+    // No member of another generic class is called anywhere in this class, so
+    // its bodies stay shared (one erased body per erased variant group) — the
+    // setup in which #1123 hid: calls to the open `check` were rendered as a
+    // direct `__impl` call, skipping the vtable and every override.
+    open class OpenDispatchOuter<U> {
+        import Am.Lang
+
+        open fun check(o: Object): String { return "base:${o is U}" }
+        fun nonOpen(o: Object): String { return "plain:${o is U}" }
+        override fun equals(other: Object): Bool { return other is OpenDispatchOuter<U> }
+
+        fun via(x: OpenDispatchOuter<U>, o: Object): String { return x.check(o) }
+        fun self(o: Object): String { return this.check(o) }
+        fun bare(o: Object): String { return check(o) }
+        fun fromLocal(x: OpenDispatchOuter<U>, o: Object): String {
+            var local = x
+            return local.check(o)
+        }
+        fun getSelf(): OpenDispatchOuter<U> { return this }
+        fun fromResult(o: Object): String { return getSelf().check(o) }
+        fun fromLambda(o: Object): String {
+            var f: (o2: Object) => String = (o2) => this.check(o2)
+            return f(o)
+        }
+        fun fromNestedLambda(o: Object): String {
+            var outer: (o2: Object) => String = (o2) => {
+                var inner: (o3: Object) => String = (o3) => this.check(o3)
+                return inner(o2)
+            }
+            return outer(o)
+        }
+        fun nonOpenVia(x: OpenDispatchOuter<U>, o: Object): String { return x.nonOpen(o) }
+        fun nonOpenSelf(o: Object): String { return this.nonOpen(o) }
+        fun eqVia(x: OpenDispatchOuter<U>, other: Object): Bool { return x == other }
+    }
+
+    class OpenDispatchSub<U> : OpenDispatchOuter<U> {
+        import Am.Lang
+
+        override fun check(o: Object): String { return "sub:${o is U}" }
+        override fun equals(other: Object): Bool { return other is OpenDispatchSub<U> }
+    }
+
+    class OpenDispatchGrand<U> : OpenDispatchSub<U> {
+        import Am.Lang
+
+        override fun check(o: Object): String { return "grand:${o is U}" }
+    }
+
+    interface OpenDispatchContract<U> {
+        import Am.Lang
+
+        fun tag(o: Object): String
+    }
+
+    open class OpenDispatchBase<U> : OpenDispatchContract<U> {
+        import Am.Lang
+
+        override fun tag(o: Object): String { return "base-tag:${o is U}" }
+        fun via(x: OpenDispatchBase<U>, o: Object): String { return x.tag(o) }
+        fun self(o: Object): String { return this.tag(o) }
+    }
+
+    class OpenDispatchContractSub<U> : OpenDispatchBase<U> {
+        import Am.Lang
+
+        override fun tag(o: Object): String { return "contract-sub:${o is U}" }
+    }
+
+    class SharedOpenDispatchTests {
+        import Am.Lang
+        import Am.Tests
+
+        test openMethodCallsInSharedGenericBodiesDispatchVirtually() {
+            var op = new OpenDispatchOuter<OpenDispatchPlain>()
+            var oi = new OpenDispatchOuter<OpenDispatchItem>()
+            var sp = new OpenDispatchSub<OpenDispatchPlain>()
+            var si = new OpenDispatchSub<OpenDispatchItem>()
+            var spn = new OpenDispatchSub<OpenDispatchPlain?>()
+            var g = new OpenDispatchGrand<OpenDispatchItem>()
+            var p = new OpenDispatchPlain(1)
+            var i = new OpenDispatchItem(1)
+
+            // Receiver: parameter of the same variant, several type arguments.
+            Assert.assertEquals("sub:true", op.via(sp, p))
+            Assert.assertEquals("sub:true", oi.via(si, i))
+            Assert.assertEquals("sub:false", oi.via(si, p))
+            Assert.assertEquals("base:true", oi.via(oi, i))
+            Assert.assertEquals("grand:true", oi.via(g, i))
+            Assert.assertEquals("sub:true", op.via(spn, p))
+
+            // Receiver: explicit this, implicit this, local, call result.
+            Assert.assertEquals("sub:true", sp.self(p))
+            Assert.assertEquals("sub:true", si.self(i))
+            Assert.assertEquals("sub:false", si.self(p))
+            Assert.assertEquals("base:true", oi.self(i))
+            Assert.assertEquals("grand:true", g.self(i))
+            Assert.assertEquals("sub:true", sp.bare(p))
+            Assert.assertEquals("base:true", oi.bare(i))
+            Assert.assertEquals("sub:true", op.fromLocal(sp, p))
+            Assert.assertEquals("sub:true", sp.fromResult(p))
+            Assert.assertEquals("sub:true", sp.fromLambda(p))
+            Assert.assertEquals("sub:true", sp.fromNestedLambda(p))
+            Assert.assertEquals("base:true", oi.fromLambda(i))
+
+            // A non-open method keeps its direct call and stays correct.
+            Assert.assertEquals("plain:true", op.nonOpenVia(sp, p))
+            Assert.assertEquals("plain:false", oi.nonOpenVia(si, p))
+            Assert.assertEquals("plain:true", sp.nonOpenSelf(p))
+            Assert.assertEquals("plain:false", si.nonOpenSelf(p))
+
+            // `==` on a shared generic receiver dispatches through equals' slot.
+            Assert.assertTrue(op.eqVia(sp, sp))
+            Assert.assertFalse(op.eqVia(sp, op))
+            Assert.assertTrue(oi.eqVia(oi, oi))
+            Assert.assertFalse(oi.eqVia(oi, op))
+
+            // Interface contract method, dispatched from a shared generic body.
+            var aabs = new OpenDispatchContractSub<OpenDispatchPlain>()
+            var aabi = new OpenDispatchContractSub<OpenDispatchItem>()
+            var abase = new OpenDispatchBase<OpenDispatchItem>()
+            Assert.assertEquals("contract-sub:true", aabs.via(aabs, p))
+            Assert.assertEquals("contract-sub:true", aabi.via(aabi, i))
+            Assert.assertEquals("contract-sub:false", aabi.via(aabi, p))
+            Assert.assertEquals("contract-sub:true", aabs.self(p))
+            Assert.assertEquals("base-tag:true", abase.via(abase, i))
+            Assert.assertEquals("base-tag:true", abase.self(i))
+        }
+
+        test openMethodCallsWithPrimitiveTypeArgsDispatchVirtually() {
+            // Primitive type arguments render per-variant bodies; the "sub:"
+            // prefix (vs "base:") proves the override still ran.
+            var si = new OpenDispatchSub<Int>()
+            var ss = new OpenDispatchSub<String>()
+            var oi = new OpenDispatchOuter<Int>()
+            var p = new OpenDispatchPlain(1)
+            Assert.assertEquals("sub:false", si.self(p))
+            Assert.assertEquals("sub:false", ss.self(p))
+            Assert.assertEquals("base:false", oi.self(p))
+            Assert.assertEquals("sub:false", si.via(si, p))
+        }
+    }
+}
