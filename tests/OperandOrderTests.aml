@@ -1,8 +1,12 @@
 namespace Tests {
+    class OperandOrderPair(var first: Int, var second: Int) {}
+
     class OperandOrderProbe {
         import Am.Lang
 
         var value: Int = 1
+        var items: Int[] = [21, 41]
+        var index: Int = 0
         var text: String = "xbefore".substringToEnd(1UI)
 
         fun bump(): Int {
@@ -23,6 +27,45 @@ namespace Tests {
         fun compare(): Bool { return this.value < this.bump() }
         fun arguments(): Int { return OperandOrderProbe.pair(this.value, this.bump()) }
         fun equalText(): Bool { return this.text == this.replaceText() }
+        fun concatenate(): String { return this.text + this.replaceText() }
+        fun interpolate(): String { return "${this.text}${this.replaceText()}" }
+
+        fun construct(): Int {
+            var pair = new OperandOrderPair(this.value, this.bump())
+            return pair.first
+        }
+
+        fun bumpArray(): Int {
+            this.items[0] = 99
+            this.index = 1
+            return 4
+        }
+
+        fun updateArray(): Int {
+            this.items[this.index] += this.bumpArray()
+            return this.items[0] * 100 + this.items[1]
+        }
+    }
+
+    class OperandOrderSuspension {
+        import Am.Lang
+        import Am.Async
+
+        var value: Int = 1
+        var result: Int = 0
+        var pending: Continuation? = null
+
+        suspend fun bump(): Int {
+            suspend (continuation) {
+                this.pending = continuation
+            }
+            this.value = 101
+            return 10
+        }
+
+        suspend fun run() {
+            this.result = this.value + this.bump()
+        }
     }
 
     class OperandOrderTests {
@@ -40,6 +83,26 @@ namespace Tests {
 
         test retainsObjectOperandAcrossLaterCall() {
             Assert.assertTrue(new OperandOrderProbe().equalText())
+            Assert.assertEquals("beforebefore", new OperandOrderProbe().concatenate())
+            Assert.assertEquals("beforebefore", new OperandOrderProbe().interpolate())
+        }
+
+        test readsConstructorArgumentBeforeLaterCall() {
+            Assert.assertEquals(1, new OperandOrderProbe().construct())
+        }
+
+        test selectsCompoundArraySlotBeforeLaterCall() {
+            Assert.assertEquals(10341, new OperandOrderProbe().updateArray())
+        }
+
+        test keepsEarlierReadAcrossSuspension() {
+            var probe = new OperandOrderSuspension()
+            probe.run()
+            var pending = probe.pending
+            Assert.assertTrue(pending != null)
+            probe.pending = null
+            pending!!.resume()
+            Assert.assertEquals(11, probe.result)
         }
     }
 }
