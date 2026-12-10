@@ -1,0 +1,45 @@
+namespace Tests {
+    class OperandOrderProbe {
+        import Am.Lang
+
+        var value: Int = 1
+        var text: String = "xbefore".substringToEnd(1UI)
+
+        fun bump(): Int {
+            this.value = 101
+            return 10
+        }
+
+        fun replaceText(): String {
+            this.text = "after"
+            return "before"
+        }
+
+        static fun pair(first: Int, second: Int): Int {
+            return first * 100 + second
+        }
+
+        fun add(): Int { return this.value + this.bump() }
+        fun compare(): Bool { return this.value < this.bump() }
+        fun arguments(): Int { return OperandOrderProbe.pair(this.value, this.bump()) }
+        fun equalText(): Bool { return this.text == this.replaceText() }
+    }
+
+    class OperandOrderTests {
+        import Am.Lang
+        import Am.Tests
+
+        test readsOperandBeforeLaterCall() {
+            Assert.assertEquals(11, new OperandOrderProbe().add())
+            Assert.assertTrue(new OperandOrderProbe().compare())
+        }
+
+        test readsArgumentBeforeLaterCall() {
+            Assert.assertEquals(110, new OperandOrderProbe().arguments())
+        }
+
+        test retainsObjectOperandAcrossLaterCall() {
+            Assert.assertTrue(new OperandOrderProbe().equalText())
+        }
+    }
+}
