@@ -1,0 +1,164 @@
+namespace Tests {
+    interface CallbackContract<T> {
+        fun produce(f: () => T): T
+        fun consume(f: (T) => String): String
+        fun nested(f: ((T) => String) => String): String
+    }
+
+    class CallbackGenericImpl<U>(var value: U) : CallbackContract<U> {
+        fun produce(f: () => U): U { return f() }
+        fun consume(f: (U) => String): String { return f(this.value) }
+        fun nested(f: ((U) => String) => String): String {
+            return f((v: U) => "generic")
+        }
+    }
+
+    open class CallbackOverrideBase<T> {
+        open fun invoke(f: (T) => String): String { return "base" }
+        fun indirect(): String { return this.invoke((v: T) => "indirect") }
+    }
+
+    struct CallbackPoint { var n: Int }
+
+    class CallbackIntImpl : CallbackContract<Int> {
+        fun produce(f: () => Int): Int { return f() }
+        fun consume(f: (Int) => String): String { return f(7) }
+        fun nested(f: ((Int) => String) => String): String {
+            return f((v: Int) => "concrete")
+        }
+    }
+
+    class CallbackIntOverride : CallbackOverrideBase<Int> {
+        override fun invoke(f: (Int) => String): String { return f(7) }
+    }
+
+    class CallbackStringImpl : CallbackContract<String> {
+        fun produce(f: () => String): String { return f() }
+        fun consume(f: (String) => String): String { return f("string") }
+        fun nested(f: ((String) => String) => String): String {
+            return f((v: String) => "concrete")
+        }
+    }
+
+    class CallbackStringOverride : CallbackOverrideBase<String> {
+        override fun invoke(f: (String) => String): String { return f("string") }
+    }
+
+    class CallbackNullableImpl : CallbackContract<String?> {
+        fun produce(f: () => String?): String? { return f() }
+        fun consume(f: (String?) => String): String { return f(null) }
+        fun nested(f: ((String?) => String) => String): String {
+            return f((v: String?) => "concrete")
+        }
+    }
+
+    class CallbackNullableOverride : CallbackOverrideBase<String?> {
+        override fun invoke(f: (String?) => String): String { return f(null) }
+    }
+
+    class CallbackStructImpl : CallbackContract<CallbackPoint> {
+        fun produce(f: () => CallbackPoint): CallbackPoint { return f() }
+        fun consume(f: (CallbackPoint) => String): String { var point: CallbackPoint = { n: 7 }  return f(point) }
+        fun nested(f: ((CallbackPoint) => String) => String): String {
+            return f((v: CallbackPoint) => "concrete")
+        }
+    }
+
+    class CallbackStructOverride : CallbackOverrideBase<CallbackPoint> {
+        override fun invoke(f: (CallbackPoint) => String): String { var point: CallbackPoint = { n: 7 }  return f(point) }
+    }
+
+    class CallbackVariantRuntimeTests {
+        import Am.Collections
+        import Am.Tests
+
+        private fun checkInt(receiver: CallbackContract<Int>, expectedNested: String) {
+            var producer: () => Int = () => 7
+            var consumer = (v: Int) => v.toString()
+            var nested = (f: (Int) => String) => f(7)
+            Assert.assertEquals(7, receiver.produce(producer))
+            Assert.assertEquals("7", receiver.consume(consumer))
+            Assert.assertEquals(expectedNested, receiver.nested(nested))
+        }
+
+        test callbackVariantInt() {
+            this.checkInt(new CallbackIntImpl(), "concrete")
+            this.checkInt(new CallbackGenericImpl<Int>(7), "generic")
+            var parent: CallbackOverrideBase<Int> = new CallbackIntOverride()
+            Assert.assertEquals("indirect", parent.indirect())
+        }
+
+        private fun checkString(receiver: CallbackContract<String>, expectedNested: String) {
+            var producer: () => String = () => "string"
+            var consumer = (v: String) => v
+            var nested = (f: (String) => String) => f("string")
+            Assert.assertEquals("string", receiver.produce(producer))
+            Assert.assertEquals("string", receiver.consume(consumer))
+            Assert.assertEquals(expectedNested, receiver.nested(nested))
+        }
+
+        test callbackVariantString() {
+            this.checkString(new CallbackStringImpl(), "concrete")
+            this.checkString(new CallbackGenericImpl<String>("string"), "generic")
+            var parent: CallbackOverrideBase<String> = new CallbackStringOverride()
+            var verify = (v: String) => v + "!"
+            Assert.assertEquals("string!", parent.invoke(verify))
+        }
+
+        private fun checkNullable(receiver: CallbackContract<String?>, expectedNested: String) {
+            var producer: () => String? = () => null
+            var consumer = (v: String?) => v ?? "null"
+            var nested = (f: (String?) => String) => f(null)
+            Assert.assertTrue(receiver.produce(producer) == null)
+            Assert.assertEquals("null", receiver.consume(consumer))
+            Assert.assertEquals(expectedNested, receiver.nested(nested))
+        }
+
+        test callbackVariantNullable() {
+            this.checkNullable(new CallbackNullableImpl(), "concrete")
+            this.checkNullable(new CallbackGenericImpl<String?>(null), "generic")
+            var parent: CallbackOverrideBase<String?> = new CallbackNullableOverride()
+            var verify = (v: String?) => v ?? "override-null"
+            Assert.assertEquals("override-null", parent.invoke(verify))
+        }
+
+        private fun checkStruct(receiver: CallbackContract<CallbackPoint>, expectedNested: String) {
+            var point: CallbackPoint = { n: 7 }
+            var producer: () => CallbackPoint = () => point
+            var consumer = (v: CallbackPoint) => v.n.toString()
+            var nested = (f: (CallbackPoint) => String) => f(point)
+            Assert.assertEquals(7, receiver.produce(producer).n)
+            Assert.assertEquals("7", receiver.consume(consumer))
+            Assert.assertEquals(expectedNested, receiver.nested(nested))
+        }
+
+        test callbackVariantStruct() {
+            var point: CallbackPoint = { n: 7 }
+            this.checkStruct(new CallbackStructImpl(), "concrete")
+            this.checkStruct(new CallbackGenericImpl<CallbackPoint>(point), "generic")
+            var parent: CallbackOverrideBase<CallbackPoint> = new CallbackStructOverride()
+            Assert.assertEquals("indirect", parent.indirect())
+        }
+
+        test constructorStoresAndReturnsAFunctionSignature() {
+            var box = new CallbackGenericValue<() => String>(() => "gen")
+            var callback = box.get()
+            Assert.assertEquals("gen", callback())
+            Assert.assertEquals("gen", box.get()())
+            Assert.assertEquals("direct", new CallbackGenericValue<() => String>(() => "direct").get()())
+        }
+
+        ext fun callbackReviewDescriptionLength(map: Map<String, Int>): Int {
+            return map.toString().length()
+        }
+
+        test extensionCallsAStringMethodOnTheInterfaceCallResult() {
+            var map: Map<String, Int> = new HashMap<String, Int>()
+            Assert.assertEquals(6, map.callbackReviewDescriptionLength())
+        }
+    }
+
+    class CallbackGenericValue<T>(var value: T) {
+        fun get(): T { return this.value }
+    }
+}
