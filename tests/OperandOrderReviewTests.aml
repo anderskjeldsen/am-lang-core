@@ -1,0 +1,195 @@
+namespace Tests {
+    struct OrderedPoint {
+        import Am.Lang
+        var x: Int
+    }
+
+    struct OrderedWide {
+        import Am.Lang
+        var a: Long
+        var b: Long
+        var c: Long
+        var d: Long
+    }
+
+    struct OrderedWrap {
+        var wide: OrderedWide
+    }
+
+    class OrderedCell(var value: Int) {
+        import Am.Lang
+    }
+
+    class OrderedCounter {
+        import Am.Lang
+
+        static var value: Int = 1
+        static fun bump(): Int {
+            OrderedCounter.value = OrderedCounter.value + 100
+            return 10
+        }
+
+        static fun sum(a: Int, b: Int): Int { return a + b }
+    }
+
+    class OrderedBase(var first: Int, var second: Int) {
+        import Am.Lang
+    }
+
+    class OrderedInitializers : OrderedBase(OrderedCounter.value + OrderedCounter.bump(), OrderedCounter.sum(OrderedCounter.value, OrderedCounter.bump())) {
+        import Am.Lang
+
+        static var a: Int = OrderedCounter.value + OrderedCounter.bump()
+        static var b: Int = OrderedCounter.sum(OrderedCounter.value, OrderedCounter.bump())
+        var c: Int = OrderedCounter.value + OrderedCounter.bump()
+        var d: Int = OrderedCounter.sum(OrderedCounter.value, OrderedCounter.bump())
+    }
+
+    class OrderedTargets {
+        import Am.Lang
+
+        var number: Int = 1
+        var large: Long = 1L
+        var point: OrderedPoint
+        var cell: OrderedCell = new OrderedCell(1)
+
+        fun bump(): Int {
+            this.number = 101
+            return 10
+        }
+
+        fun bumpLarge(): Long {
+            this.large = 100L
+            return 10L
+        }
+
+        fun bumpPoint(): Int {
+            this.point.x = 50
+            return 1
+        }
+
+        fun swap(): Int {
+            this.cell = new OrderedCell(100)
+            return 10
+        }
+
+        fun addNumber(): Int {
+            this.number += this.bump()
+            return this.number
+        }
+
+        fun addLarge(): Long {
+            this.large += this.bumpLarge()
+            return this.large
+        }
+
+        fun addPoint(): Int {
+            this.point.x = 3
+            this.point.x += this.bumpPoint()
+            return this.point.x
+        }
+
+        fun addCell(): Int {
+            var original = this.cell
+            this.cell.value += this.swap()
+            return original.value * 1000 + this.cell.value
+        }
+
+        fun assignCell(): Int {
+            var original = this.cell
+            this.cell.value = this.swap()
+            return original.value * 1000 + this.cell.value
+        }
+    }
+
+    class OrderedStructHolder {
+        var wrap: OrderedWrap
+    }
+
+    class OrderedStructSuspend {
+        import Am.Lang
+        import Am.Async
+
+        var point: OrderedPoint
+        var holder: OrderedStructHolder = new OrderedStructHolder()
+        var pending: Continuation? = null
+        var fieldResult: Int = 0
+        var nestedResult: Long = 0L
+        var paramResult: Int = 0
+        var localResult: Int = 0
+
+        suspend fun pause(): Int {
+            suspend (continuation) {
+                this.pending = continuation
+            }
+            this.point.x = 99
+            this.holder.wrap.wide.a = 99L
+            return 1
+        }
+
+        static fun addPoint(p: OrderedPoint, x: Int): Int { return p.x + x }
+        static fun addWide(w: OrderedWide, x: Int): Long { return w.a + w.b + w.c + w.d + x }
+
+        suspend fun run(p: OrderedPoint) {
+            this.point.x = 4
+            this.fieldResult = OrderedStructSuspend.addPoint(this.point, this.pause())
+            this.holder.wrap.wide.a = 1L
+            this.holder.wrap.wide.b = 2L
+            this.holder.wrap.wide.c = 3L
+            this.holder.wrap.wide.d = 4L
+            this.nestedResult = OrderedStructSuspend.addWide(this.holder.wrap.wide, this.pause())
+            this.paramResult = OrderedStructSuspend.addPoint(p, this.pause())
+            var local: OrderedPoint
+            local.x = 9
+            this.localResult = OrderedStructSuspend.addPoint(local, this.pause())
+        }
+    }
+
+    class OperandOrderReviewTests {
+        import Am.Lang
+        import Am.Tests
+
+        test initializersAndBaseConstructorUseDistinctCaptures() {
+            var value = new OrderedInitializers()
+            Assert.assertEquals(11, OrderedInitializers.a)
+            Assert.assertEquals(111, OrderedInitializers.b)
+            Assert.assertEquals(211, value.first)
+            Assert.assertEquals(311, value.second)
+            Assert.assertEquals(411, value.c)
+            Assert.assertEquals(511, value.d)
+        }
+
+        test compoundAssignmentsReadBeforeTheRightSide() {
+            Assert.assertEquals(11, new OrderedTargets().addNumber())
+            Assert.assertTrue(new OrderedTargets().addLarge() == 11L)
+            Assert.assertEquals(4, new OrderedTargets().addPoint())
+            OrderedCounter.value = 1
+            OrderedCounter.value += OrderedCounter.bump()
+            Assert.assertEquals(11, OrderedCounter.value)
+        }
+
+        test storesKeepTheOriginalReceiver() {
+            Assert.assertEquals(11100, new OrderedTargets().addCell())
+            Assert.assertEquals(10100, new OrderedTargets().assignCell())
+        }
+
+        test structOperandsSurviveSuspension() {
+            var p: OrderedPoint
+            p.x = 7
+            var runner = new OrderedStructSuspend()
+            runner.run(p)
+            var i = 0
+            while (i < 4) {
+                var pending = runner.pending
+                Assert.assertTrue(pending != null)
+                runner.pending = null
+                pending!!.resume()
+                i++
+            }
+            Assert.assertEquals(5, runner.fieldResult)
+            Assert.assertTrue(runner.nestedResult == 11L)
+            Assert.assertEquals(8, runner.paramResult)
+            Assert.assertEquals(10, runner.localResult)
+        }
+    }
+}
