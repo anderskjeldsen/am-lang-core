@@ -1,12 +1,10 @@
 namespace Tests {
 
-    // Redmine #1012/#1013/#1014: nullable values crossing generic boundaries
-    // under V2. A `return null` from `fun getOrNull(key: K): V?` rendered for
-    // a nullable primitive V must carry the PRIMITIVE_NULL flag (#1012); a
-    // null key/value of a `K?`/`T?` map/set must throw v1's catchable
-    // "Null reference: key/value", not segfault (#1013); a null `T` bound to a
-    // nullable struct (T = Pt?, a Struct<Pt> box) must throw a catchable
-    // exception on member access, not segfault (#1014).
+    // Nullable values crossing generic boundaries under V2. A `return null`
+    // from `fun getOrNull(key: K): V?` must carry the PRIMITIVE_NULL flag for
+    // a nullable primitive V (#1012). Collections accept null in a nullable
+    // key slot (#1126), while direct member access on a null receiver still
+    // raises a catchable exception (#1013/#1014).
 
     struct NgPoint {
         var x: Int
@@ -208,41 +206,23 @@ namespace Tests {
             Assert.assertTrue(s.get() == null)
         }
 
-        // #1013: a null key/value of a nullable K/T throws v1's catchable
-        // exception, never segfaults.
-        test hashMapSetNullKeyThrows() {
+        test hashMapStoresNullKeyAlongsideString() {
             var m = new HashMap<String?, Int>()
             m.set("a", 1)
-            var msg = ""
-            try {
-                m.set(null, 5)
-                Assert.fail("Expected an exception for a null key")
-            } catch (e: Exception) {
-                msg = e.message
-            }
-            Assert.assertEquals("Null reference: key", msg)
-            Assert.assertEquals(1, m.getSize())
+            m.set(null, 5)
+            Assert.assertEquals(5, m.get(null))
+            Assert.assertEquals(1, m.get("a"))
+            Assert.assertEquals(2, m.getSize())
         }
 
-        test hashMapNullablePrimitiveNullKeyMessage() {
+        test hashMapNullablePrimitiveGetOrNullDistinguishesZero() {
             var map = new HashMap<Int?, Int>()
             map.set(0, 17)
-            var setMessage = ""
-            var getMessage = ""
-            try {
-                map.set(null, 5)
-            } catch (e: Exception) {
-                setMessage = e.message
-            }
-            try {
-                map.getOrNull(null)
-            } catch (e: Exception) {
-                getMessage = e.message
-            }
-            Assert.assertEquals("Null reference: key", setMessage)
-            Assert.assertEquals("Null reference: key", getMessage)
+            Assert.assertTrue(map.getOrNull(null) == null)
+            map.set(null, 5)
+            Assert.assertTrue(map.getOrNull(null) == 5)
             Assert.assertEquals(17, map.get(0))
-            Assert.assertEquals(1, map.getSize())
+            Assert.assertEquals(2, map.getSize())
         }
 
         test nullablePrimitiveGenericReceiversReportTheirNames() {
@@ -270,44 +250,35 @@ namespace Tests {
             Assert.assertEquals("Null reference: key", localMessage)
         }
 
-        test hashMapContainsKeyNullThrows() {
+        test hashMapContainsKeyTracksNullEntry() {
             var m = new HashMap<String?, Int>()
             m.set("a", 1)
-            var msg = ""
-            try {
-                var c = m.containsKey(null)
-                Assert.fail("Expected an exception for a null key")
-            } catch (e: Exception) {
-                msg = e.message
-            }
-            Assert.assertEquals("Null reference: key", msg)
+            Assert.assertFalse(m.containsKey(null))
+            m.set(null, 5)
+            Assert.assertTrue(m.containsKey(null))
+            Assert.assertTrue(m.remove(null))
+            Assert.assertFalse(m.containsKey(null))
+            Assert.assertTrue(m.containsKey("a"))
         }
 
-        test hashSetAddNullThrows() {
+        test hashSetAddsNullAlongsideString() {
             var hs = new HashSet<String?>()
             hs.add("x")
-            var msg = ""
-            try {
-                hs.add(null)
-                Assert.fail("Expected an exception for a null value")
-            } catch (e: Exception) {
-                msg = e.message
-            }
-            Assert.assertEquals("Null reference: value", msg)
-            Assert.assertEquals(1, hs.getSize())
+            hs.add(null)
+            Assert.assertTrue(hs.contains(null))
+            Assert.assertTrue(hs.contains("x"))
+            Assert.assertEquals(2, hs.getSize())
         }
 
-        test hashSetContainsNullThrows() {
+        test hashSetContainsTracksNullElement() {
             var hs = new HashSet<String?>()
             hs.add("x")
-            var msg = ""
-            try {
-                var c = hs.contains(null)
-                Assert.fail("Expected an exception for a null value")
-            } catch (e: Exception) {
-                msg = e.message
-            }
-            Assert.assertEquals("Null reference: value", msg)
+            Assert.assertFalse(hs.contains(null))
+            hs.add(null)
+            Assert.assertTrue(hs.contains(null))
+            Assert.assertTrue(hs.remove(null))
+            Assert.assertFalse(hs.contains(null))
+            Assert.assertTrue(hs.contains("x"))
         }
 
         // #1014: T = Pt? is a Struct<Pt> box; null through it must not crash.

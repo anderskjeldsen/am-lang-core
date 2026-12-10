@@ -1,0 +1,104 @@
+namespace Tests {
+    class NullHashKeyTests {
+        import Am.Collections
+        import Am.Lang
+        import Am.Tests
+
+        test nullableIntMap() {
+            var map = new HashMap<Int?, Int>()
+            map.set(0, 10)
+            Assert.assertFalse(map.containsKey(null))
+            Assert.assertTrue(map.getOrNull(null) == null)
+            map.set(null, 20)
+            map.set(null, 30)
+            Assert.assertEquals(2, map.getSize())
+            Assert.assertEquals(30, map.get(null))
+            Assert.assertTrue(map.getOrNull(null) == 30)
+            Assert.assertEquals(10, map.get(0))
+            Assert.assertTrue(map.remove(null))
+            Assert.assertFalse(map.remove(null))
+            Assert.assertFalse(map.containsKey(null))
+            Assert.assertEquals(10, map.get(0))
+            try {
+                map.get(null)
+                Assert.fail("Expected KeyNotFoundException for the removed null key")
+            } catch (e: KeyNotFoundException) {
+                Assert.assertEquals("null", e.key)
+            }
+        }
+
+        test nullableStringMapThroughGrowth() {
+            var map = new HashMap<String?, Int>()
+            map.set(null, 99)
+            for (i = 0 until 80) {
+                map.set(i.toString(), i)
+            }
+            Assert.assertTrue(map.containsKey(null))
+            Assert.assertEquals(99, map.get(null))
+            Assert.assertEquals(81, map.getSize())
+            var nulls = 0
+            var count = 0
+            each (key in map.keys()) {
+                if (key == null) { nulls++ }
+                Assert.assertTrue(map.containsKey(key))
+                count++
+            }
+            Assert.assertEquals(1, nulls)
+            Assert.assertEquals(81, count)
+            Assert.assertTrue(map.remove(null))
+            map.set(null, 100)
+            Assert.assertEquals(100, map.get(null))
+        }
+
+        test nullableObjectKeysWithEqualHashes() {
+            // HsItem hashes by id and compares distinct instances by id.
+            var map = new HashMap<HsItem?, Int>()
+            map.set(null, 11)
+            map.set(new HsItem(0), 22)
+            Assert.assertEquals(11, map.get(null))
+            Assert.assertEquals(22, map.get(new HsItem(0)))
+            map.set(new HsItem(0), 33)
+            Assert.assertEquals(2, map.getSize())
+            Assert.assertEquals(33, map.get(new HsItem(0)))
+            Assert.assertTrue(map.remove(new HsItem(0)))
+            Assert.assertTrue(map.containsKey(null))
+
+            var set = new HashSet<HsItem?>()
+            set.add(new HsItem(0))
+            set.add(null)
+            set.add(null)
+            Assert.assertEquals(2, set.getSize())
+            Assert.assertTrue(set.contains(new HsItem(0)))
+            Assert.assertTrue(set.contains(null))
+            Assert.assertTrue(set.remove(new HsItem(0)))
+            Assert.assertTrue(set.contains(null))
+            Assert.assertTrue(set.remove(null))
+            Assert.assertFalse(set.contains(null))
+            Assert.assertEquals(0, set.getSize())
+        }
+
+        test nullableStringSetThroughGrowth() {
+            var set = new HashSet<String?>()
+            set.add(null)
+            for (i = 0 until 600) {
+                set.add(i.toString())
+            }
+            Assert.assertEquals(601, set.getSize())
+            Assert.assertTrue(set.contains(null))
+            var nulls = 0
+            var count = 0
+            each (value in set) {
+                if (value == null) { nulls++ }
+                Assert.assertTrue(set.contains(value))
+                count++
+            }
+            Assert.assertEquals(1, nulls)
+            Assert.assertEquals(601, count)
+            Assert.assertEquals(601UI, set.toArray().length())
+            Assert.assertTrue(set.remove(null))
+            Assert.assertFalse(set.remove(null))
+            Assert.assertFalse(set.contains(null))
+            Assert.assertEquals(600, set.getSize())
+        }
+    }
+}
