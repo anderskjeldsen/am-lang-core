@@ -77,6 +77,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Core exercises calls between generic variants** (2026-12-10, Redmine #1120). The runtime test checks allocations, type tests, casts, and forwarding through instance and static calls, initializers, and nested closures. Core passed 2,236 tests under both compilers.
+
 - **Core exercises null propagation through explicit and implicit casts** (2026-12-09, Redmine #1089 and #1064). The interface allocator can check for a dispatch table before wrapping the concrete object. Tests cover nullable interface slots at calls, constructors, declarations, assignments and returns, and ensure v1 guards only operands that may be null. The v1-only suite also covers dynamic interface failures, cast diagnostics, and nullable captures in shared generic lambdas. Core passed 2,175 tests under v1 and the v1-only suite passed 32.
 
 - **Core exercises checked returns from non-null slots** (2026-12-08, Redmine #989 and #970). Existing programs that returned null this way now throw NullAssignmentError at the return where they previously failed later. Focused tests under both compilers cover array and local reads, if and when values, value types, lambdas, safe chains and ARC. A guarded nullable struct is still unboxed for a value return. v1 now renders separate bodies per type argument for List, Array, their iterators, HashMap and HashSet. Core’s test build text grew from 11.9 to 13.2 MB and V2’s binary built by v1 grew from 9.7 to 10.8 MB.
