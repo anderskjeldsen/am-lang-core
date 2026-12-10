@@ -77,6 +77,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Core exercises suspend calls in specialized conditional branches** (2026-12-10, Redmine #1126 review). Two runtime tests cover statement and value forms. They assert which calls park, then verify the result after resuming through the surviving indices. Core passed all 2,262 tests under v1 and V2.
+
 - **Core exercises evaluation order in specialized if-values** (2026-12-10, Redmine #1126 review). Four runtime tests check that field reads happen before later operands mutate those fields. The cases cover nullable and non-null variants, else-if chains, and nested if-values in nested lambdas. All four passed under v1 and V2.
 
 - **HashMap and HashSet accept null keys and elements in nullable slots** (2026-12-10, Redmine #1126). Null hashes to zero and bucket chains compare it with null-safe equality. A live null entry survives growth, key enumeration, iteration, and array conversion. A missing null key passed to HashMap.get() raises KeyNotFoundException. Both compilers passed all 2,253 core tests, including collisions with a non-null key whose hash is zero.
