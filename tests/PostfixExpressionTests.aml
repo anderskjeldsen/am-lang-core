@@ -235,6 +235,21 @@ namespace Tests {
             Assert.assertEquals(7, h.m!!)
         }
 
+        test shortAndFloatingPointSteps() {
+            var s: Short = 4S
+            var f: Float = 4.5F
+            var d: Double = 4.5
+            Assert.assertTrue(s++ == 4S)
+            Assert.assertTrue(f++ == 4.5F)
+            Assert.assertTrue(d++ == 4.5)
+            Assert.assertTrue(s == 5S)
+            Assert.assertTrue(f == 5.5F)
+            Assert.assertTrue(d == 5.5)
+            Assert.assertTrue(--s == 4S)
+            Assert.assertTrue(--f == 4.5F)
+            Assert.assertTrue(--d == 4.5)
+        }
+
         test nullableNullThrows() {
             var nn: Int? = null
             var threw = false

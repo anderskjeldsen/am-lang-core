@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime tests cover stepping Short, Float and Double locals** (2026-12-10, Redmine #1121). The assertions check the postfix result, the updated local and the prefix result while compiler rejection tests replace the v1-only custom step test. Core under v1 passed all 2,236 tests.
+
 - **Runtime tests cover inline callback result adaptation and struct interface dispatch** (2026-12-09, Redmine #1115 and #1116 review). The tests exercise overloaded Unit callbacks, discarded result side effects, subtype and nullable results, signed Int-to-Long widening, and a nested callback with a struct argument through a generic interface.
 
 - **Runtime tests cover callback interface and override variants** (2026-12-09, Redmine #1115, #1116, #1111, #1112 review). The matrix exercises callback parameters, results, and nested callbacks for Int, String, String?, and a struct. The tests also exercise a callback returned by a generic constructor's getter and a chained interface call inside an extension body.
