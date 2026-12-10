@@ -26,6 +26,16 @@ namespace Tests {
         import Am.Lang
     }
 
+    // Ignores its argument: shows a NULL operand never reaches equals() at all.
+    class EnAlways {
+        import Am.Lang
+        static var calls: Int = 0
+        override fun equals(other: Object): Bool {
+            EnAlways.calls = EnAlways.calls + 1
+            return true
+        }
+    }
+
     class EqualsNullOperandTests {
         import Am.Lang
         import Am.Collections
@@ -38,6 +48,24 @@ namespace Tests {
 
         static fun eqGeneric<T>(a: T, b: T): Bool {
             return a == b
+        }
+
+        test nullNeverReachesEquals() {
+            EnAlways.calls = 0
+            var t = new EnAlways()
+            var tz: EnAlways? = null
+            Assert.assertFalse(t == tz)
+            Assert.assertFalse(tz == t)
+            Assert.assertTrue(t != tz)
+            Assert.assertTrue(tz != t)
+            Assert.assertFalse(EqualsNullOperandTests.eqGeneric<EnAlways?>(t, tz))
+            var l = new List<EnAlways?>()
+            l.add(t)
+            Assert.assertFalse(l.contains(null))
+            Assert.assertEquals(0, EnAlways.calls)
+            var u = new EnAlways()
+            Assert.assertTrue(t == u)
+            Assert.assertEquals(1, EnAlways.calls)
         }
 
         test nullOnTheRightAndLeft() {
