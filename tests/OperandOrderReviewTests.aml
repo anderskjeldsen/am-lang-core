@@ -117,6 +117,7 @@ namespace Tests {
         var nestedResult: Long = 0L
         var paramResult: Int = 0
         var localResult: Int = 0
+        var thirdResult: Long = 0L
 
         suspend fun pause(): Int {
             suspend (continuation) {
@@ -130,6 +131,9 @@ namespace Tests {
         static fun addPoint(p: OrderedPoint, x: Int): Int { return p.x + x }
         static fun addWide(w: OrderedWide, x: Int): Long { return w.a + w.b + w.c + w.d + x }
 
+        static fun addThird(w: OrderedWide, x: Int, y: Int): Long { return w.a + w.b + w.c + w.d + x + y }
+        fun two(): Int { return 2 }
+
         suspend fun run(p: OrderedPoint) {
             this.point.x = 4
             this.fieldResult = OrderedStructSuspend.addPoint(this.point, this.pause())
@@ -142,6 +146,8 @@ namespace Tests {
             var local: OrderedPoint
             local.x = 9
             this.localResult = OrderedStructSuspend.addPoint(local, this.pause())
+            this.holder.wrap.wide.a = 1L
+            this.thirdResult = OrderedStructSuspend.addThird(this.holder.wrap.wide, this.two(), this.pause())
         }
     }
 
@@ -179,7 +185,7 @@ namespace Tests {
             var runner = new OrderedStructSuspend()
             runner.run(p)
             var i = 0
-            while (i < 4) {
+            while (i < 5) {
                 var pending = runner.pending
                 Assert.assertTrue(pending != null)
                 runner.pending = null
@@ -190,6 +196,7 @@ namespace Tests {
             Assert.assertTrue(runner.nestedResult == 11L)
             Assert.assertEquals(8, runner.paramResult)
             Assert.assertEquals(10, runner.localResult)
+            Assert.assertTrue(runner.thirdResult == 13L)
         }
     }
 }
