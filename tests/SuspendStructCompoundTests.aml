@@ -1,0 +1,150 @@
+namespace Tests {
+
+    struct SscInner {
+        import Am.Lang
+        var i: Int
+        var l: Long
+    }
+
+    struct SscMid {
+        import Am.Lang
+        var inner: SscInner
+        var n: Int
+    }
+
+    struct SscHolder {
+        import Am.Lang
+        var mid: SscMid
+        var rp: SscInner
+    }
+
+    // Redmine #1155: in a suspend function, a compound (or plain) assignment to a
+    // struct member whose path goes through another struct (`this.h.mid.inner.i += …`)
+    // or through an array element (`this.sarr[0].i += …`) lost the store when the
+    // right side suspended: v1 restored the target pointer temp as a detached heap
+    // copy, so the store went to the copy and never reached the struct/array.
+    class SuspendStructCompoundTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var h: SscHolder
+        var w: SscHolder
+        var sarr: SscInner[] = new SscInner[3]
+        var finished: Bool = false
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                SuspendStructCompoundTests.pending = cont
+            }
+            return 10
+        }
+
+        suspend fun parkL(): Long {
+            suspend(cont) {
+                SuspendStructCompoundTests.pending = cont
+            }
+            return 10L
+        }
+
+        // Like park(), but mutates the assignment targets while suspended, the way
+        // the #1155 reproducer's pause() did.
+        suspend fun parkMutating(): Int {
+            suspend(cont) {
+                SuspendStructCompoundTests.pending = cont
+            }
+            this.w.rp.i = 90
+            this.sarr[0].i = 66
+            return 10
+        }
+
+        suspend fun getH(): SscHolder {
+            this.park()
+            return this.h
+        }
+
+        suspend fun withCallResult(): Int {
+            var r = this.getH()
+            r.rp.i = 4
+            r.rp.i += this.park()
+            return r.rp.i
+        }
+
+        suspend fun withParam(): Int {
+            var p: SscInner
+            p.i = 3
+            p.i += this.park()
+            return p.i
+        }
+
+        suspend fun run() {
+            this.h.mid.inner.i = 5
+            this.h.mid.inner.i += this.park()
+            Assert.assertEquals(15, this.h.mid.inner.i)
+            this.h.mid.inner.i = 100
+            this.h.mid.inner.i -= this.park()
+            Assert.assertEquals(90, this.h.mid.inner.i)
+            this.h.mid.inner.i = 3
+            this.h.mid.inner.i *= this.park()
+            Assert.assertEquals(30, this.h.mid.inner.i)
+            this.h.mid.inner.i = this.park()
+            Assert.assertEquals(10, this.h.mid.inner.i)
+            this.h.mid.inner.l = 5L
+            this.h.mid.inner.l += this.parkL()
+            Assert.assertEquals(15L, this.h.mid.inner.l)
+            this.sarr[0].i = 1
+            this.sarr[0].i += this.park()
+            Assert.assertEquals(11, this.sarr[0].i)
+            this.sarr[2].i = 7
+            this.sarr[2].i += this.park()
+            Assert.assertEquals(17, this.sarr[2].i)
+            var loc: SscInner
+            loc.i = 8
+            loc.i += this.park()
+            Assert.assertEquals(18, loc.i)
+            Assert.assertEquals(13, this.withParam())
+            Assert.assertEquals(14, this.withCallResult())
+            this.h.rp.i = 5
+            this.h.rp.i += this.park()
+            Assert.assertEquals(15, this.h.rp.i)
+            this.finished = true
+        }
+
+        suspend fun runMutating() {
+            this.w.rp.i = 5
+            this.w.rp.i += this.parkMutating()
+            Assert.assertEquals(15, this.w.rp.i)
+            this.sarr[0].i = 1
+            this.sarr[0].i += this.parkMutating()
+            Assert.assertEquals(76, this.sarr[0].i)
+            this.finished = true
+        }
+
+        private static fun drive(t: SuspendStructCompoundTests) {
+            var guard = 0
+            while (!t.finished && guard < 100) {
+                var c = SuspendStructCompoundTests.pending
+                SuspendStructCompoundTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test compoundAssignmentsToStructMembersSurviveASuspension() {
+            var t = new SuspendStructCompoundTests()
+            t.run()
+            SuspendStructCompoundTests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+
+        test mutatingCompoundAssignmentsToStructMembersSurviveASuspension() {
+            var t = new SuspendStructCompoundTests()
+            t.runMutating()
+            SuspendStructCompoundTests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+    }
+}
