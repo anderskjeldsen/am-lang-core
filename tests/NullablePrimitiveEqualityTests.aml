@@ -1,0 +1,207 @@
+namespace Tests {
+
+    // Redmine #1129: `x == n` / `x != n` with x a non-null primitive, enum or
+    // struct and n a nullable one must be null-aware in BOTH operand orders:
+    // v1 gives false/true when n is null; V2 unboxed the right operand with
+    // a non-null check and threw NullArgumentError.
+
+    enum EqColor {
+        import Am.Lang
+        red = 1
+        blue = 2
+    }
+
+    struct EqPt {
+        import Am.Lang
+        var x: Int
+        var y: Int
+    }
+
+    class NullablePrimitiveEqualityTests {
+        import Am.Lang
+        import Am.Tests
+
+        var fieldInt: Int = 3
+        static var staticInt: Int = 4
+
+        static fun three(): Int { return 3 }
+        static fun nullInt(): Int? { return null }
+        static fun someInt(): Int? { return 3 }
+        static fun nullPt(): EqPt? { return null }
+        static fun pt(): EqPt { return { x: 1, y: 2 } }
+
+        test intBothOrdersNullAndValue() {
+            var three = 3
+            var ni: Int? = null
+            var threeN: Int? = 3
+            Assert.assertFalse(ni == three)
+            Assert.assertTrue(ni != three)
+            Assert.assertFalse(three == ni)
+            Assert.assertTrue(three != ni)
+            Assert.assertTrue(threeN == three)
+            Assert.assertFalse(threeN != three)
+            Assert.assertTrue(three == threeN)
+            Assert.assertFalse(three != threeN)
+        }
+
+        test literalFieldCallAndNullableCallOperands() {
+            var three = 3
+            var ni: Int? = null
+            Assert.assertFalse(3 == ni)
+            Assert.assertTrue(3 != ni)
+            Assert.assertFalse(ni == 3)
+            Assert.assertFalse(this.fieldInt == ni)
+            Assert.assertTrue(this.fieldInt != ni)
+            Assert.assertFalse(NullablePrimitiveEqualityTests.staticInt == ni)
+            Assert.assertFalse(NullablePrimitiveEqualityTests.three() == ni)
+            Assert.assertTrue(NullablePrimitiveEqualityTests.three() != ni)
+            Assert.assertFalse(three == NullablePrimitiveEqualityTests.nullInt())
+            Assert.assertTrue(three != NullablePrimitiveEqualityTests.nullInt())
+            Assert.assertTrue(three == NullablePrimitiveEqualityTests.someInt())
+            Assert.assertFalse(three != NullablePrimitiveEqualityTests.someInt())
+            Assert.assertFalse(NullablePrimitiveEqualityTests.nullInt() == three)
+            Assert.assertTrue(NullablePrimitiveEqualityTests.someInt() == three)
+        }
+
+        test allNullableWidthsBothOrders() {
+            var b: Byte? = null
+            var sb: Byte = 1B
+            Assert.assertFalse(sb == b)
+            Assert.assertTrue(sb != b)
+            Assert.assertFalse(b == sb)
+            var bb: Byte? = 1B
+            Assert.assertTrue(sb == bb)
+            Assert.assertFalse(sb != bb)
+
+            var ub: UByte? = null
+            var ubv: UByte = 1UB
+            Assert.assertFalse(ubv == ub)
+            Assert.assertTrue(ubv != ub)
+            Assert.assertFalse(ub == ubv)
+            var ubvN: UByte? = 1UB
+            Assert.assertTrue(ubv == ubvN)
+
+            var s: Short? = null
+            var sv: Short = 1S
+            Assert.assertFalse(sv == s)
+            Assert.assertTrue(sv != s)
+            Assert.assertFalse(s == sv)
+            var svN: Short? = 1S
+            Assert.assertTrue(sv == svN)
+
+            var us: UShort? = null
+            var usv: UShort = 1US
+            Assert.assertFalse(usv == us)
+            Assert.assertTrue(usv != us)
+            Assert.assertFalse(us == usv)
+            var usvN: UShort? = 1US
+            Assert.assertTrue(usv == usvN)
+
+            var u: UInt? = null
+            var uv: UInt = 1UI
+            Assert.assertFalse(uv == u)
+            Assert.assertTrue(uv != u)
+            Assert.assertFalse(u == uv)
+            var uvN: UInt? = 1UI
+            Assert.assertTrue(uv == uvN)
+
+            var l: Long? = null
+            var lv: Long = 1L
+            Assert.assertFalse(lv == l)
+            Assert.assertTrue(lv != l)
+            Assert.assertFalse(l == lv)
+            var lvN: Long? = 1L
+            Assert.assertTrue(lv == lvN)
+
+            var ul: ULong? = null
+            var ulv: ULong = 1UL
+            Assert.assertFalse(ulv == ul)
+            Assert.assertTrue(ulv != ul)
+            Assert.assertFalse(ul == ulv)
+            var ulvN: ULong? = 1UL
+            Assert.assertTrue(ulv == ulvN)
+
+            var bo: Bool? = null
+            Assert.assertFalse(true == bo)
+            Assert.assertTrue(true != bo)
+            Assert.assertFalse(bo == true)
+            var boT: Bool? = true
+            Assert.assertTrue(true == boT)
+            Assert.assertFalse(true != boT)
+
+            var f: Float? = null
+            var fv: Float = 1.5F
+            Assert.assertFalse(fv == f)
+            Assert.assertTrue(fv != f)
+            Assert.assertFalse(f == fv)
+            var fvN: Float? = 1.5F
+            Assert.assertTrue(fv == fvN)
+
+            var d: Double? = null
+            var dv: Double = 1.5
+            Assert.assertFalse(dv == d)
+            Assert.assertTrue(dv != d)
+            Assert.assertFalse(d == dv)
+            var dvN: Double? = 1.5
+            Assert.assertTrue(dv == dvN)
+        }
+
+        test nullableEnumBothOrders() {
+            var ec: EqColor? = null
+            var redN: EqColor? = EqColor.red
+            Assert.assertFalse(EqColor.red == ec)
+            Assert.assertTrue(EqColor.red != ec)
+            Assert.assertFalse(ec == EqColor.red)
+            Assert.assertTrue(ec != EqColor.red)
+            Assert.assertTrue(EqColor.red == redN)
+            Assert.assertFalse(EqColor.red != redN)
+            Assert.assertTrue(redN == EqColor.red)
+        }
+
+        test nullableStructBothOrders() {
+            var pq: EqPt? = null
+            var p: EqPt = { x: 1, y: 2 }
+            Assert.assertFalse(p == pq)
+            Assert.assertTrue(p != pq)
+            Assert.assertFalse(pq == p)
+            Assert.assertTrue(pq != p)
+            var pqn: EqPt? = { x: 1, y: 2 }
+            Assert.assertTrue(p == pqn)
+            Assert.assertFalse(p != pqn)
+            Assert.assertFalse(p == NullablePrimitiveEqualityTests.nullPt())
+            Assert.assertTrue(NullablePrimitiveEqualityTests.pt() == pqn)
+        }
+
+        test insideLambdaAndCondition() {
+            var three = 3
+            var ni: Int? = null
+            var f: () => Bool = () => three == ni
+            var g: () => Bool = () => three != ni
+            Assert.assertFalse(f())
+            Assert.assertTrue(g())
+            if (three == ni) { Assert.fail("unreachable") }
+            if (three != ni) { } else { Assert.fail("unreachable") }
+        }
+
+        test inWhenSubjectAndCases() {
+            var three = 3
+            var ni: Int? = null
+            var threeN: Int? = 3
+            var r1 = when (three == ni) {
+                true -> "eq"
+                else -> "ne"
+            }
+            Assert.assertEquals("ne", r1)
+            var r2 = when (ni) {
+                threeN -> "matched"
+                else -> "other"
+            }
+            Assert.assertEquals("other", r2)
+            var r3 = when (threeN == three) {
+                true -> "eq"
+                else -> "ne"
+            }
+            Assert.assertEquals("eq", r3)
+        }
+    }
+}
