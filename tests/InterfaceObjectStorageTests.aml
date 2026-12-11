@@ -1,5 +1,9 @@
 namespace Tests {
-    interface ObjectStorageInterface { fun number(): Int }
+    struct ObjectStoragePoint { var x: Int }
+    interface ObjectStorageInterface {
+        fun number(): Int
+        fun point(): ObjectStoragePoint? { return { x: 7 } }
+    }
     class ObjectStorageValue : ObjectStorageInterface {
         override fun number(): Int { return 42 }
     }
@@ -33,6 +37,7 @@ namespace Tests {
             Assert.assertTrue(holder.value.equals(value))
             Assert.assertTrue(InterfaceObjectStorageTests.returned(value).equals(value))
             Assert.assertTrue((holder.value as ObjectStorageInterface).equals(value))
+            Assert.assertTrue(!InterfaceObjectStorageTests.fresh().equals(InterfaceObjectStorageTests.fresh()))
         }
     }
 }
