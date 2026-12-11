@@ -63,8 +63,9 @@ namespace Am.Collections {
         fun add(item: T) {
 //            if (item !=  null) {
                 if (this.size >= this.capacity) {
-                    var newCapacity = this.capacity * 150
-                    newCapacity = newCapacity / 100
+                    // Grow by half without multiplying first: capacity * 150
+                    // overflowed Int past ~14.3M elements (am-ld linking am-ide).
+                    var newCapacity = this.capacity + this.capacity / 2
                     var newItems = new T[newCapacity]
                     // Bulk move (memmove for primitive T, refcount-correct
                     // for objects) - growing a big List<UByte> was a per-
@@ -94,8 +95,7 @@ namespace Am.Collections {
             
             // Ensure we have capacity
             if (this.size >= this.capacity) {
-                var newCapacity = this.capacity * 150
-                newCapacity = newCapacity / 100
+                var newCapacity = this.capacity + this.capacity / 2
                 var newItems = new T[newCapacity]
                 var x = 0
                 while(x < this.size) {
