@@ -1,0 +1,145 @@
+namespace Tests {
+    interface DefaultGreeting {
+        fun name(): String
+        fun greet(): String { return "hello " + this.name() }
+        fun relay(): String { return this.greet() }
+        fun deferred(): () => String { return () => this.greet() }
+        fun same(other: DefaultGreeting): Bool { return this.equals(other) }
+        fun description(): String { return this.toString() }
+        fun identityHash(): UInt { return this.hash() }
+        fun className(): String { return this.getClassRef().getClassName() }
+    }
+
+    interface DefaultSalutation : DefaultGreeting {
+        override fun greet(): String { return "welcome " + this.name() }
+    }
+
+    open class DefaultPlain : DefaultGreeting {
+        override fun name(): String { return "plain" }
+        override fun toString(): String { return "description" }
+    }
+
+    class DefaultCustom : DefaultPlain {
+        override fun greet(): String { return "custom" }
+    }
+
+    open class DefaultParent {
+        fun greet(): String { return "parent" }
+    }
+
+    class DefaultChild : DefaultParent, DefaultGreeting {
+        override fun name(): String { return "child" }
+    }
+
+    class DefaultSpecial : DefaultSalutation {
+        override fun name(): String { return "special" }
+    }
+
+    class DefaultDerived : DefaultPlain {
+        override fun name(): String { return "derived" }
+    }
+
+    open class DefaultAbstract : DefaultGreeting {
+        abstract fun name(): String
+    }
+
+    class DefaultConcrete : DefaultAbstract {
+        override fun name(): String { return "concrete" }
+    }
+
+    interface DefaultFirst {
+        fun choose(): Int { return 1 }
+    }
+
+    interface DefaultSecond {
+        fun choose(): Int { return 2 }
+    }
+
+    class DefaultChoice : DefaultFirst, DefaultSecond {
+        override fun choose(): Int { return 3 }
+    }
+
+    interface DefaultTextFormat {
+        fun format(value: String): String { return "text " + value }
+    }
+
+    interface DefaultNumberFormat {
+        fun format(value: Int): String { return "number " + value.toString() }
+    }
+
+    class DefaultFormatter : DefaultTextFormat, DefaultNumberFormat {}
+
+    interface DefaultEcho<T> {
+        fun echo(value: T): T { return value }
+    }
+
+    class DefaultEchoer<T> : DefaultEcho<T> {}
+
+    class DefaultEchoCaller<T> {
+        fun echo(receiver: DefaultEcho<T>, value: T): T { return receiver.echo(value) }
+    }
+
+    class DefaultDispatchCaller<T> {
+        fun greet(receiver: DefaultGreeting): String { return receiver.greet() }
+    }
+
+    class InterfaceDefaultMethodTests {
+        import Am.Tests
+
+        test dispatchAndInheritance() {
+            var plain = new DefaultPlain()
+            var iface: DefaultGreeting = plain
+            var custom: DefaultGreeting = new DefaultCustom()
+            var child: DefaultGreeting = new DefaultChild()
+            var special: DefaultGreeting = new DefaultSpecial()
+            var derived: DefaultGreeting = new DefaultDerived()
+            var concrete: DefaultGreeting = new DefaultConcrete()
+            Assert.assertTrue(plain.greet() == "hello plain")
+            Assert.assertTrue(iface.greet() == "hello plain")
+            Assert.assertTrue(iface.relay() == "hello plain")
+            Assert.assertTrue(custom.relay() == "custom")
+            Assert.assertTrue(child.relay() == "parent")
+            Assert.assertTrue(special.relay() == "welcome special")
+            Assert.assertTrue(derived.relay() == "hello derived")
+            Assert.assertTrue(concrete.relay() == "hello concrete")
+            Assert.assertTrue(new DefaultDispatchCaller<String>().greet(iface) == "hello plain")
+            Assert.assertTrue(new DefaultDispatchCaller<Object>().greet(custom) == "custom")
+        }
+
+        test lambdaAndObjectMembers() {
+            var plain = new DefaultPlain()
+            var iface: DefaultGreeting = plain
+            var alias: DefaultGreeting = plain
+            var callback = iface.deferred()
+            Assert.assertTrue(callback() == "hello plain")
+            Assert.assertTrue(iface.same(alias))
+            Assert.assertTrue(iface.description() == "description")
+            Assert.assertTrue(iface.identityHash() == plain.hash())
+            Assert.assertTrue(iface.className() == plain.getClassRef().getClassName())
+        }
+
+        test overrideResolvesIndependentDefaults() {
+            var choice = new DefaultChoice()
+            var first: DefaultFirst = choice
+            var second: DefaultSecond = choice
+            Assert.assertTrue(choice.choose() == 3)
+            Assert.assertTrue(first.choose() == 3)
+            Assert.assertTrue(second.choose() == 3)
+        }
+
+        test independentOverloads() {
+            var formatter = new DefaultFormatter()
+            Assert.assertTrue(formatter.format("one") == "text one")
+            Assert.assertTrue(formatter.format(2) == "number 2")
+        }
+
+        test genericInterface() {
+            var ints: DefaultEcho<Int> = new DefaultEchoer<Int>()
+            var strings: DefaultEcho<String> = new DefaultEchoer<String>()
+            Assert.assertTrue(ints.echo(42) == 42)
+            Assert.assertTrue(strings.echo("hello") == "hello")
+            Assert.assertTrue(new DefaultEchoCaller<Int>().echo(ints, 42) == 42)
+            Assert.assertTrue(new DefaultEchoCaller<String>().echo(strings, "hello") == "hello")
+        }
+    }
+}
