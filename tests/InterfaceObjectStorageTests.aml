@@ -1,0 +1,38 @@
+namespace Tests {
+    interface ObjectStorageInterface { fun number(): Int }
+    class ObjectStorageValue : ObjectStorageInterface {
+        override fun number(): Int { return 42 }
+    }
+    class ObjectStorageHolder { var value: Object? = null }
+    class InterfaceObjectStorageTests {
+        import Am.Tests
+        import Am.Collections
+
+        static fun fresh(): ObjectStorageInterface { return new ObjectStorageValue() }
+        static fun returned(value: ObjectStorageInterface): Object { return value }
+        static fun nullable(value: ObjectStorageInterface?): Object? { return value }
+
+        test interfaceValuesStoreTheImplementationObject() {
+            var value: ObjectStorageInterface = InterfaceObjectStorageTests.fresh()
+            var holder = new ObjectStorageHolder()
+            holder.value = value
+            var array = new Object[1]
+            array[0] = value
+            var literal: Object[] = [value]
+            var list = new List<Object>()
+            list.add(value)
+            var callback: () => Object = () => value
+            Assert.assertTrue(InterfaceObjectStorageTests.returned(value) is ObjectStorageValue)
+            Assert.assertTrue(InterfaceObjectStorageTests.nullable(value) is ObjectStorageValue)
+            Assert.assertTrue(InterfaceObjectStorageTests.nullable(null) == null)
+            Assert.assertTrue(holder.value is ObjectStorageValue)
+            Assert.assertTrue(array[0] is ObjectStorageValue)
+            Assert.assertTrue(literal[0] is ObjectStorageValue)
+            Assert.assertTrue(list.get(0) is ObjectStorageValue)
+            Assert.assertTrue(callback() is ObjectStorageValue)
+            Assert.assertTrue(holder.value.equals(value))
+            Assert.assertTrue(InterfaceObjectStorageTests.returned(value).equals(value))
+            Assert.assertTrue((holder.value as ObjectStorageInterface).equals(value))
+        }
+    }
+}

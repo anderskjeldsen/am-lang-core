@@ -264,6 +264,10 @@ namespace Tests {
             Assert.assertEquals(5, sortedList.get(2))
             Assert.assertEquals(8, sortedList.get(3))
             Assert.assertEquals(9, sortedList.get(4))
+            var iterable: Iterable<Int> = treeSet
+            var iterator = iterable.iterator()
+            Assert.assertEquals(1, iterator.next())
+            Assert.assertEquals(2, iterator.next())
         }
         
         test treeSetNoDuplicates() {

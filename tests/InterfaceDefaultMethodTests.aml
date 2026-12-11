@@ -1,6 +1,8 @@
 namespace Tests {
     interface DefaultGreeting {
         fun name(): String
+        fun liveAllocations(): Long { return Am.Lang.Diagnostics.Arc.getAllocationCount() }
+        fun liveAllocationsThroughDefault(): Long { return this.liveAllocations() }
         fun greet(): String { return "hello " + this.name() }
         fun relay(): String { return this.greet() }
         fun deferred(): () => String { return () => this.greet() }
@@ -54,6 +56,12 @@ namespace Tests {
     interface DefaultSecond {
         fun choose(): Int { return 2 }
     }
+
+    interface DefaultDiamond : DefaultFirst, DefaultSecond {
+        override fun choose(): Int = 4
+    }
+
+    class DefaultDiamondChoice : DefaultDiamond {}
 
     class DefaultChoice : DefaultFirst, DefaultSecond {
         override fun choose(): Int { return 3 }
@@ -125,6 +133,22 @@ namespace Tests {
             Assert.assertTrue(choice.choose() == 3)
             Assert.assertTrue(first.choose() == 3)
             Assert.assertTrue(second.choose() == 3)
+        }
+
+        test subInterfaceResolvesDiamondWithExpressionBody() {
+            var choice = new DefaultDiamondChoice()
+            var first: DefaultFirst = choice
+            var second: DefaultSecond = choice
+            Assert.assertTrue(choice.choose() == 4)
+            Assert.assertTrue(first.choose() == 4)
+            Assert.assertTrue(second.choose() == 4)
+        }
+
+        test receiverOnlyDefaultsDoNotAllocateInterfaceWrappers() {
+            var iface: DefaultGreeting = new DefaultPlain()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var during = iface.liveAllocationsThroughDefault()
+            Assert.assertTrue(during == before)
         }
 
         test independentOverloads() {

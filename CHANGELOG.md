@@ -77,6 +77,10 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Handle allocation failure when creating interface wrappers** (2026-12-11, Redmine #1142 review). The libc runtime returns failure before retaining the implementing object. The runtime also exposes the interface table and implementation object to generated code. Core tests cover receiver-only dispatch and conversion to Object.
+
+- **Implement TreeSet iteration through its Iterable contract** (2026-12-11, Redmine #1142 review). The iterator reads a sorted snapshot. The core sorting test also iterates through an Iterable reference.
+
 - **Core exercises suspend calls in specialized conditional branches** (2026-12-10, Redmine #1126 review). Two runtime tests cover statement and value forms. They assert which calls park, then verify the result after resuming through the surviving indices. Core passed all 2,262 tests under v1 and V2.
 
 - **Core exercises evaluation order in specialized if-values** (2026-12-10, Redmine #1126 review). Four runtime tests check that field reads happen before later operands mutate those fields. The cases cover nullable and non-null variants, else-if chains, and nested if-values in nested lambdas. All four passed under v1 and V2.
