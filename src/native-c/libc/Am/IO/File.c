@@ -187,6 +187,42 @@ function_result Am_IO_File_listNative_0(aobject * const this, aobject * folderFi
 	string_holder *filename_string_holder = (string_holder *) ((char *) filename + sizeof(aobject));
 	AM_OS_PATH(os_filename, filename_string_holder->string_value);
 
+#ifdef __amigaos__
+	// dos.library, not libnix opendir/readdir: under MorphOS's 68k
+	// emulation libnix readdir returns NO entries at all (#1168 -- am-git
+	// found no pack, so every object was "not in object store"), while
+	// Lock/Examine/ExNext lists them. listEntriesNative and
+	// listDirectoryNames below already walk the directory this way.
+	{
+		const char *dir_path = am_file_dir_path(os_filename);
+		BPTR lock = Lock((CONST_STRPTR) dir_path, ACCESS_READ);
+		if (lock == (BPTR) NULL) {
+			char msg[1024];
+			snprintf(msg, sizeof(msg), "Failed to open directory '%s' (IoErr %ld)", os_filename, (long) IoErr());
+			__throw_simple_exception_copy(msg, "in Am_IO_File_listNative_0", &__result);
+			goto __exit;
+		}
+		struct FileInfoBlock *fib = (struct FileInfoBlock *) AllocDosObject(DOS_FIB, NULL);
+		if (fib == NULL) {
+			UnLock(lock);
+			__throw_simple_exception("Out of memory listing directory", "in Am_IO_File_listNative_0", &__result);
+			goto __exit;
+		}
+		if (Examine(lock, fib)) {
+			while (ExNext(lock, fib)) {
+				aobject *filename_str = __create_string((const char *) fib->fib_FileName, &Am_Lang_String);
+#ifdef Am_Collections_List_ta_Am_Lang_String_f_add_0__DIRECT_NOTHROW_ABI
+				Am_Collections_List_ta_Am_Lang_String_f_add_0__direct(list, filename_str);
+#else
+				Am_Collections_List_ta_Am_Lang_String_f_add_0(list, filename_str);
+#endif
+				__decrease_reference_count(filename_str);
+			}
+		}
+		FreeDosObject(DOS_FIB, fib);
+		UnLock(lock);
+	}
+#else
 	DIR *d;
 	struct dirent *dir;
 	d = opendir(am_file_dir_path(os_filename));
@@ -216,6 +252,7 @@ function_result Am_IO_File_listNative_0(aobject * const this, aobject * folderFi
 		__decrease_reference_count(filename_str);
 	}
 	closedir(d);
+#endif
 
 __exit: ;
 	return __result;
