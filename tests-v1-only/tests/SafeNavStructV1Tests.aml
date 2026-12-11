@@ -1,0 +1,75 @@
+namespace Tests {
+
+    struct V1NavLeaf {
+        import Am.Lang
+        var x: Int
+    }
+
+    struct V1NavOuter {
+        import Am.Lang
+        var var_x: V1NavLeaf
+    }
+
+    // Redmine #1155 round 4 (REVIEW3.md), v1-only: V2 is also wrong here
+    // (it prints 10 after resume), so this lives in tests-v1-only.
+    // `q?.var_x.x += park()` on a boxed struct: the member temp reads the
+    // unwrapped box pointer, which must itself be re-emitted on resume.
+    class SafeNavStructV1Tests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var finished: Bool = false
+
+        static fun box(): V1NavOuter? {
+            var v: V1NavOuter
+            v.var_x.x = 10
+            return v
+        }
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                SafeNavStructV1Tests.pending = cont
+            }
+            return 10
+        }
+
+        fun sync(): Int {
+            var q = SafeNavStructV1Tests.box()
+            q?.var_x.x += 10
+            return q!!.var_x.x
+        }
+
+        suspend fun run() {
+            var q = SafeNavStructV1Tests.box()
+            q?.var_x.x += this.park()
+            Assert.assertEquals(20, q!!.var_x.x)
+            this.finished = true
+        }
+
+        private static fun drive(t: SafeNavStructV1Tests) {
+            var guard = 0
+            while (!t.finished && guard < 100) {
+                var c = SafeNavStructV1Tests.pending
+                SafeNavStructV1Tests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test safeNavNestedSyncControl() {
+            var t = new SafeNavStructV1Tests()
+            Assert.assertEquals(20, t.sync())
+        }
+
+        test safeNavNestedMemberKeepsItsStoreAcrossASuspension() {
+            var t = new SafeNavStructV1Tests()
+            t.run()
+            SafeNavStructV1Tests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+    }
+}
