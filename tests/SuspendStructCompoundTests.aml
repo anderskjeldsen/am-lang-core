@@ -18,6 +18,18 @@ namespace Tests {
         var rp: SscInner
     }
 
+    struct SscParent {
+        import Am.Lang
+        var leaf: SscInner
+        var var_leaf: SscInner
+        var __leaf: SscInner
+    }
+
+    struct SscOuter {
+        import Am.Lang
+        var par: SscParent
+    }
+
     // Redmine #1155: in a suspend function, a compound (or plain) assignment to a
     // struct member whose path goes through another struct (`this.h.mid.inner.i += …`)
     // or through an array element (`this.sarr[0].i += …`) lost the store when the
@@ -32,6 +44,8 @@ namespace Tests {
         var h: SscHolder
         var w: SscHolder
         var sarr: SscInner[] = new SscInner[3]
+        var np: SscParent
+        var parr: SscParent[] = new SscParent[2]
         var finished: Bool = false
 
         suspend fun park(): Int {
@@ -111,6 +125,29 @@ namespace Tests {
             this.finished = true
         }
 
+        // #1155 review: a member whose own name starts with `var_` or `__` must not
+        // be mistaken for a restored temp/variable when the spill check scans the
+        // target pointer's initializer (`&__var66->var_leaf`).
+        suspend fun runPrefixed() {
+            this.np.leaf.i = 10
+            this.np.var_leaf.i = 10
+            this.np.__leaf.i = 20
+            this.np.leaf.i += this.park()
+            this.np.var_leaf.i += this.park()
+            this.np.__leaf.i += this.park()
+            Assert.assertEquals(20, this.np.leaf.i)
+            Assert.assertEquals(20, this.np.var_leaf.i)
+            Assert.assertEquals(30, this.np.__leaf.i)
+            var o: SscOuter
+            o.par.var_leaf.i = 30
+            o.par.var_leaf.i += this.park()
+            Assert.assertEquals(40, o.par.var_leaf.i)
+            this.parr[1].__leaf.i = 40
+            this.parr[1].__leaf.i += this.park()
+            Assert.assertEquals(50, this.parr[1].__leaf.i)
+            this.finished = true
+        }
+
         suspend fun runMutating() {
             this.w.rp.i = 5
             this.w.rp.i += this.parkMutating()
@@ -143,6 +180,13 @@ namespace Tests {
         test mutatingCompoundAssignmentsToStructMembersSurviveASuspension() {
             var t = new SuspendStructCompoundTests()
             t.runMutating()
+            SuspendStructCompoundTests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+
+        test prefixedMemberNamesKeepTheirStoreAcrossASuspension() {
+            var t = new SuspendStructCompoundTests()
+            t.runPrefixed()
             SuspendStructCompoundTests.drive(t)
             Assert.assertTrue(t.finished)
         }
