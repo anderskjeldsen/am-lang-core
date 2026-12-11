@@ -367,7 +367,13 @@ static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_impl
 }
 
 __anonymous_function * __get_iface_functions(aclass *iface, aobject *object) {
-    return find_iface_implementation(iface, object->class_ptr)->functions;
+    iface_implementation *impl = object == NULL ? NULL : find_iface_implementation(iface, object->class_ptr);
+    return impl == NULL ? NULL : impl->functions;
+}
+
+void __missing_iface_dispatch(aclass *iface) {
+    fprintf(stderr, "AmLang: missing interface dispatch table for %s\n", iface->name);
+    abort();
 }
 
 aobject * __allocate_iface_object(aclass * const iface, aobject * const object) {

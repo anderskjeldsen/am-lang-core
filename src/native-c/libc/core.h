@@ -792,6 +792,7 @@ static inline aobject * __interface_implementation_object(aobject *value) {
 
 aobject * __allocate_iface_object(aclass * const __class, aobject * const implementation_object);
 __anonymous_function * __get_iface_functions(aclass *iface, aobject *object);
+void __missing_iface_dispatch(aclass *iface);
 // Returns NULL when the concrete object has no table for the interface.
 aobject * __try_allocate_iface_object(aclass *iface, aobject *object);
 //aobject * __allocate_object(aclass * const __class);
