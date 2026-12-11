@@ -203,5 +203,111 @@ namespace Tests {
             }
             Assert.assertEquals("eq", r3)
         }
+
+        // Redmine #1129 round 2: a nullable value as a `when` branch against a
+        // non-null subject must not throw; the matching non-null branch wins.
+        test whenBranchWithNullableValue() {
+            var three = 3
+            var ni: Int? = null
+            var n3: Int? = 3
+            var r = when (three) {
+                ni -> "ni"
+                n3 -> "n3"
+                else -> "else"
+            }
+            Assert.assertEquals("n3", r)
+        }
+
+        test arrayElementOperands() {
+            var arr: Int[] = [3, 4]
+            var h = new NpeHolder()
+            var ni: Int? = null
+            Assert.assertFalse(arr[0] == ni)
+            Assert.assertTrue(arr[0] != ni)
+            Assert.assertFalse(ni == arr[0])
+            Assert.assertFalse(arr[1] == h.nf)
+            Assert.assertTrue(arr[1] != h.nf)
+            h.nf = 4
+            Assert.assertTrue(arr[1] == h.nf)
+            Assert.assertFalse(arr[1] != h.nf)
+            h.nf = null
+            Assert.assertFalse(h.arr[0] == ni)
+            Assert.assertTrue(h.arr[0] != ni)
+            Assert.assertTrue(arr[0] == h.arr[0])
+        }
+
+        test parenthesisedOperands() {
+            var three = 3
+            var ni: Int? = null
+            Assert.assertFalse(three == (ni))
+            Assert.assertTrue(three != (ni))
+            Assert.assertFalse((three) == ni)
+            Assert.assertTrue((three) != ni)
+            Assert.assertFalse((ni) == three)
+            Assert.assertTrue((ni) != three)
+            Assert.assertFalse(three == ni as Int?)
+            Assert.assertTrue(three != ni as Int?)
+        }
+    }
+
+    class NpeHolder {
+        import Am.Lang
+        var arr: Int[] = [3, 4]
+        var nf: Int? = null
+        fun m(ni: Int?): Bool { return this.arr[0] == ni }
+    }
+
+    // Redmine #1129 round 2: a suspend call as the right operand must render
+    // exactly once (a discarded speculative render lost the __suspend label and
+    // failed gcc), and a nullable suspend result compares null-aware.
+    class NullablePrimitiveEqualitySuspendTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var log: String = ""
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                NullablePrimitiveEqualitySuspendTests.pending = cont
+            }
+            return 3
+        }
+
+        suspend fun parkN(): Int? {
+            suspend(cont) {
+                NullablePrimitiveEqualitySuspendTests.pending = cont
+            }
+            return null
+        }
+
+        suspend fun body() {
+            var three = 3
+            var a = three == this.park()
+            var b = three != this.park()
+            var c = three == this.parkN()
+            var d = three != this.parkN()
+            this.log = this.log + "a" + a.toString() + "b" + b.toString() + "c" + c.toString() + "d" + d.toString()
+        }
+
+        private static fun drive() {
+            var guard = 0
+            while (NullablePrimitiveEqualitySuspendTests.pending != null && guard < 100) {
+                var c = NullablePrimitiveEqualitySuspendTests.pending
+                NullablePrimitiveEqualitySuspendTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test suspendCallRightOperand() {
+            var t = new NullablePrimitiveEqualitySuspendTests()
+            t.body()
+            NullablePrimitiveEqualitySuspendTests.drive()
+            Assert.assertEquals("atruebfalsecfalsedtrue", t.log)
+        }
     }
 }
