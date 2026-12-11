@@ -25,15 +25,19 @@ namespace Tests {
             Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
         }
 
-        test arrayLiteralRetainsConvertedLocal() {
+        static fun useLocalInArrayLiterals() {
             var value: ObjectStorageInterface = InterfaceObjectStorageTests.fresh()
-            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
             for (n = 0 until 10) {
                 var values: Object[] = [value]
                 Assert.assertTrue(values[0] is ObjectStorageValue)
             }
-            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
             Assert.assertTrue(value.number() == 42)
+        }
+
+        test arrayLiteralRetainsConvertedLocal() {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            InterfaceObjectStorageTests.useLocalInArrayLiterals()
+            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
         }
 
         test interfaceValuesStoreTheImplementationObject() {
