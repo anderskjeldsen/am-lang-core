@@ -1,0 +1,67 @@
+namespace Tests {
+    struct ObjectStoragePoint { var x: Int }
+    interface ObjectStorageInterface {
+        fun number(): Int
+        fun point(): ObjectStoragePoint? { return { x: 7 } }
+    }
+    class ObjectStorageValue : ObjectStorageInterface {
+        override fun number(): Int { return 42 }
+    }
+    class ObjectStorageHolder { var value: Object? = null }
+    class InterfaceObjectStorageTests {
+        import Am.Tests
+        import Am.Collections
+
+        static fun fresh(): ObjectStorageInterface { return new ObjectStorageValue() }
+        static fun returned(value: ObjectStorageInterface): Object { return value }
+        static fun nullable(value: ObjectStorageInterface?): Object? { return value }
+
+        test arrayLiteralReleasesConvertedCallResults() {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (n = 0 until 10) {
+                var values: Object[] = [InterfaceObjectStorageTests.fresh()]
+                Assert.assertTrue(values[0] is ObjectStorageValue)
+            }
+            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
+        }
+
+        static fun useLocalInArrayLiterals() {
+            var value: ObjectStorageInterface = InterfaceObjectStorageTests.fresh()
+            for (n = 0 until 10) {
+                var values: Object[] = [value]
+                Assert.assertTrue(values[0] is ObjectStorageValue)
+            }
+            Assert.assertTrue(value.number() == 42)
+        }
+
+        test arrayLiteralRetainsConvertedLocal() {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            InterfaceObjectStorageTests.useLocalInArrayLiterals()
+            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
+        }
+
+        test interfaceValuesStoreTheImplementationObject() {
+            var value: ObjectStorageInterface = InterfaceObjectStorageTests.fresh()
+            var holder = new ObjectStorageHolder()
+            holder.value = value
+            var array = new Object[1]
+            array[0] = value
+            var literal: Object[] = [value]
+            var list = new List<Object>()
+            list.add(value)
+            var callback: () => Object = () => value
+            Assert.assertTrue(InterfaceObjectStorageTests.returned(value) is ObjectStorageValue)
+            Assert.assertTrue(InterfaceObjectStorageTests.nullable(value) is ObjectStorageValue)
+            Assert.assertTrue(InterfaceObjectStorageTests.nullable(null) == null)
+            Assert.assertTrue(holder.value is ObjectStorageValue)
+            Assert.assertTrue(array[0] is ObjectStorageValue)
+            Assert.assertTrue(literal[0] is ObjectStorageValue)
+            Assert.assertTrue(list.get(0) is ObjectStorageValue)
+            Assert.assertTrue(callback() is ObjectStorageValue)
+            Assert.assertTrue(holder.value.equals(value))
+            Assert.assertTrue(InterfaceObjectStorageTests.returned(value).equals(value))
+            Assert.assertTrue((holder.value as ObjectStorageInterface).equals(value))
+            Assert.assertTrue(!InterfaceObjectStorageTests.fresh().equals(InterfaceObjectStorageTests.fresh()))
+        }
+    }
+}

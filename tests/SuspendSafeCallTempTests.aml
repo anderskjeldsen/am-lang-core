@@ -1,0 +1,202 @@
+namespace Tests {
+
+    class SscObj(var v: Int) {
+        import Am.Lang
+        fun get(k: Int): Int { return this.v * 1000 + k }
+        fun getText(k: Int): String { return "v" + (this.v * 1000 + k).toString() }
+        fun me(): SscObj? { return this }
+        fun none(): SscObj? { return null }
+    }
+
+    // Redmine #1157: a suspension inside the guarded block of a `?.` call
+    // (`if (__scN != NULL) { ... }`) saved only that block's temporaries,
+    // not the outer statement's live ones (the receiver of `+`, its function
+    // pointer), so after resume the call went through a garbage pointer.
+    // Every construct that opens a C block around a suspension (`?.`, `??`,
+    // `&&`/`||`, if/when values) must save all enclosing live temporaries.
+    class SuspendSafeCallTempTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var no: SscObj? = new SscObj(9)
+        var nul: SscObj? = null
+        var out: String = ""
+        var total: Int = 0
+        var text: String = ""
+        var finished: Bool = false
+
+        suspend fun pause(): Int {
+            suspend(cont) {
+                SuspendSafeCallTempTests.pending = cont
+            }
+            return 3
+        }
+
+        suspend fun pauseText(): String {
+            suspend(cont) {
+                SuspendSafeCallTempTests.pending = cont
+            }
+            return "p"
+        }
+
+        suspend fun pauseObj(): SscObj? {
+            suspend(cont) {
+                SuspendSafeCallTempTests.pending = cont
+            }
+            return this.no
+        }
+
+        fun take(i: Int): Int { return i + 1 }
+
+        // The reported reproducer: suspension inside the `?.` call's guarded
+        // block, with live outer temporaries (string receiver, `+` fn pointer).
+        suspend fun repro() {
+            var r = "x"
+            r = r + (this.no?.get(this.pause()) ?? -1).toString()
+            this.out = r
+        }
+
+        // `?.` with a suspending argument as a call argument, and a null
+        // receiver so the `??` fallback runs after the resume.
+        suspend fun callArg() {
+            this.total = this.take(this.no?.get(this.pause()) ?? -1)
+            this.total = this.total + (this.nul?.get(this.pause()) ?? 40)
+        }
+
+        // `?.` with a suspending argument inside a string template.
+        suspend fun template() {
+            this.text = "r=${this.no?.get(this.pause()) ?? -1}/n=${this.nul?.get(this.pause()) ?? 7}"
+        }
+
+        // Nested `?.?.` with a suspension in the innermost call.
+        suspend fun nested() {
+            var v = this.no?.me()?.get(this.pause()) ?? -1
+            var w = this.no?.none()?.get(this.pause()) ?? -2
+            this.total = v * 10 + (w + 2)
+        }
+
+        // Suspending receiver of the `?.` call.
+        suspend fun suspendingReceiver() {
+            this.total = (this.pauseObj()?.get(5) ?? -1) + (this.pauseObj()?.get(6) ?? -1)
+        }
+
+        // String result of a `?.` call across a suspension.
+        suspend fun stringResult() {
+            this.text = (this.no?.getText(this.pause()) ?? "none") + (this.nul?.getText(this.pause()) ?? "nil")
+        }
+
+        // Nullable Int result stored in a local, read after the resume; and a
+        // `?.` inside an if-expression value.
+        suspend fun nullableAndIfExpr(flag: Bool) {
+            var m: Int? = this.no?.get(this.pause())
+            var v = if (flag) this.no?.get(this.pause()) else -1
+            if (m == null) {
+                this.total = -100
+            } else {
+                this.total = m + v
+            }
+        }
+
+        // `?.` call inside the right side of `??`, suspension in the safe call
+        // on the left of it.
+        suspend fun coalesceRight() {
+            this.total = (this.nul?.get(this.pause()) ?? this.no?.get(this.pause()) ?? -1)
+        }
+
+        // `?.` inside a `when` value arm.
+        suspend fun whenValue() {
+            var k = 1
+            var v = when (k) {
+                1 -> this.no?.get(this.pause()) ?? -1
+                else -> -2
+            }
+            this.total = v
+        }
+
+        // Resume whatever is parked, as an event loop would, until the given
+        // function is done.
+        private static fun drive(t: SuspendSafeCallTempTests) {
+            var guard = 0
+            while (!t.finished && guard < 40) {
+                var c = SuspendSafeCallTempTests.pending
+                SuspendSafeCallTempTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        private static fun fresh(): SuspendSafeCallTempTests {
+            SuspendSafeCallTempTests.pending = null
+            var t = new SuspendSafeCallTempTests()
+            t.finished = false
+            return t
+        }
+
+        test safeCallSuspendInBinaryOperator() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.repro()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals("x9003", t.out)
+        }
+
+        test safeCallSuspendAsCallArgumentAndNullReceiver() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.callArg()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9004 + 40, t.total)
+        }
+
+        test safeCallSuspendInTemplate() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.template()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals("r=9003/n=7", t.text)
+        }
+
+        test nestedSafeCallSuspend() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.nested()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9003 * 10, t.total)
+        }
+
+        test suspendingReceiverSafeCall() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.suspendingReceiver()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9005 + 9006, t.total)
+        }
+
+        test safeCallStringResultAcrossSuspend() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.stringResult()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals("v9003nil", t.text)
+        }
+
+        test nullableLocalAndIfExprValueAcrossSuspend() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.nullableAndIfExpr(true)
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9003 + 9003, t.total)
+        }
+
+        test safeCallInCoalesceRightSide() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.coalesceRight()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9003, t.total)
+        }
+
+        test safeCallInWhenValue() {
+            var t = SuspendSafeCallTempTests.fresh()
+            t.whenValue()
+            SuspendSafeCallTempTests.drive(t)
+            Assert.assertEquals(9003, t.total)
+        }
+    }
+}

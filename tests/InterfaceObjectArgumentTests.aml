@@ -1,0 +1,29 @@
+namespace Tests {
+    interface ObjectArgumentProbe {
+        fun value(): Int
+    }
+
+    class ObjectArgumentValue : ObjectArgumentProbe {
+        override fun value(): Int { return 42 }
+    }
+
+    class InterfaceObjectArgumentTests {
+        import Am.Tests
+
+        private static fun readObject(value: Object): Int {
+            return (value as ObjectArgumentValue).value()
+        }
+
+        test interfaceArgumentsReachObjectParameters() {
+            var concrete = new ObjectArgumentValue()
+            var first: ObjectArgumentProbe = concrete
+            var alias: ObjectArgumentProbe = concrete
+            var other: ObjectArgumentProbe = new ObjectArgumentValue()
+            Assert.assertTrue(first.equals(alias))
+            Assert.assertTrue(!first.equals(other))
+            Assert.assertTrue(ObjectHelper.equals(first, concrete))
+            Assert.assertTrue(ObjectHelper.equals(concrete, alias))
+            Assert.assertTrue(InterfaceObjectArgumentTests.readObject(first) == 42)
+        }
+    }
+}

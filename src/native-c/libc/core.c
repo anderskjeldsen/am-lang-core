@@ -359,10 +359,21 @@ static iface_implementation *find_iface_implementation(aclass *iface, aclass *cl
 
 static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_implementation *impl) {
     aobject *wrapper = __allocate_object(iface);
+    if (wrapper == NULL) return NULL;
     __increase_reference_count(object);
     iface_reference reference = { .implementation_object = object, .iface_implementation = impl };
     memcpy(&wrapper->object_properties.iface_reference, &reference, sizeof(reference));
     return wrapper;
+}
+
+__anonymous_function * __get_iface_functions(aclass *iface, aobject *object) {
+    iface_implementation *impl = object == NULL ? NULL : find_iface_implementation(iface, object->class_ptr);
+    return impl == NULL ? NULL : impl->functions;
+}
+
+void __missing_iface_dispatch(aclass *iface) {
+    fprintf(stderr, "AmLang: missing interface dispatch table for %s\n", iface->name);
+    abort();
 }
 
 aobject * __allocate_iface_object(aclass * const iface, aobject * const object) {

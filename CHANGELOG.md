@@ -77,6 +77,14 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Core exercises suspensions inside safe calls and other guarded blocks** (2026-12-11, Redmine #1157). Nine runtime tests in SuspendSafeCallTempTests.aml cover a `?.` call with a suspending argument in an operator, a template, a call argument, a `??` right side and a `when` value, nested `?.?.`, a suspending receiver, null and non-null receivers, and Int, nullable Int, String and object results, each across a resume. They crash on compiler-next V2 and pass under v1 and the fixed V2; core passed all 2,314 tests under both.
+
+- **Guard interface method table lookup during default dispatch** (2026-12-11, Redmine #1142 review). Lookup returns NULL when an implementation has no table. Generated defaults check the result once at entry and report the missing interface before terminating.
+
+- **Handle allocation failure when creating interface wrappers** (2026-12-11, Redmine #1142 review). The libc runtime returns failure before retaining the implementing object. The runtime also exposes the interface table and implementation object to generated code. Core tests cover receiver-only dispatch and conversion to Object.
+
+- **Implement TreeSet iteration through its Iterable contract** (2026-12-11, Redmine #1142 review). The iterator reads a sorted snapshot. The core sorting test also iterates through an Iterable reference.
+
 - **Core exercises suspend calls in specialized conditional branches** (2026-12-10, Redmine #1126 review). Two runtime tests cover statement and value forms. They assert which calls park, then verify the result after resuming through the surviving indices. Core passed all 2,262 tests under v1 and V2.
 
 - **Core exercises evaluation order in specialized if-values** (2026-12-10, Redmine #1126 review). Four runtime tests check that field reads happen before later operands mutate those fields. The cases cover nullable and non-null variants, else-if chains, and nested if-values in nested lambdas. All four passed under v1 and V2.

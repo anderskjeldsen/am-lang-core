@@ -221,6 +221,9 @@ namespace Tests {
 
         test nullableSteps() {
             var m: Int? = 7
+            --m
+            Assert.assertEquals(6, m!!)
+            ++m
             var s = m++
             Assert.assertEquals(7, s)
             var t = --m
@@ -248,6 +251,23 @@ namespace Tests {
             Assert.assertTrue(--s == 4S)
             Assert.assertTrue(--f == 4.5F)
             Assert.assertTrue(--d == 4.5)
+        }
+
+        test unsignedSteps() {
+            var byte = 2UB
+            var character = 'a'
+            var integer = 2UI
+            var wide = 2UL
+
+            Assert.assertTrue(byte++ == 2UB)
+            Assert.assertTrue(--byte == 2UB)
+            Assert.assertTrue(character++ == 'a')
+            Assert.assertTrue(character == 'b')
+            Assert.assertTrue(--character == 'a')
+            Assert.assertTrue(integer++ == 2UI)
+            Assert.assertTrue(--integer == 2UI)
+            Assert.assertTrue(wide++ == 2UL)
+            Assert.assertTrue(--wide == 2UL)
         }
 
         test nullableNullThrows() {

@@ -1,0 +1,43 @@
+namespace Tests {
+    interface LiteralStep { fun step(): Int }
+    class LiteralFirst : LiteralStep { override fun step(): Int { return 1 } }
+    class LiteralSecond : LiteralStep { override fun step(): Int { return 2 } }
+    class LiteralSource {
+        fun wrapped(): LiteralStep { return new LiteralFirst() }
+        fun concrete(): LiteralFirst { return new LiteralFirst() }
+    }
+
+    class InterfaceArrayLiteralTests {
+        import Am.Tests
+
+        test concreteElementsDispatchThroughTheInterface() {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (n = 0 until 10) {
+                var items: LiteralStep[] = [new LiteralFirst(), new LiteralSecond()]
+                var total = 0
+                each (item in items) { total += item.step() }
+                Assert.assertEquals(3, total)
+                Assert.assertEquals(1, items[0].step())
+            }
+            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
+        }
+
+        test safeCallFallbackElementsUseTheWholeExpression() {
+            var fallback: LiteralStep = new LiteralSecond()
+            var present: LiteralSource? = new LiteralSource()
+            var absent: LiteralSource? = null
+            var concreteFallback = new LiteralFirst()
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            for (n = 0 until 10) {
+                var items: LiteralStep[] = [present?.wrapped() ?? fallback, absent?.wrapped() ?? fallback]
+                var concrete: LiteralFirst[] = [absent?.concrete() ?? concreteFallback]
+                var objects: Object[] = [present?.wrapped() ?? fallback]
+                Assert.assertEquals(1, items[0].step())
+                Assert.assertEquals(2, items[1].step())
+                Assert.assertTrue(objects[0] is LiteralFirst)
+                Assert.assertEquals(1, concrete[0].step())
+            }
+            Assert.assertTrue(Am.Lang.Diagnostics.Arc.getAllocationCount() == before)
+        }
+    }
+}
