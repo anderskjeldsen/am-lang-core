@@ -1,0 +1,140 @@
+namespace Tests {
+
+    struct R4Leaf {
+        import Am.Lang
+        var x: Int
+    }
+
+    // Redmine #1155 round 4 (REVIEW3.md):
+    // - safe navigation `q?.x += park()` on a boxed struct unwrapped the box into a
+    //   pointer temp that round 3 did not record, so the store was lost on resume;
+    // - an if-expression array index lives in a bare result slot (`int __varN;`) that
+    //   the spill matcher never saved, so the element pointer was never re-emitted;
+    // - a const struct argument is copied before the call, but on resume the argument
+    //   temp was re-pointed at the const's storage and the callee's write leaked into it.
+    class SuspendStructRound4Tests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var a: R4Leaf[] = new R4Leaf[2]
+        var idx: Int = 0
+        var finished: Bool = false
+
+        static fun box(): R4Leaf? {
+            var v: R4Leaf
+            v.x = 10
+            return v
+        }
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                SuspendStructRound4Tests.pending = cont
+            }
+            return 10
+        }
+
+        fun next(): Int {
+            return this.idx
+        }
+
+        fun change(target: R4Leaf, amount: Int): Int {
+            target.x += amount
+            return target.x
+        }
+
+        fun syncSafeNav(): Int {
+            var q = SuspendStructRound4Tests.box()
+            q?.x += 10
+            return q!!.x
+        }
+
+        suspend fun runSafeNav() {
+            var q = SuspendStructRound4Tests.box()
+            q?.x += this.park()
+            Assert.assertEquals(20, q!!.x)
+            this.finished = true
+        }
+
+        fun syncIfIndex(): Int {
+            this.a[0].x = 1
+            this.a[1].x = 2
+            this.idx = 1
+            this.a[if (this.next() == 0) 0 else 1].x += 10
+            return this.a[1].x * 100 + this.a[0].x
+        }
+
+        suspend fun runIfIndex() {
+            this.a[0].x = 1
+            this.a[1].x = 2
+            this.idx = 1
+            this.a[if (this.next() == 0) 0 else 1].x += this.park()
+            Assert.assertEquals(12, this.a[1].x)
+            Assert.assertEquals(1, this.a[0].x)
+            this.finished = true
+        }
+
+        fun syncConstArg(): Int {
+            const source: R4Leaf = { x: 10 }
+            var r = this.change(source, 10)
+            return r * 100 + source.x
+        }
+
+        suspend fun runConstArg() {
+            const source: R4Leaf = { x: 10 }
+            var r = this.change(source, this.park())
+            Assert.assertEquals(20, r)
+            Assert.assertEquals(10, source.x)
+            this.finished = true
+        }
+
+        private static fun drive(t: SuspendStructRound4Tests) {
+            var guard = 0
+            while (!t.finished && guard < 100) {
+                var c = SuspendStructRound4Tests.pending
+                SuspendStructRound4Tests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test safeNavSyncControl() {
+            var t = new SuspendStructRound4Tests()
+            Assert.assertEquals(20, t.syncSafeNav())
+        }
+
+        test safeNavOnBoxedStructKeepsItsStoreAcrossASuspension() {
+            var t = new SuspendStructRound4Tests()
+            t.runSafeNav()
+            SuspendStructRound4Tests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+
+        test ifIndexSyncControl() {
+            var t = new SuspendStructRound4Tests()
+            Assert.assertEquals(1201, t.syncIfIndex())
+        }
+
+        test ifExpressionIndexKeepsItsStoreAcrossASuspension() {
+            var t = new SuspendStructRound4Tests()
+            t.runIfIndex()
+            SuspendStructRound4Tests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+
+        test constArgSyncControl() {
+            var t = new SuspendStructRound4Tests()
+            Assert.assertEquals(2010, t.syncConstArg())
+        }
+
+        test constStructArgumentStaysACopyAcrossASuspension() {
+            var t = new SuspendStructRound4Tests()
+            t.runConstArg()
+            SuspendStructRound4Tests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+    }
+}
