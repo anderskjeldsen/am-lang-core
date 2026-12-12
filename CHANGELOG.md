@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Runtime coverage for nullability tests in member assignment operands** (2026-12-12, Redmine #1144). The test exercises plain and compound assignment for nullable and non-null primitive and object type arguments. Core passed 2,326 tests under each compiler.
+
 - **Runtime tests cover stepping Short, Float and Double locals** (2026-12-10, Redmine #1121). The assertions check the postfix result, the updated local and the prefix result while compiler rejection tests replace the v1-only custom step test. Core under v1 passed all 2,236 tests.
 
 - **Runtime tests cover inline callback result adaptation and struct interface dispatch** (2026-12-09, Redmine #1115 and #1116 review). The tests exercise overloaded Unit callbacks, discarded result side effects, subtype and nullable results, signed Int-to-Long widening, and a nested callback with a struct argument through a generic interface.
