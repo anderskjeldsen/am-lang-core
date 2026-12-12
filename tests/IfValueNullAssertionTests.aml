@@ -1,0 +1,29 @@
+namespace Tests {
+    class IfValueAssertionNode {
+        var number: Int = 3
+    }
+
+    class IfValueNullAssertionTests {
+        import Am.Lang
+        import Am.Tests
+
+        var node: IfValueAssertionNode? = null
+
+        fun value(takeNode: Bool): Int {
+            return (if (takeNode) this.node!!.number else 0) + 1
+        }
+
+        test checksOnlyTheSelectedBranch() {
+            Assert.assertEquals(1, this.value(false))
+            var message = ""
+            try {
+                this.value(true)
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.startsWith("NullAssertionError:"))
+            this.node = new IfValueAssertionNode()
+            Assert.assertEquals(4, this.value(true))
+        }
+    }
+}
