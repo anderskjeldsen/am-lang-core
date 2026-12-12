@@ -1,0 +1,53 @@
+namespace Tests {
+    enum RuntimeTypeTargetColor { red = 1 }
+    struct RuntimeTypeTargetPoint { var x: Int }
+    struct RuntimeTypeTargetOther { var y: Int }
+    class RuntimeTypeTargetItem {}
+
+    class RuntimeTypeTargetMatcher<T> {
+        fun matches(value: Any): Bool { return value is T }
+
+        fun matchesInLambda(value: Any): Bool {
+            var check: () => Bool = () => value is T
+            return check()
+        }
+    }
+
+    class GenericRuntimeTypeTargetTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullableNumericTargets() {
+            var wrong: Any = false as Any
+            Assert.assertFalse((new RuntimeTypeTargetMatcher<Int?>()).matches(wrong))
+            Assert.assertFalse((new RuntimeTypeTargetMatcher<Long?>()).matches(wrong))
+            Assert.assertFalse((new RuntimeTypeTargetMatcher<Double?>()).matches(wrong))
+            Assert.assertFalse((new RuntimeTypeTargetMatcher<Byte?>()).matches(wrong))
+            Assert.assertTrue((new RuntimeTypeTargetMatcher<Int?>()).matches(7 as Any))
+            Assert.assertTrue((new RuntimeTypeTargetMatcher<Long?>()).matches(8L as Any))
+            Assert.assertTrue((new RuntimeTypeTargetMatcher<Double?>()).matches(0.5 as Any))
+            Assert.assertTrue((new RuntimeTypeTargetMatcher<Byte?>()).matches((7 as Byte) as Any))
+        }
+
+        test nullableNominalTargets() {
+            var point: RuntimeTypeTargetPoint = { x: 1 }
+            var other: RuntimeTypeTargetOther = { y: 1 }
+            var color = new RuntimeTypeTargetMatcher<RuntimeTypeTargetColor?>()
+            var pointMatcher = new RuntimeTypeTargetMatcher<RuntimeTypeTargetPoint?>()
+            var item = new RuntimeTypeTargetMatcher<RuntimeTypeTargetItem?>()
+            Assert.assertFalse(color.matches(false as Any))
+            Assert.assertFalse(color.matches(1 as Any))
+            Assert.assertTrue(color.matches(RuntimeTypeTargetColor.red as Any))
+            Assert.assertTrue(pointMatcher.matches(point as Any))
+            Assert.assertFalse(pointMatcher.matches(other as Any))
+            Assert.assertTrue(item.matches(new RuntimeTypeTargetItem() as Any))
+            Assert.assertFalse(item.matches("other" as Any))
+        }
+
+        test specializedTargetInLambda() {
+            var matcher = new RuntimeTypeTargetMatcher<Int?>()
+            Assert.assertTrue(matcher.matchesInLambda(7 as Any))
+            Assert.assertFalse(matcher.matchesInLambda(false as Any))
+        }
+    }
+}
