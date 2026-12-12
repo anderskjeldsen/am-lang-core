@@ -17,6 +17,13 @@ namespace Tests {
         var y: Int
     }
 
+    class EqGenericSlot<T> {
+        var slot: T? = null
+
+        fun equalsThree(): Bool { return 3 == slot }
+        fun equalsRed(): Bool { return EqColor.red == slot }
+    }
+
     class NullablePrimitiveEqualityTests {
         import Am.Lang
         import Am.Tests
@@ -61,6 +68,40 @@ namespace Tests {
             Assert.assertFalse(three != NullablePrimitiveEqualityTests.someInt())
             Assert.assertFalse(NullablePrimitiveEqualityTests.nullInt() == three)
             Assert.assertTrue(NullablePrimitiveEqualityTests.someInt() == three)
+        }
+
+        var absentInt: Int? = null
+        var presentInt: Int? = 3
+
+        test nullableBoxExpressionShapes() {
+            var n: Int? = null
+            var p: Int? = 3
+            var three = 3
+            var read: () => Int? = () => 3
+            var chooseNull = true
+            Assert.assertTrue(three == read())
+            Assert.assertFalse(three == (if (chooseNull) n else p))
+            Assert.assertTrue(three == (if (!chooseNull) n else p))
+            Assert.assertTrue(three == NullablePrimitiveEqualityTests.someInt()!!)
+            Assert.assertTrue(n == this.absentInt)
+            Assert.assertTrue(n == NullablePrimitiveEqualityTests.nullInt())
+            Assert.assertTrue(p == NullablePrimitiveEqualityTests.someInt())
+            Assert.assertTrue(this.absentInt == n)
+            Assert.assertTrue(this.presentInt != n)
+            Assert.assertTrue(NullablePrimitiveEqualityTests.nullInt() == n)
+            Assert.assertTrue((this.absentInt) == n)
+            Assert.assertTrue((this.presentInt) == three)
+        }
+
+        test bareGenericNullableMemberEquality() {
+            var ints = new EqGenericSlot<Int>()
+            Assert.assertFalse(ints.equalsThree())
+            ints.slot = 3
+            Assert.assertTrue(ints.equalsThree())
+            var colors = new EqGenericSlot<EqColor>()
+            Assert.assertFalse(colors.equalsRed())
+            colors.slot = EqColor.red
+            Assert.assertTrue(colors.equalsRed())
         }
 
         test allNullableWidthsBothOrders() {
