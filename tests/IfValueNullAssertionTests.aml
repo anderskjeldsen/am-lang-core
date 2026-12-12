@@ -13,6 +13,30 @@ namespace Tests {
             return (if (takeNode) this.node!!.number else 0) + 1
         }
 
+        fun fromParameter(takeNode: Bool, value: IfValueAssertionNode?): Int {
+            return (if (takeNode) value!!.number else 0) + 1
+        }
+
+        fun fromBareMember(takeNode: Bool): Int {
+            return (if (takeNode) node!!.number else 0) + 1
+        }
+
+        static fun assertionMessage(read: () => Int): String {
+            try {
+                read()
+            } catch (e: Exception) {
+                return e.message
+            }
+            return ""
+        }
+
+        test checksBareMemberAndParameterInTheBranch() {
+            Assert.assertEquals(1, this.fromBareMember(false))
+            Assert.assertEquals(1, this.fromParameter(false, null))
+            Assert.assertTrue(assertionMessage(() => this.fromBareMember(true)).startsWith("NullAssertionError:"))
+            Assert.assertTrue(assertionMessage(() => this.fromParameter(true, null)).startsWith("NullAssertionError:"))
+        }
+
         test checksOnlyTheSelectedBranch() {
             Assert.assertEquals(1, this.value(false))
             var message = ""
