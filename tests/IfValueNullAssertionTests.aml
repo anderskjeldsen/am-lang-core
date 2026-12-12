@@ -37,6 +37,19 @@ namespace Tests {
             Assert.assertTrue(assertionMessage(() => this.fromParameter(true, null)).startsWith("NullAssertionError:"))
         }
 
+        fun fromIndex(takeNode: Bool, nodes: IfValueAssertionNode?[]): Int {
+            return (if (takeNode) nodes[0]!!.number else 0) + 1
+        }
+
+        test checksAnAssertedIndexInTheSelectedBranch() {
+            var nodes = new IfValueAssertionNode?[1]
+            nodes[0] = null
+            Assert.assertEquals(1, this.fromIndex(false, nodes))
+            Assert.assertTrue(assertionMessage(() => this.fromIndex(true, nodes)).startsWith("NullAssertionError:"))
+            nodes[0] = new IfValueAssertionNode()
+            Assert.assertEquals(4, this.fromIndex(true, nodes))
+        }
+
         test checksOnlyTheSelectedBranch() {
             Assert.assertEquals(1, this.value(false))
             var message = ""
