@@ -1,0 +1,26 @@
+namespace Tests {
+    class ConstructorInferencePair<T>(var first: T, var second: T) {}
+
+    class ConstructorMemberInferenceTests {
+        import Am.Lang
+        import Am.Tests
+
+        test inferLocalFromConstructedVariant() {
+            var n = new ConstructorInferencePair<Int>(2, 3).first
+            Assert.assertEquals(3, n + 1)
+            var s = new ConstructorInferencePair<String>("first", "second").first
+            Assert.assertEquals("first", s)
+        }
+
+        test inferLocalInsideNestedLambda() {
+            var read: () => Int = () => {
+                var inner: () => Int = () => {
+                    var n = new ConstructorInferencePair<Int>(2, 3).first
+                    return n + 1
+                }
+                return inner()
+            }
+            Assert.assertEquals(3, read())
+        }
+    }
+}
