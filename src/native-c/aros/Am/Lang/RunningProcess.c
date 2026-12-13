@@ -67,6 +67,8 @@
 #include <dos/dos.h>
 #include <dos/dosextens.h>
 #include <dos/dostags.h>
+#include <exec/io.h>
+#include <devices/conunit.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <utility/tagitem.h>
@@ -238,6 +240,13 @@ struct rp_state {
     // AmLang side calls setReportedSize() to override.
     volatile LONG reported_rows;
     volatile LONG reported_cols;
+
+    // What ACTION_DISK_INFO hands out as a console's id_InUse. crt.library's
+    // ioctl(TIOCGWINSZ) follows id_InUse -> io_Unit -> ConUnit and reads
+    // cu_XMax/cu_YMax (plus cu_Window, which it NULL-checks) without
+    // checking id_InUse itself, so a console must give it a real pair.
+    struct IOStdReq tty_req;
+    struct ConUnit tty_unit;
 
     // Single-linked-list pointer threading every live handler
     // state into `g_handler_list_head`. Used by the runOnExit
@@ -744,7 +753,16 @@ static void rp_handler_entry(void) {
                     // an unmounted error. Block counts stay zero;
                     // they're meaningless for a console stream and
                     // no AmigaOS code we care about reads them.
-                    struct InfoData * id = (struct InfoData *) BADDR(pkt->dp_Arg2);
+                    //
+                    // AROS: the InfoData is in dp_Arg1 (dp_Arg2 is
+                    // ACTION_INFO's layout and is 0 here). Reading Arg2
+                    // left the caller's buffer untouched, and ABIv11
+                    // crt.library's ioctl(TIOCGWINSZ) - which gcc calls
+                    // on stderr - then followed whatever id_InUse held
+                    // and crashed. It allocates the buffer without
+                    // MEMF_CLEAR and ignores id_DiskType, so id_InUse
+                    // must point at a console request (see tty_req).
+                    struct InfoData * id = (struct InfoData *) BADDR(pkt->dp_Arg1);
                     if (id != NULL) {
                         UBYTE * z = (UBYTE *) id;
                         ULONG i;
@@ -757,6 +775,18 @@ static void rp_handler_entry(void) {
                         // would corrupt a binary git stream).
                         id->id_DiskType = st->binary ? ID_DOS_DISK : 0x434F4E00L;
                         id->id_DiskState = ID_VALIDATED;
+                        // ioctl reports cu_YMax+1 rows and cu_XMax+1
+                        // columns; no window, so no pixel size.
+                        LONG rows = st->reported_rows;
+                        LONG cols = st->reported_cols;
+                        if (rows < 1) rows = 24;
+                        if (cols < 1) cols = 80;
+                        memset(&st->tty_unit, 0, sizeof(st->tty_unit));
+                        memset(&st->tty_req, 0, sizeof(st->tty_req));
+                        st->tty_unit.cu_XMax = (WORD) (cols - 1);
+                        st->tty_unit.cu_YMax = (WORD) (rows - 1);
+                        st->tty_req.io_Unit = (struct Unit *) &st->tty_unit;
+                        id->id_InUse = (IPTR) &st->tty_req;
                     }
                     rp_pkt_reply(pkt, DOSTRUE, 0);
                     break;

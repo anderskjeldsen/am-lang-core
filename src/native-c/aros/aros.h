@@ -27,3 +27,13 @@ void __release_libraries();
 void __set_spawn_search_path(const char * dirs);
 BPTR __build_spawn_path(void);
 void __free_spawn_path(BPTR chain);
+
+/* Process.run / runAndCaptureOutput go through the Shell (system/popen), and a
+ * synchronous AROS System() gives that Shell the CALLER's path: NP_Path is not
+ * applied (no CLI for CLI_SYSTEM in CreateNewProc, and newcliproc.c copies the
+ * old CLI's cli_CommandDir). So resolve a bare program name here, in Shell
+ * order -- resident list, current dir, then the extension drawers and our (or
+ * the desktop's) path -- and hand the Shell `"<full path>" <rest>`. NULL when
+ * the command needs no rewrite (a path, resident, in the current dir, quoted,
+ * or not found); otherwise a malloc'd string the caller frees. */
+char * __resolve_shell_command(const char * cmd);
