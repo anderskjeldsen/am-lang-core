@@ -1,0 +1,34 @@
+namespace Tests {
+    struct AssertedFieldPoint { var x: Int }
+
+    class AssertedStructFieldTests {
+        import Am.Lang
+        import Am.Tests
+
+        var value: AssertedFieldPoint? = null
+
+        fun read(): AssertedFieldPoint? { return this.value!! }
+
+        fun expressionRead(): AssertedFieldPoint? = this.value!!
+
+        fun reader(): () => AssertedFieldPoint? {
+            return () => this.value!!
+        }
+
+        test checksAndCopiesTheAssertedField() {
+            var point: AssertedFieldPoint = { x: 7 }
+            this.value = point
+            var result = this.read()
+            point.x = 8
+            this.value = point
+            Assert.assertEquals(7, result!!.x)
+            Assert.assertEquals(8, this.expressionRead()!!.x)
+            var readLambda = this.reader()
+            Assert.assertEquals(8, readLambda()!!.x)
+            this.value = null
+            var message = ""
+            try { this.read() } catch (e: Exception) { message = e.message }
+            Assert.assertTrue(message.startsWith("NullAssertionError:"))
+        }
+    }
+}

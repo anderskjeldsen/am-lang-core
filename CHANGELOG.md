@@ -9,6 +9,24 @@ are issues in the private tracker.
 
 ### Added
 
+- **Separate explicit callable arguments from runtime signature tests** (2026-12-13, Redmine #1238). Shared tests exercise named, unnamed and zero-parameter function-type arguments. The v1-only tests preserve the earlier runtime checks and cover matching and mismatched closures. Both shared controls and both v1-only tests passed in focused runs.
+
+- **Regression coverage for nullable structs forwarded through generic receivers** (2026-12-13, Redmine #1235). The runtime test checks positive, mismatched and null values through a generic relay, including its field and a closure on a call result.
+
+- **Regression coverage for inline Any casts on nullable scalar captures** (2026-12-13, Redmine #1223). The tests check non-null and null Int and enum captures under v1 and V2.
+
+- **Regression coverage for operator dispatch on generic receivers.** (2026-12-13, Redmine #1104). The focused runtime suite passed under v1 and V2.
+
+- **Regression coverage for explicit function type arguments on calls.** (2026-12-13, Redmine #1238). The focused runtime suite passed under v1 and V2.
+
+- **Regression coverage for struct targets in generic method lambdas.** (2026-12-13, Redmine #1224). The focused runtime suite passed under v1 and V2.
+
+- **Regression coverage for asserted nullable struct field returns.** (2026-12-13, Redmine #1225). The focused runtime suite passed under v1 and V2.
+
+- **Regression coverage for inline Any boxing of enums, primitives and structs.** (2026-12-13, Redmine #1223). The focused runtime suite passed under v1 and V2.
+
+- **Regression coverage for type tests and casts on safe value reads.** (2026-12-13, Redmine #1222). The focused runtime suite passed under v1 and V2.
+
 - **Runtime coverage for nullability tests in member assignment operands** (2026-12-12, Redmine #1144). The test exercises plain and compound assignment for nullable and non-null primitive and object type arguments. Core passed 2,326 tests under each compiler.
 
 - **Runtime tests cover stepping Short, Float and Double locals** (2026-12-10, Redmine #1121). The assertions check the postfix result, the updated local and the prefix result while compiler rejection tests replace the v1-only custom step test. Core under v1 passed all 2,236 tests.
