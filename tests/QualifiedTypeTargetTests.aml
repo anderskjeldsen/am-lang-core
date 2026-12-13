@@ -1,0 +1,19 @@
+namespace Tests.QualifiedTypeTarget {
+    class T {}
+
+    class Box<T> {
+        static fun matches(value: Any): Bool {
+            return value is Tests.QualifiedTypeTarget.T
+        }
+    }
+
+    class QualifiedTypeTargetTests {
+        import Am.Lang
+        import Am.Tests
+
+        test qualifiedTargetTakesPrecedenceOverTypeParameter() {
+            Assert.assertTrue(Box<Int>.matches(new T() as Any))
+            Assert.assertFalse(Box<Int>.matches(4 as Any))
+        }
+    }
+}
