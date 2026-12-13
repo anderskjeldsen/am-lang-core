@@ -79,6 +79,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Exercise captured generic closure results in string templates** (2026-12-13, Redmine #1233). The test interpolates a captured String directly and casts a captured Any to String before interpolation.
+
 - **Exercise a plain store into a struct array after a resume** (2026-12-13, Redmine #1179). The core suspend test sets a member through an array index and checks the new value after the right-hand side resumes.
 
 - **Exercise nullable struct stores and compound updates across a resume** (2026-12-13, Redmine #1187). The tests check direct and nested member updates and verify that a null receiver skips the suspending right-hand side.

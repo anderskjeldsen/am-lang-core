@@ -1,0 +1,16 @@
+namespace Tests {
+    class ClosureReturnBox<T> {
+        fun capture(value: T): () => T { return () => value }
+    }
+
+    class GenericClosureReturnTests {
+        import Am.Lang
+        import Am.Tests
+
+        test closureResultRetainsItsTypeThroughACast() {
+            var text = new ClosureReturnBox<String>().capture("left")
+            var any = new ClosureReturnBox<Any>().capture("right" as Any)
+            Assert.assertEquals("left,right", "${text()},${any() as String}")
+        }
+    }
+}
