@@ -1,0 +1,22 @@
+namespace Tests {
+    struct LambdaTestPoint { var x: Int }
+
+    class GenericMethodLambdaStructTypeTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun matches<U>(x: Any): Bool {
+            var check: () => Bool = () => x is U
+            return check()
+        }
+
+        test testsConcreteStructClassesInGenericMethodLambdas() {
+            var point: LambdaTestPoint = { x: 7 }
+            var boxed: Any = point as Any
+            Assert.assertTrue(GenericMethodLambdaStructTypeTests.matches<LambdaTestPoint>(boxed))
+            Assert.assertTrue(GenericMethodLambdaStructTypeTests.matches<LambdaTestPoint?>(boxed))
+            Assert.assertFalse(GenericMethodLambdaStructTypeTests.matches<LambdaTestPoint?>(null))
+            Assert.assertFalse(GenericMethodLambdaStructTypeTests.matches<LambdaTestPoint>(7 as Any))
+        }
+    }
+}

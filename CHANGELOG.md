@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Regression coverage for struct targets in generic method lambdas.** (2026-12-13, Redmine #1224). The focused runtime suite passed under v1 and V2.
+
 - **Regression coverage for asserted nullable struct field returns.** (2026-12-13, Redmine #1225). The focused runtime suite passed under v1 and V2.
 
 - **Regression coverage for inline Any boxing of enums, primitives and structs.** (2026-12-13, Redmine #1223). The focused runtime suite passed under v1 and V2.
