@@ -107,6 +107,9 @@ namespace Tests {
             this.h.mid.inner.l = 5L
             this.h.mid.inner.l += this.parkL()
             Assert.assertEquals(15L, this.h.mid.inner.l)
+            this.sarr[1].i = 4
+            this.sarr[1].i = this.park()
+            Assert.assertEquals(10, this.sarr[1].i)
             this.sarr[0].i = 1
             this.sarr[0].i += this.park()
             Assert.assertEquals(11, this.sarr[0].i)

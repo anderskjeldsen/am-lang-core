@@ -79,6 +79,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Exercise a plain store into a struct array after a resume** (2026-12-13, Redmine #1179). The core suspend test sets a member through an array index and checks the new value after the right-hand side resumes.
+
 - **Exercise nullable struct stores and compound updates across a resume** (2026-12-13, Redmine #1187). The tests check direct and nested member updates and verify that a null receiver skips the suspending right-hand side.
 
 - **Exercise grouped struct stores with a mutating right-hand side** (2026-12-13, Redmine #1186). Two run tests verify that the target index runs once and that the store reaches the original array even after the right side replaces it.
