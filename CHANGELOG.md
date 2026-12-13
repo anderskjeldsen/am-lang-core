@@ -79,6 +79,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Exercise lazy guarded fallbacks in either** (2026-12-13, Redmine #1188). The runtime test covers synchronous and resumed values, successful primaries, and null receivers that should leave the fallback call unevaluated.
+
 - **Exercise qualified runtime type targets that share a type parameter name** (2026-12-13, Redmine #1232). The run test checks both a concrete instance of the named class and an unrelated Int.
 
 - **Exercise forwarding between static generic methods** (2026-12-13, Redmine #1231). The run test checks positive and negative runtime type tests through a static method whose type parameter shadows the class parameter.

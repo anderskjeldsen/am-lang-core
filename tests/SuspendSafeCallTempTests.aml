@@ -115,6 +115,18 @@ namespace Tests {
             this.total = v
         }
 
+        fun failEither(): Int { throw new Exception("fallback") }
+
+        fun syncEither(): Int {
+            return either(this.failEither(), this.no?.get(3) ?? -1)
+        }
+
+        suspend fun suspendEither() {
+            this.total = either(this.failEither(), this.no?.get(this.pause()) ?? -1)
+            this.total += either(7, this.no?.get(this.pause()) ?? -1)
+            this.total += either(this.failEither(), this.nul?.get(this.pause()) ?? -1)
+        }
+
         // Resume whatever is parked, as an event loop would, until the given
         // function is done.
         private static fun drive(t: SuspendSafeCallTempTests) {
@@ -190,6 +202,18 @@ namespace Tests {
             t.coalesceRight()
             SuspendSafeCallTempTests.drive(t)
             Assert.assertEquals(9003, t.total)
+        }
+
+        test eitherReadsTheGuardedFallbackValue() {
+            var t = SuspendSafeCallTempTests.fresh()
+            Assert.assertEquals(9003, t.syncEither())
+            t.suspendEither()
+            Assert.assertTrue(SuspendSafeCallTempTests.pending != null)
+            var c = SuspendSafeCallTempTests.pending!!
+            SuspendSafeCallTempTests.pending = null
+            c.resume()
+            Assert.assertTrue(SuspendSafeCallTempTests.pending == null)
+            Assert.assertEquals(9009, t.total)
         }
 
         test safeCallInWhenValue() {
