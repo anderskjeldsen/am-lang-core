@@ -2,9 +2,25 @@ namespace Tests {
     enum InlineAnyColor { red = 1 }
     struct InlineAnyPoint { var x: Int }
 
+    class InlineAnyCapture<T> {
+        fun matches(value: T): Bool {
+            var check: () => Bool = () => (value as Any) is T
+            return check()
+        }
+    }
+
     class InlineAnyTypeTestTests {
         import Am.Lang
         import Am.Tests
+
+        test preservesNullableCaptureBoxes() {
+            var integers = new InlineAnyCapture<Int?>()
+            Assert.assertTrue(integers.matches(0))
+            Assert.assertFalse(integers.matches(null))
+            var colors = new InlineAnyCapture<InlineAnyColor?>()
+            Assert.assertTrue(colors.matches(InlineAnyColor.red))
+            Assert.assertFalse(colors.matches(null))
+        }
 
         test testsTheNominalTypeOfInlineBoxes() {
             var point: InlineAnyPoint = { x: 7 }
