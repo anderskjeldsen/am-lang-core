@@ -1258,8 +1258,22 @@ static bool __amlc_releasable_root(aobject * const o) {
 
 #endif
 
+static void __amlc_release_heap_body(aisolate * const iso);
+
+// See core.h: heap_ending spans the whole release, mark and sweep included.
 void __amlc_release_heap(void) {
     aisolate * const iso = __amlc_isolate();
+    iso->heap_ending = true;
+    __amlc_release_heap_body(iso);
+    iso->heap_ending = false;
+}
+
+bool __amlc_heap_ending(void) {
+    aisolate * const iso = __amlc_isolate();
+    return iso != NULL && iso->heap_ending;
+}
+
+static void __amlc_release_heap_body(aisolate * const iso) {
     __mark_root_objects();
     __sweep_unmarked_objects();
 #ifndef AMLC_RELEASE_HEAP_ON_EXIT
@@ -2554,8 +2568,10 @@ static bool __amlc_mailbox_post(amailbox * const mb, amessage * const msg) {
     mb->tail = msg;
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit: once Permit runs, the owner can close its
+    // mailbox and exit, and a Signal after that writes into a freed Task.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
     return true;
 #else
     pthread_mutex_lock(&mb->lock);
@@ -2766,7 +2782,14 @@ void __amlc_require_stack(unsigned long required) {
 #if defined(AMLC_AMIGA_FAMILY)
     unsigned long have = __amlc_stack_size();
     if (have < required) {
+#if defined(__MORPHOS__)
+        // The Shell's Stack does not size a PowerPC program's stack: it is
+        // fixed when the program is built (__stack in morphos-ppc/morphos.c,
+        // from requiredStack), so only a rebuild can help (#904).
+        printf("This program needs a stack of at least %lu bytes but has %lu. It was built without its requiredStack; rebuild it with amlc 0.18.0 or later.\n", required, have);
+#else
         printf("This program needs a stack of at least %lu bytes but has %lu. Use: Stack %lu\n", required, have, required);
+#endif
         exit(20);
     }
 #else
@@ -3048,8 +3071,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
     Forbid();
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit, as in __amlc_mailbox_post.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
 #else
     pthread_mutex_lock(&mb->lock);
     pthread_cond_broadcast(&mb->cond);

@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Lang/ClassRef.h>
-#include <aros-x86-64/Am/Lang/ClassRef.h>
+#include <aros/Am/Lang/ClassRef.h>
 #include <Am/Lang/Object.h>
 #include <Am/Lang/Any.h>
 #include <Am/Lang/String.h>

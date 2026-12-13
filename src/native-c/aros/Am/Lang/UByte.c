@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Lang/UByte.h>
-#include <aros-x86-64/Am/Lang/UByte.h>
+#include <aros/Am/Lang/UByte.h>
 #include <Am/Lang/Any.h>
 #include <Am/Lang/String.h>
 #include <Am/Lang/Short.h>

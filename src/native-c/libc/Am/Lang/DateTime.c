@@ -22,9 +22,11 @@ static time_t portable_timegm(struct tm *tm) {
     
     tz = getenv("TZ");
     setenv("TZ", "", 1);
-#ifdef __AMIGA__
+#if defined(__AMIGA__) || defined(__AROS__)
     // AmigaOS doesn't have tzset, but we can work without it
-    // since we're setting TZ to empty string anyway
+    // since we're setting TZ to empty string anyway. Older AROS posixc
+    // (the Development package AROS.games ships) lacks it too, and AROS
+    // takes the zone from locale.library rather than TZ.
 #else
     tzset();
 #endif
@@ -33,8 +35,8 @@ static time_t portable_timegm(struct tm *tm) {
         setenv("TZ", tz, 1);
     else
         unsetenv("TZ");
-#ifdef __AMIGA__
-    // AmigaOS doesn't have tzset
+#if defined(__AMIGA__) || defined(__AROS__)
+    // AmigaOS (and older AROS posixc) doesn't have tzset
 #else
     tzset();
 #endif

@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/IO/Networking/SslSocketStream.h>
-#include <aros-x86-64/Am/IO/Networking/SslSocketStream.h>
+#include <aros/Am/IO/Networking/SslSocketStream.h>
 #include <Am/IO/Stream.h>
 #include <Am/Lang/Object.h>
 #include <Am/IO/Networking/Socket.h>

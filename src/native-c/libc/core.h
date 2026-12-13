@@ -518,6 +518,7 @@ struct _aisolate {
     int fail_alloc_after;           // test hook: fail the allocation after this many (-1 = off)
     bool fail_alloc_sticky;         // test hook: keep failing once the first one failed
     bool releasing_heap;            // inside __amlc_release_heap's zeroed-count passes (#447)
+    bool heap_ending;               // anywhere inside __amlc_release_heap, sweep included (#1034)
     aobject * release_queue;        // deaths deferred during them, so a long list is not a deep recursion
     // __mark_object's work stack (iterative marking, #447).
     bool marking;
@@ -711,6 +712,14 @@ void __amlc_isolate_task_exit(aisolate * const iso);
 // then frees every object left whatever its code count (#447). Worker
 // teardown and main's generated shutdown call it.
 void __amlc_release_heap(void);
+// True while the calling thread's heap is being released at its end (main's
+// exit, a worker's end): __amlc_release_heap from its mark and sweep onwards.
+// Then the unreachable objects are released in no fixed order, so a release
+// hook must not run code that walks other objects -- they may be released
+// already. AMLC_HEAP_ENDING lets a library test for it and still build
+// against an older core (#1034).
+#define AMLC_HEAP_ENDING 1
+bool __amlc_heap_ending(void);
 
 // Messaging. A send deep-copies `payload` (Object graph → fresh objects) and
 // posts it; the receiver gets an owned reference into its own heap. Objects
