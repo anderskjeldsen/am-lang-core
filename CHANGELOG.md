@@ -79,6 +79,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Exercise grouped struct stores with a mutating right-hand side** (2026-12-13, Redmine #1186). Two run tests verify that the target index runs once and that the store reaches the original array even after the right side replaces it.
+
 - **Exercise lazy guarded fallbacks in either** (2026-12-13, Redmine #1188). The runtime test covers synchronous and resumed values, successful primaries, and null receivers that should leave the fallback call unevaluated.
 
 - **Exercise qualified runtime type targets that share a type parameter name** (2026-12-13, Redmine #1232). The run test checks both a concrete instance of the named class and an unrelated Int.
