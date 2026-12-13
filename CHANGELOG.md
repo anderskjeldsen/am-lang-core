@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Regression coverage for nullable structs forwarded through generic receivers** (2026-12-13, Redmine #1235). The runtime test checks positive, mismatched and null values through a generic relay, including its field and a closure on a call result.
+
 - **Regression coverage for inline Any casts on nullable scalar captures** (2026-12-13, Redmine #1223). The tests check non-null and null Int and enum captures under v1 and V2.
 
 - **Regression coverage for operator dispatch on generic receivers.** (2026-12-13, Redmine #1104). The focused runtime suite passed under v1 and V2.
