@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Separate explicit callable arguments from runtime signature tests** (2026-12-13, Redmine #1238). Shared tests exercise named, unnamed and zero-parameter function-type arguments. The v1-only tests preserve the earlier runtime checks and cover matching and mismatched closures. Both shared controls and both v1-only tests passed in focused runs.
+
 - **Regression coverage for nullable structs forwarded through generic receivers** (2026-12-13, Redmine #1235). The runtime test checks positive, mismatched and null values through a generic relay, including its field and a closure on a call result.
 
 - **Regression coverage for inline Any casts on nullable scalar captures** (2026-12-13, Redmine #1223). The tests check non-null and null Int and enum captures under v1 and V2.

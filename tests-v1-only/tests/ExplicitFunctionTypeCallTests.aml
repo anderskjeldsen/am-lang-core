@@ -1,0 +1,32 @@
+namespace Tests {
+    class ExplicitFunctionTypeCallTests<T> {
+        import Am.Lang
+
+        static fun check<U>(value: Any): Bool { return value is U }
+
+        static fun labeled(value: Any): Bool { return check<(T: Int) => Bool>(value) }
+        static fun unlabeled(value: Any): Bool { return check<(Int) => Bool>(value) }
+        static fun noParameters(value: Any): Bool { return check<() => Int>(value) }
+
+    }
+
+    class ExplicitFunctionTypeCallTestRunner {
+        import Am.Lang
+        import Am.Tests
+
+        static fun match<T>(value: Any): Bool { return value is T }
+
+        test distinguishesMatchingAndNonmatchingFunctionSignatures() {
+            var predicate: (Int) => Bool = (n: Int) => n == 7
+            var boxed: Any = predicate as Any
+            Assert.assertTrue(ExplicitFunctionTypeCallTestRunner.match<(Int) => Bool>(boxed))
+            Assert.assertFalse(ExplicitFunctionTypeCallTestRunner.match<() => Int>(boxed))
+        }
+
+        test acceptsFunctionSignaturesAsExplicitArguments() {
+            Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.labeled(7 as Any))
+            Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.unlabeled(7 as Any))
+            Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.noParameters(7 as Any))
+        }
+    }
+}

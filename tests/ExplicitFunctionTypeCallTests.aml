@@ -2,7 +2,7 @@ namespace Tests {
     class ExplicitFunctionTypeCallTests<T> {
         import Am.Lang
 
-        static fun check<U>(value: Any): Bool { return value is U }
+        static fun check<U>(value: Any): Bool { return value is String }
 
         static fun labeled(value: Any): Bool { return check<(T: Int) => Bool>(value) }
         static fun unlabeled(value: Any): Bool { return check<(Int) => Bool>(value) }
@@ -18,6 +18,9 @@ namespace Tests {
             Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.labeled(7 as Any))
             Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.unlabeled(7 as Any))
             Assert.assertFalse(ExplicitFunctionTypeCallTests<Int>.noParameters(7 as Any))
+            Assert.assertTrue(ExplicitFunctionTypeCallTests<Int>.labeled("match" as Any))
+            Assert.assertTrue(ExplicitFunctionTypeCallTests<Int>.unlabeled("match" as Any))
+            Assert.assertTrue(ExplicitFunctionTypeCallTests<Int>.noParameters("match" as Any))
         }
     }
 }
