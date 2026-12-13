@@ -77,7 +77,7 @@ are issues in the private tracker.
 
 - **TypeParamIsTests cover the #1009/#1006 round-3 review fixes at runtime** (2026-12-07, Redmine #1009, #1006). A field or call of type T with T = String? keeps its runtime null guard (null is not an Object), `a[0] is String` with `a: T[]` folds per element type (T = Int gives false), an unset object-array slot takes the `else` (bind and render agree), and `T is exact Object` is per variant (Object -> 1, String -> 0). The `isInt()` comment now matches its assertions (Int? gives 0). Core 2062/2062 under v1 and V2.
 
-- **File.toNativePath(path)** (2026-12-06). A path written Unix style or in the host's style, made usable on this host: on AmigaOS, AROS and MorphOS a path with a `.` or `..` part is converted (`../a` is `/a`) and any other path is returned as it is, so `/a`, `//a`, `:a` and `Vol:a` keep their meaning; on Windows `/` becomes `\`; on a Unix host it is unchanged. The rule the file natives apply to every path, for a path that goes elsewhere (a command line, another program). `toNativePathFor(path, style)` takes the host style, so the rule is checked on every host. `toAmigaPath`, `toUnixPath` and `toWindowsPath` already existed. Checks: PathStyleTests (2 new) under v1, tests/amigaos-dot-paths under amiberry.
+- **File.toNativePath(path)** (2026-12-06). A path written Unix style or in the host's style, made usable on this host: on AmigaOS, AROS and MorphOS a path with a `.` or `..` part is normalized (`../a` is `/a`), and `/Work/a` becomes `Work:a`. Explicit AmigaDOS paths such as `//a`, `:a` and `Vol:a` keep their meaning; on Windows `/` becomes `\`; on a Unix host it is unchanged. The rule the file natives apply to every path, for a path that goes elsewhere (a command line, another program). `toNativePathFor(path, style)` takes the host style, so the rule is checked on every host. `toAmigaPath`, `toUnixPath` and `toWindowsPath` already existed. Checks: PathStyleTests (2 new) under v1, tests/amigaos-dot-paths under amiberry.
 
 ### Changed
 
@@ -96,6 +96,10 @@ are issues in the private tracker.
 - **Breaking, AmigaOS, MorphOS and AROS: a path given to `File` that starts with `/Name` is the volume `Name:`** (2026-12-06). `/` is the top of the tree and the volumes are directly under it, as on Unix, so `new File("/DH1/work/x")` is `DH1:work/x` and `/FW/x` is the assign `FW:x`. A path with a `:` (`DH1:x`, `:x`) or a doubled `//` is still an AmigaDOS path and is passed on as it is; paths the system returns stay AmigaDOS. A lone leading `/` as the parent (`/x`) no longer works through `File`: write `../x` or `//x`. `fromUnixPath` and `convertPath` agree: Unix `/Work/x` is `Work:x` and Amiga `Work:x` is `/Work/x` (it was null), and the current volume's `:x` has no Unix form (it was `/x`). Checks: PathStyleTests, tests/amigaos-dot-paths under amiberry.
 
 ### Fixed
+
+- **AmigaOS directory listing works under MorphOS emulation** (2026-12-11, Redmine #1168). `File.listFiles` walks entries with ExNext. The directory probe found that libnix returned no entries under 68k emulation while ExNext listed them.
+
+- **Large Lists grow without overflowing the capacity calculation** (2026-12-08). The growth calculation now adds half the old capacity. Multiplying by 150 first could create a negative array size once a list reached about 14.3 million elements, as observed when am-ld linked am-ide.
 
 - **Exercise captured generic closure results in string templates** (2026-12-13, Redmine #1233). The test interpolates a captured String directly and casts a captured Any to String before interpolation.
 
