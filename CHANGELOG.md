@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Regression coverage for operator dispatch on generic receivers.** (2026-12-13, Redmine #1104). The focused runtime suite passed under v1 and V2.
+
 - **Regression coverage for explicit function type arguments on calls.** (2026-12-13, Redmine #1238). The focused runtime suite passed under v1 and V2.
 
 - **Regression coverage for struct targets in generic method lambdas.** (2026-12-13, Redmine #1224). The focused runtime suite passed under v1 and V2.
