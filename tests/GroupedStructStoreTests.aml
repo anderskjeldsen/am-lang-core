@@ -31,24 +31,26 @@ namespace Tests {
         }
 
         test groupedReceiverSelectsTheOriginalSlotOnce() {
-            var old = this.items
+            var probe = new GroupedStructStoreTests()
+            var old = probe.items
             old[0].value = 10
-            (this.items[this.index()]).value += this.replace()
+            (probe.items[probe.index()]).value += probe.replace()
             Assert.assertEquals(12, old[0].value)
-            Assert.assertEquals(40, this.items[0].value)
-            Assert.assertEquals(1, this.calls)
+            Assert.assertEquals(40, probe.items[0].value)
+            Assert.assertEquals(1, probe.calls)
         }
 
         test groupedReceiverSurvivesSuspension() {
-            var old = this.items
+            var probe = new GroupedStructStoreTests()
+            var old = probe.items
             old[0].value = 10
-            this.update()
-            var c = this.pending!!
-            this.pending = null
+            probe.update()
+            var c = probe.pending!!
+            probe.pending = null
             c.resume()
             Assert.assertEquals(12, old[0].value)
-            Assert.assertEquals(40, this.items[0].value)
-            Assert.assertEquals(1, this.calls)
+            Assert.assertEquals(40, probe.items[0].value)
+            Assert.assertEquals(1, probe.calls)
         }
     }
 }
