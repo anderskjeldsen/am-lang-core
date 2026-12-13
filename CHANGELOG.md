@@ -9,15 +9,13 @@ are issues in the private tracker.
 
 ### Added
 
-- **Separate explicit callable arguments from runtime signature tests** (2026-12-13, Redmine #1238). Shared tests exercise named, unnamed and zero-parameter function-type arguments. The v1-only tests preserve the earlier runtime checks and cover matching and mismatched closures. Both shared controls and both v1-only tests passed in focused runs.
+- **Cover explicit callable arguments and runtime signature tests separately** (2026-12-13, Redmine #1238). Shared tests exercise named, unnamed and zero-parameter function-type arguments. The v1-only tests check runtime signature identity for matching and mismatched closures. Both shared controls and both v1-only tests passed in focused runs.
 
 - **Regression coverage for nullable structs forwarded through generic receivers** (2026-12-13, Redmine #1235). The runtime test checks positive, mismatched and null values through a generic relay, including its field and a closure on a call result.
 
 - **Regression coverage for inline Any casts on nullable scalar captures** (2026-12-13, Redmine #1223). The tests check non-null and null Int and enum captures under v1 and V2.
 
 - **Regression coverage for operator dispatch on generic receivers.** (2026-12-13, Redmine #1104). The focused runtime suite passed under v1 and V2.
-
-- **Regression coverage for explicit function type arguments on calls.** (2026-12-13, Redmine #1238). The focused runtime suite passed under v1 and V2.
 
 - **Regression coverage for struct targets in generic method lambdas.** (2026-12-13, Redmine #1224). The focused runtime suite passed under v1 and V2.
 
@@ -93,7 +91,7 @@ are issues in the private tracker.
 
 - **Core exercises per-variant generic defaults and hash collection storage** (2026-12-07, Redmine #957). Generic defaults retain the variant’s value type or existing nullable type. Reference defaults require nullable destinations. HashMap and HashSet use #992 conditional storage, with nullable slots cleared on removal in object variants and unboxed primitive arrays. The generic type guard regression covers dead String and array branches and the live Int branch. Checks passed: core 2,047/2,047 under each compiler and core v1-only 21/21.
 
-- **Breaking, AmigaOS, MorphOS and AROS: a path given to `File` that starts with `/Name` is the volume `Name:`** (2026-12-06). `/` is the top of the tree and the volumes are directly under it, as on Unix, so `new File("/DH1/work/x")` is `DH1:work/x` and `/FW/x` is the assign `FW:x`. A path with a `:` (`DH1:x`, `:x`) or a doubled `//` is still an AmigaDOS path and is passed on as it is; paths the system returns stay AmigaDOS. A lone leading `/` as the parent (`/x`) no longer works through `File`: write `../x` or `//x`. `fromUnixPath` and `convertPath` agree: Unix `/Work/x` is `Work:x` and Amiga `Work:x` is `/Work/x` (it was null), and the current volume's `:x` has no Unix form (it was `/x`). Checks: PathStyleTests, tests/amigaos-dot-paths under amiberry.
+- **Breaking, AmigaOS, MorphOS and AROS: a path given to `File` that starts with `/Name` is the volume `Name:`** (2026-12-06). `/` is the top of the tree and the volumes are directly under it, as on Unix, so `new File("/DH1/work/x")` is `DH1:work/x` and `/FW/x` is the assign `FW:x`. A path with a `:` (`DH1:x`, `:x`) or a doubled `//` is still an AmigaDOS path and is passed on as it is; paths the system returns stay AmigaDOS. A lone leading `/` as the parent (`/x`) no longer works through `File`: write `../x`. An explicit `//x` is preserved and means two parent steps, equivalent to `../../x`. The native path helper applies this conversion to FileStream and process working directories and program paths. `fromUnixPath`, `toUnixPath` and `convertPath` agree: Unix `/Work/x` is `Work:x` and Amiga `Work:x` is `/Work/x` (it was null), and the current volume's `:x` has no Unix form (it was `/x`). Checks: PathStyleTests, tests/amigaos-dot-paths under amiberry.
 
 ### Fixed
 
