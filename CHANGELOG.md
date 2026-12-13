@@ -5,7 +5,7 @@ with the compiler and carries the same version; changes that need a compiler
 change are also in the compiler's `docs/releases/CHANGELOG.md`. Redmine numbers
 are issues in the private tracker.
 
-## [0.18.0] - Unreleased
+## [0.18.0] - 2026-12-13
 
 ### Added
 
