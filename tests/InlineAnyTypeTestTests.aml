@@ -1,0 +1,19 @@
+namespace Tests {
+    enum InlineAnyColor { red = 1 }
+    struct InlineAnyPoint { var x: Int }
+
+    class InlineAnyTypeTestTests {
+        import Am.Lang
+        import Am.Tests
+
+        test testsTheNominalTypeOfInlineBoxes() {
+            var point: InlineAnyPoint = { x: 7 }
+            Assert.assertFalse((InlineAnyColor.red as Any) is Int)
+            Assert.assertTrue((InlineAnyColor.red as Any) is InlineAnyColor)
+            Assert.assertFalse((1 as Any) is InlineAnyColor)
+            Assert.assertTrue((1 as Any) is Int)
+            Assert.assertTrue((point as Any) is InlineAnyPoint)
+            Assert.assertFalse((point as Any) is Int)
+        }
+    }
+}

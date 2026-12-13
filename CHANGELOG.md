@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 ### Added
 
+- **Regression coverage for inline Any boxing of enums, primitives and structs.** (2026-12-13, Redmine #1223). The focused runtime suite passed under v1 and V2.
+
 - **Regression coverage for type tests and casts on safe value reads.** (2026-12-13, Redmine #1222). The focused runtime suite passed under v1 and V2.
 
 - **Runtime coverage for nullability tests in member assignment operands** (2026-12-12, Redmine #1144). The test exercises plain and compound assignment for nullable and non-null primitive and object type arguments. Core passed 2,326 tests under each compiler.
