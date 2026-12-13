@@ -1,0 +1,16 @@
+namespace Tests {
+    class StaticGenericForwardingBox<T> {
+        static fun forwards<T>(value: Any): Bool { return matches<T>(value) }
+        static fun matches<U>(value: Any): Bool { return value is U }
+    }
+
+    class StaticGenericForwardingTests {
+        import Am.Lang
+        import Am.Tests
+
+        test staticGenericCallsBindTheCalleeBody() {
+            Assert.assertTrue(StaticGenericForwardingBox<String>.forwards<Int>(4 as Any))
+            Assert.assertFalse(StaticGenericForwardingBox<String>.forwards<Int>("four" as Any))
+        }
+    }
+}

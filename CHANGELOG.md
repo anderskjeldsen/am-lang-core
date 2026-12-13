@@ -79,6 +79,8 @@ are issues in the private tracker.
 
 ### Fixed
 
+- **Exercise forwarding between static generic methods** (2026-12-13, Redmine #1231). The run test checks positive and negative runtime type tests through a static method whose type parameter shadows the class parameter.
+
 - **Core exercises suspensions inside safe calls and other guarded blocks** (2026-12-11, Redmine #1157). Nine runtime tests in SuspendSafeCallTempTests.aml cover a `?.` call with a suspending argument in an operator, a template, a call argument, a `??` right side and a `when` value, nested `?.?.`, a suspending receiver, null and non-null receivers, and Int, nullable Int, String and object results, each across a resume. They crash on compiler-next V2 and pass under v1 and the fixed V2; core passed all 2,314 tests under both.
 
 - **Guard interface method table lookup during default dispatch** (2026-12-11, Redmine #1142 review). Lookup returns NULL when an implementation has no table. Generated defaults check the result once at entry and report the missing interface before terminating.
