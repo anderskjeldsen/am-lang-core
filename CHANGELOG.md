@@ -9,6 +9,10 @@ are issues in the private tracker.
 
 Changes since v0.18.0.
 
+### Added
+
+- **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
+
 ## [0.18.0] - 2026-12-13
 
 ### Added
