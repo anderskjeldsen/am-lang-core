@@ -1,0 +1,25 @@
+namespace Tests {
+    struct GenericCoalescePoint { var x: Int }
+
+    class GenericCoalesceBox<T>(var value: T) {
+        fun select(value: T, fallback: T): T {
+            var local: T = value
+            return local ?? fallback
+        }
+    }
+
+    class GenericStructCoalesceTests {
+        import Am.Lang
+        import Am.Tests
+
+        test selectsZeroStructAndFallsBackForNull() {
+            var zero: GenericCoalescePoint = { x: 0 }
+            var fallback: GenericCoalescePoint = { x: 8 }
+            var present = new GenericCoalesceBox<GenericCoalescePoint>(zero)
+            var absent = new GenericCoalesceBox<GenericCoalescePoint?>(null)
+            Assert.assertEquals(0, present.select(zero, fallback).x)
+            Assert.assertEquals(8, absent.select(null, fallback)!!.x)
+            Assert.assertEquals(0, absent.select(zero, fallback)!!.x)
+        }
+    }
+}

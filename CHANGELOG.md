@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover coalescing with generic structs** (2026-12-14, Redmine #1035). Exercise a bare zero-valued struct and both states of a nullable struct. The test passed in the 2374-test V2 core run.
+
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 
 ## [0.18.0] - 2026-12-13
