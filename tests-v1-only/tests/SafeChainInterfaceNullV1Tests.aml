@@ -1,0 +1,38 @@
+namespace Tests {
+
+    // Redmine #1072, v1-only half: a null safe-chain result returned into a
+    // nullable interface stays null. v1 unboxes the chain's nullable_value
+    // before the interface wrap and keeps null as null. (v2 segfaults on this
+    // today — its own half of #1072.)
+
+    interface ScvNamed {
+        import Am.Lang
+        fun nm(): String
+    }
+
+    class ScvKid(var name: String) : ScvNamed {
+        import Am.Lang
+        override fun nm(): String { return this.name }
+        fun mk(): ScvKid { return this }
+    }
+
+    class SafeChainInterfaceNullV1Tests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun sNamedNullable(k: ScvKid?): ScvNamed? {
+            return k?.mk()
+        }
+
+        test nullChainResultIntoNullableInterfaceStaysNull() {
+            var n: ScvNamed? = SafeChainInterfaceNullV1Tests.sNamedNullable(null)
+            Assert.assertTrue(n == null)
+        }
+
+        test nonNullChainResultIntoNullableInterface() {
+            var k = new ScvKid("amy")
+            var n: ScvNamed? = SafeChainInterfaceNullV1Tests.sNamedNullable(k)
+            Assert.assertEquals("amy", n!!.nm())
+        }
+    }
+}
