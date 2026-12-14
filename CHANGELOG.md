@@ -11,7 +11,7 @@ Changes since v0.18.0.
 
 ### Fixed
 
-- **Struct nullable primitive field equality run tests** (2026-12-14, Redmine #955). StructNullableFieldEqualsTests covers a struct with an `Int?` field: null vs 0 and null vs null equality, and `== null` checks on the field. The compiler-side fix (nullable_value comparison and literal boxing) is in the compiler's changelog.
+- **Struct nullable primitive field equality run tests** (2026-12-14, Redmine #955). StructNullableFieldEqualsTests covers a struct with an `Int?` field with non-null values (equality, field read); the null-field cases are in tests-v1-only (StructNullableNullFieldV1Tests) because v2 cannot compile `{ n: null }` yet. The compiler-side v1 fix (nullable_value comparison and literal boxing) is in the compiler's changelog.
 
 - **Safe-chain into interface return run tests** (2026-12-14, Redmine #1072). SafeChainInterfaceReturnTests covers `return k?.mk()` into an interface-typed return, non-null and null. The compiler-side fix (unboxing the nullable chain result before the interface wrap) is in the compiler's changelog.
 
