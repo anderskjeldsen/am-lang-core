@@ -9,6 +9,10 @@ are issues in the private tracker.
 
 Changes since v0.18.0.
 
+### Fixed
+
+- **Struct nullable primitive field equality run tests** (2026-12-14, Redmine #955). StructNullableFieldEqualsTests covers a struct with an `Int?` field: null vs 0 and null vs null equality, and `== null` checks on the field. The compiler-side fix (nullable_value comparison and literal boxing) is in the compiler's changelog.
+
 ## [0.18.0] - 2026-12-13
 
 ### Added
