@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover generic struct fields on call results** (2026-12-14, Redmine #1067). Read a zero-valued struct field from both a closure and a named method result, and check a null member. The test passed in the 2374-test V2 core run.
+
 - **Cover coalescing with generic structs** (2026-12-14, Redmine #1035). Exercise a bare zero-valued struct and both states of a nullable struct. The test passed in the 2374-test V2 core run.
 
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.

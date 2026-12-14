@@ -1,0 +1,21 @@
+namespace Tests {
+    struct GenericCallPoint { var x: Int }
+    class GenericCallBox<T>(var value: T) {}
+
+    class GenericStructCallReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun makeBox(): GenericCallBox<GenericCallPoint> {
+            return new GenericCallBox<GenericCallPoint>({ x: 0 })
+        }
+
+        test resolvesGenericStructFieldOnCallResult() {
+            var getBox = () => new GenericCallBox<GenericCallPoint>({ x: 0 })
+            var getNullable = () => new GenericCallBox<GenericCallPoint?>(null)
+            Assert.assertEquals(0, getBox().value.x)
+            Assert.assertEquals(0, makeBox().value.x)
+            Assert.assertTrue(getNullable().value == null)
+        }
+    }
+}
