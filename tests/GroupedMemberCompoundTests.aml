@@ -1,0 +1,54 @@
+namespace Tests {
+
+    // Redmine #1247: parentheses around the whole member target
+    // (`(this.a[this.next()].x) += this.parkChange()`) silently dropped the
+    // compound assignment — the store into the member never rendered and the
+    // right side's call never ran. The group is transparent: the inner
+    // expression is the target.
+
+    class GmcRec(var x: Int) {
+        import Am.Lang
+    }
+
+    class GroupedMemberCompoundTests {
+        import Am.Lang
+        import Am.Tests
+
+        var a: GmcRec[] = [new GmcRec(10), new GmcRec(20)]
+        var counter: Int = 0
+
+        fun next(): Int {
+            this.counter = this.counter + 1
+            return this.counter - 1
+        }
+
+        fun parkChange(): Int {
+            return 2
+        }
+
+        test groupedMemberCompoundAssignsAndRunsTheRightSide() {
+            var probe = new GroupedMemberCompoundTests()
+            var old = probe.a
+            old[0].x = 10
+            old[1].x = 20
+            (probe.a[probe.next()].x) += probe.parkChange()
+            Assert.assertEquals(12, old[0].x)
+            Assert.assertEquals(20, old[1].x)
+            Assert.assertEquals(1, probe.counter)
+        }
+
+        test plainMemberCompoundStillWorks() {
+            var probe = new GroupedMemberCompoundTests()
+            probe.a[0].x = 10
+            probe.a[0].x += probe.parkChange()
+            Assert.assertEquals(12, probe.a[0].x)
+            Assert.assertEquals(1, probe.counter)
+        }
+
+        test groupedLocalCompoundStillWorks() {
+            var n = 5
+            (n) += 3
+            Assert.assertEquals(8, n)
+        }
+    }
+}
