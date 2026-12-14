@@ -1,0 +1,21 @@
+namespace Tests {
+    enum ExtensionBinaryColor { red = 0 }
+    struct ExtensionBinaryPoint { var x: Int }
+
+    class ExtensionBinaryInferenceTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun px(p: ExtensionBinaryPoint): Int { return p.x }
+        ext fun tint(c: ExtensionBinaryColor): Int { return 7 }
+
+        test infersArithmeticResultOfStructAndEnumExtensions() {
+            var point: ExtensionBinaryPoint? = { x: 0 }
+            var color = ExtensionBinaryColor.red
+            var result = point!!.px() + color.tint()
+            Assert.assertEquals("7", result.toString())
+            point = null
+            Assert.assertTrue(point == null)
+        }
+    }
+}
