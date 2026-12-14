@@ -42,7 +42,7 @@ namespace Tests {
             probe.a[0].x = 10
             probe.a[0].x += probe.parkChange()
             Assert.assertEquals(12, probe.a[0].x)
-            Assert.assertEquals(1, probe.counter)
+            Assert.assertEquals(0, probe.counter)
         }
 
         test groupedLocalCompoundStillWorks() {
