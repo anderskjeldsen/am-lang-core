@@ -2,6 +2,16 @@ namespace Tests {
     struct GenericCallPoint { var x: Int }
     class GenericCallBox<T>(var value: T) {}
 
+    class GenericCallRelay<T>(var field: GenericCallBox<GenericCallPoint>) {
+        fun coordinate(): Int {
+            var read: () => Int = () => {
+                var get: () => GenericCallBox<GenericCallPoint> = () => this.field
+                return get().value.x
+            }
+            return read()
+        }
+    }
+
     class GenericStructCallReceiverTests {
         import Am.Lang
         import Am.Tests
@@ -16,6 +26,8 @@ namespace Tests {
             Assert.assertEquals(0, getBox().value.x)
             Assert.assertEquals(0, makeBox().value.x)
             Assert.assertTrue(getNullable().value == null)
+            var relay = new GenericCallRelay<String>(getBox())
+            Assert.assertEquals(0, relay.coordinate())
         }
     }
 }
