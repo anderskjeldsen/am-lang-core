@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check nullable struct member writes as assertions in run tests.** (2026-12-15, Redmine #1044). Write zero through a populated box and check the exception from the same write through a null box.
+
 - **Forward lexical captures into template lambdas in run tests.** (2026-12-15, Redmine #945). Read zero and null captures through nested lambdas created in interpolation fragments.
 
 - **Resolve inherited generic interface method results in run tests.** (2026-12-15, Redmine #963). Exercise inherited interface calls with wide Long results, zero arguments and null Int? results.
