@@ -22,6 +22,8 @@ Changes since v0.18.0.
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 ### Fixed
 
+- **Cover preserve null when wrapping an interface result** (2026-12-15, Redmine #1275). Run the existing null and non-null interface return assertions under both compilers.
+
 - **Cover keep assignments through nested groups** (2026-12-15, Redmine #1274). Check that a twice-parenthesized compound store updates the selected member and evaluates its index once.
 
 - **Struct nullable primitive field equality run tests** (2026-12-14, Redmine #955). StructNullableFieldEqualsTests covers a struct with an `Int?` field with non-null values (equality, field read); the null-field cases are in tests-v1-only (StructNullableNullFieldV1Tests) because v2 cannot compile `{ n: null }` yet. The compiler-side v1 fix (nullable_value comparison and literal boxing) is in the compiler's changelog.

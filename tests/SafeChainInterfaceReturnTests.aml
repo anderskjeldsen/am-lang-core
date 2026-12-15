@@ -4,8 +4,7 @@ namespace Tests {
     // safe chain's nullable_value straight to __allocate_iface_object — a gcc
     // error (argument 2 wants aobject*). The chain's result must be unboxed
     // (null stays null), and an already-wrapped interface object must not be
-    // wrapped twice. (The null-into-nullable-interface case lives in
-    // tests-v1-only: v2 segfaults on it — its own half of #1072.)
+    // wrapped twice.
 
     interface ScNamed {
         import Am.Lang
