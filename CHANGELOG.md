@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Infer operator results through the receiver variant in run tests.** (2026-12-15, Redmine #964). Check wide, zero and null results in a generic operator and across a differently specialized caller.
+
 - **Check nullable scalar values before static, array and compound stores in run tests.** (2026-12-15, Redmine #1045). Check zero and null captured Int? values on static, array and compound stores.
 
 - **Check nullable struct member writes as assertions in run tests.** (2026-12-15, Redmine #1044). Write zero through a populated box and check the exception from the same write through a null box.
