@@ -338,6 +338,12 @@ void __register_class(class_static * const __class_static) {
     __first_class_static = __class_static;
 }
 
+// A generic interface exists at runtime only as its variant aclasses
+// (`<Ns>.<Name>_ta_<args>` in `name` — both v1 and v2 name them that way).
+static bool is_generic_variant(aclass const * const c) {
+    return c->name != NULL && strstr(c->name, "_ta_") != NULL;
+}
+
 static iface_implementation *find_iface_implementation(aclass *iface, aclass *cls) {
     for (int i = 0; i < cls->iface_implementation_count; i++) {
         iface_implementation *impl = &cls->iface_implementations[i];
@@ -347,11 +353,18 @@ static iface_implementation *find_iface_implementation(aclass *iface, aclass *cl
     }
 
     // Shared generic bodies can wrap a different variant of the same
-    // interface class. Use the concrete object's own dispatch table.
-    for (int i = 0; i < cls->iface_implementation_count; i++) {
-        iface_implementation *impl = &cls->iface_implementations[i];
-        if (impl->iface_class != NULL && impl->iface_class->statics == iface->statics) {
-            return impl;
+    // interface class. Use the concrete object's own dispatch table —
+    // but ONLY when the requested interface is the base (erased) aclass.
+    // When it is itself a variant (#1099), every variant shares the base's
+    // statics, so a statics match would hand out the WRONG variant's table
+    // (its methods take and return the wrong types: silent wrong values or
+    // a crash on use). Exact match above is the only correct answer there.
+    if (!is_generic_variant(iface)) {
+        for (int i = 0; i < cls->iface_implementation_count; i++) {
+            iface_implementation *impl = &cls->iface_implementations[i];
+            if (impl->iface_class != NULL && impl->iface_class->statics == iface->statics) {
+                return impl;
+            }
         }
     }
     return NULL;

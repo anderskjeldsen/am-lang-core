@@ -22,8 +22,19 @@ namespace Tests {
         fun castNullable(): GenericCastShape? { return value as GenericCastShape? }
     }
 
+    // #1099: a generic interface's variants share the base interface's
+    // statics, so a checked cast must match the exact variant's table.
+    interface VariantGen<T> {
+        fun value(): T
+    }
+
+    class VariantGenIntImpl : VariantGen<Int> {
+        fun value(): Int { return 42 }
+    }
+
     class GenericInterfaceCastRuntimeTests {
         import Am.Tests
+        import Am.Lang
 
         static fun make(): GenericCastShape { return new GenericCastCircle() }
 
@@ -50,6 +61,39 @@ namespace Tests {
             Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle>(circle).cast().area())
             Assert.assertEquals(3, new GenericShapeCast<GenericCastShape>(circle).cast().area())
             Assert.assertEquals(3, new GenericShapeCast<GenericCastCircle?>(circle).castNullable()!!.area())
+        }
+
+        // #1099: an object implementing VariantGen<Int> must NOT pass a
+        // checked cast to VariantGen<String> — the variants share statics, so
+        // the runtime must match the exact variant's table, not fall back to
+        // statics for a variant request (that hands out a wrapper whose
+        // methods take/return the wrong types).
+        test genericInterfaceVariantsAreDistinguishedByCasts() {
+            var impl = new VariantGenIntImpl()
+            var o: Object = impl
+            Assert.assertFalse(o is VariantGen<String>)
+            Assert.assertTrue(o is VariantGen<Int>)
+            var message = ""
+            try {
+                var bad = o as VariantGen<String>
+                bad.value()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.indexOf("Can't cast") >= 0)
+            // The right variant still casts and dispatches correctly.
+            var ok = o as VariantGen<Int>
+            Assert.assertEquals(42, ok.value())
+            var viaIface: VariantGen<Int> = impl
+            Assert.assertFalse(viaIface is VariantGen<String>)
+            var message2 = ""
+            try {
+                var bad2 = viaIface as VariantGen<String>
+                bad2.value()
+            } catch (e: Exception) {
+                message2 = e.message
+            }
+            Assert.assertTrue(message2.indexOf("Can't cast") >= 0)
         }
     }
 }
