@@ -1,5 +1,8 @@
 namespace Tests {
-    enum AssertedNullableColor { red = 0, blue = 8 }
+    enum AssertedNullableColor {
+        red = 0
+        blue = 8
+    }
     class AssertedEnumResultBox<T>(var value: T) {
         fun choose(fallback: T): T {
             var local: T = this.value
