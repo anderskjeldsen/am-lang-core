@@ -1,0 +1,34 @@
+namespace Tests {
+
+    // Redmine #955, v1-only half: null in a struct's nullable primitive
+    // field. v1 boxes the null literal into the field's nullable_value and
+    // __any_equals distinguishes null from 0. (v2 renders `.n = NULL` for a
+    // null literal, which gcc rejects — its own half of #955.)
+
+    struct SnfRec {
+        import Am.Lang
+        var n: Int?
+    }
+
+    class StructNullableNullFieldV1Tests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullAndZeroFieldsCompare() {
+            var a: SnfRec = { n: null }
+            var b: SnfRec = { n: 0 }
+            var c: SnfRec = { n: null }
+            Assert.assertFalse(a == b)
+            Assert.assertTrue(a == c)
+            Assert.assertFalse(b == c)
+        }
+
+        test nullableFieldNullCheck() {
+            var a: SnfRec = { n: null }
+            var b: SnfRec = { n: 0 }
+            Assert.assertTrue(a.n == null)
+            Assert.assertFalse(b.n == null)
+            Assert.assertFalse(a.n == b.n)
+        }
+    }
+}

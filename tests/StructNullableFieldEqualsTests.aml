@@ -1,0 +1,30 @@
+namespace Tests {
+
+    // Redmine #955: a struct with an `Int?` field made v1 emit
+    // `a->n == b->n` on two nullable_value structs in the struct's equals
+    // function — a gcc error ("invalid operands to binary ==") — and a struct
+    // literal stored a bare `int` into the nullable_value field. Nullable
+    // primitive fields now compare via __any_equals and literals box the
+    // value. (The null-field cases live in tests-v1-only: v2 can't compile
+    // `{ n: null }` yet.)
+
+    struct SneRec {
+        import Am.Lang
+        var n: Int?
+    }
+
+    class StructNullableFieldEqualsTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nonNullFieldsCompare() {
+            var a: SneRec = { n: 0 }
+            var b: SneRec = { n: 0 }
+            var c: SneRec = { n: 5 }
+            Assert.assertTrue(a == b)
+            Assert.assertFalse(a == c)
+            Assert.assertTrue(a.n == 0)
+            Assert.assertFalse(c.n == 0)
+        }
+    }
+}

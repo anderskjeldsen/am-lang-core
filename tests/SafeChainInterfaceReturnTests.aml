@@ -1,0 +1,34 @@
+namespace Tests {
+
+    // Redmine #1072: `return k?.mk()` into an interface-typed return passed the
+    // safe chain's nullable_value straight to __allocate_iface_object — a gcc
+    // error (argument 2 wants aobject*). The chain's result must be unboxed
+    // (null stays null), and an already-wrapped interface object must not be
+    // wrapped twice. (The null-into-nullable-interface case lives in
+    // tests-v1-only: v2 segfaults on it — its own half of #1072.)
+
+    interface ScNamed {
+        import Am.Lang
+        fun nm(): String
+    }
+
+    class ScKid(var name: String) : ScNamed {
+        import Am.Lang
+        override fun nm(): String { return this.name }
+        fun mk(): ScKid { return this }
+    }
+
+    class SafeChainInterfaceReturnTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun sNamed(k: ScKid?): ScNamed {
+            return k?.mk()
+        }
+
+        test nonNullChainResultIntoInterface() {
+            var k = new ScKid("bob")
+            Assert.assertEquals("bob", SafeChainInterfaceReturnTests.sNamed(k).nm())
+        }
+    }
+}

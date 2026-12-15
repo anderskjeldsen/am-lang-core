@@ -20,6 +20,11 @@ Changes since v0.18.0.
 - **Cover coalescing with generic structs** (2026-12-14, Redmine #1035). Exercise a bare zero-valued struct and both states of a nullable struct. The test passed in the 2374-test V2 core run.
 
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
+### Fixed
+
+- **Struct nullable primitive field equality run tests** (2026-12-14, Redmine #955). StructNullableFieldEqualsTests covers a struct with an `Int?` field with non-null values (equality, field read); the null-field cases are in tests-v1-only (StructNullableNullFieldV1Tests) because v2 cannot compile `{ n: null }` yet. The compiler-side v1 fix (nullable_value comparison and literal boxing) is in the compiler's changelog.
+
+- **Safe-chain into interface return run tests** (2026-12-14, Redmine #1072). SafeChainInterfaceReturnTests covers `return k?.mk()` into an interface-typed return with a non-null chain; the null case is in tests-v1-only (SafeChainInterfaceNullV1Tests) because v2 segfaults on it. The compiler-side v1 fix (unboxing the nullable chain result before the interface wrap) is in the compiler's changelog.
 
 ## [0.18.0] - 2026-12-13
 
