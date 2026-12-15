@@ -1,0 +1,21 @@
+namespace Tests {
+    struct CapturedCallbackPoint { var x: Int }
+    class CapturedCallbackHolder<T>(var value: T) {
+        fun get(): T {
+            var inner = (arg: T) => arg
+            var outer: () => T = () => inner(this.value)
+            return outer()
+        }
+    }
+
+    class CapturedInferredCallbackTests {
+        import Am.Lang
+        import Am.Tests
+
+        test capturedCallbackUsesSpecializedReturnConvention() {
+            var p: CapturedCallbackPoint = { x: 7 }
+            Assert.assertEquals(7, new CapturedCallbackHolder<CapturedCallbackPoint>(p).get().x)
+            Assert.assertTrue(new CapturedCallbackHolder<CapturedCallbackPoint?>(null).get() == null)
+        }
+    }
+}
