@@ -22,6 +22,8 @@ Changes since v0.18.0.
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 ### Fixed
 
+- **Cover report the assertion’s source line in templates** (2026-12-15, Redmine #1273). Assert the precise source line of a failing nullable extension call inside an interpolation.
+
 - **Cover keep the inferred signature of a captured callback** (2026-12-15, Redmine #1272). Exercise both the struct and nullable struct return ABI through a captured inferred callback.
 
 - **Cover dispatch through the asserted nullable enum payload** (2026-12-15, Redmine #1271). Assert a nullable enum result before calling getValue on it.
