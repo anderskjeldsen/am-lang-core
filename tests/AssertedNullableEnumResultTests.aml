@@ -1,0 +1,19 @@
+namespace Tests {
+    enum AssertedNullableColor { red = 0, blue = 8 }
+    class AssertedEnumResultBox<T>(var value: T) {
+        fun choose(fallback: T): T {
+            var local: T = this.value
+            return local ?? fallback
+        }
+    }
+
+    class AssertedNullableEnumResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        test chainedAssertionUsesEnumPayload() {
+            var box = new AssertedEnumResultBox<AssertedNullableColor?>(null)
+            Assert.assertEquals(8, box.choose(AssertedNullableColor.blue)!!.getValue())
+        }
+    }
+}
