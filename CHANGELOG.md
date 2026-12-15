@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Initialize specialized nullable scalar fields with a null flag in run tests.** (2026-12-15, Redmine #953). Exercise null initialized fields and zero-valued fields through coalescing.
+
 - **Infer bare generic extension receiver arguments in run tests.** (2026-12-15, Redmine #942). Run an Int extension and an Int? generic cast with zero and null.
 
 - **Cover annotated generic callback returns inside a nested lambda** (2026-12-14, Redmine #1067). Add an explicit generic return annotation to the call-result regression. The focused receiver probes matched v1 for both zero-valued structs and enums.
