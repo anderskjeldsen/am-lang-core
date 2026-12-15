@@ -22,6 +22,8 @@ Changes since v0.18.0.
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 ### Fixed
 
+- **Cover store nullable primitives in struct fields** (2026-12-15, Redmine #1276). Compare nullable primitive fields in struct literals and after a member store.
+
 - **Cover keep extension result nullability during inference** (2026-12-15, Redmine #1269). Check an inferred nullable extension coalescing result that is null or present zero.
 
 - **Cover preserve null when wrapping an interface result** (2026-12-15, Redmine #1275). Run the existing null and non-null interface return assertions under both compilers.
