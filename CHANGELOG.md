@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Resolve inherited generic interface method results in run tests.** (2026-12-15, Redmine #963). Exercise inherited interface calls with wide Long results, zero arguments and null Int? results.
+
 - **Initialize specialized nullable scalar fields with a null flag in run tests.** (2026-12-15, Redmine #953). Exercise null initialized fields and zero-valued fields through coalescing.
 
 - **Infer bare generic extension receiver arguments in run tests.** (2026-12-15, Redmine #942). Run an Int extension and an Int? generic cast with zero and null.

@@ -1,0 +1,40 @@
+namespace Tests {
+    interface ParentResultSource<T> {
+        fun get(): T
+        fun echo(value: T): T
+    }
+
+    interface ParentLongSource : ParentResultSource<Long> {}
+    interface ParentNullableSource : ParentResultSource<Int?> {}
+
+    class ParentLongImpl : ParentLongSource {
+        fun get(): Long { return 5000000000L }
+        fun echo(value: Long): Long { return value }
+    }
+
+    class ParentNullableImpl : ParentNullableSource {
+        fun get(): Int? { return null }
+        fun echo(value: Int?): Int? { return value }
+    }
+
+    class GenericParentInterfaceTests {
+        import Am.Tests
+
+        static fun checkLong(source: ParentLongSource) {
+            var value = source.get()
+            Assert.assertEquals(5000000000L, value)
+            Assert.assertEquals(0L, source.echo(0L))
+        }
+
+        static fun checkNullable(source: ParentNullableSource) {
+            var missing = source.get()
+            Assert.assertTrue(missing == null)
+            Assert.assertEquals(0, source.echo(0) ?? -1)
+        }
+
+        test specializesInheritedInterfaceMethods() {
+            GenericParentInterfaceTests.checkLong(new ParentLongImpl())
+            GenericParentInterfaceTests.checkNullable(new ParentNullableImpl())
+        }
+    }
+}
