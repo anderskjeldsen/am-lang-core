@@ -1,0 +1,23 @@
+namespace Tests {
+    struct ExtensionCoalesceValue { var value: Int }
+
+    class ExtensionNullableCoalesceTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun optionalValue(p: ExtensionCoalesceValue, absent: Bool): Long? {
+            if (absent) { return null }
+            return p.value as Long
+        }
+
+        test nullableFallbackIsKeptInInferredResult() {
+            var p: ExtensionCoalesceValue = { value: 0 }
+            var fallback: Long? = null
+            var missing = p.optionalValue(true) ?? fallback
+            var zero = p.optionalValue(false) ?? fallback
+            Assert.assertTrue(missing == null)
+            Assert.assertTrue(zero != null)
+            Assert.assertEquals(0L, zero!!)
+        }
+    }
+}
