@@ -1,0 +1,28 @@
+namespace Tests {
+    class RuntimeIsBox<T>(var value: T) {}
+
+    class RuntimeInterfaceIsLocalTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun compare(box: RuntimeIsBox<Iterable<Int>>, expected: Bool) {
+            var v = box.value
+            Assert.assertEquals(expected, v is List<Int>)
+            var hit = v is List<Int>
+            Assert.assertEquals(expected, hit)
+            var check: () => Bool = () => {
+                var local = v is List<Int>
+                return local
+            }
+            Assert.assertEquals(expected, check())
+        }
+
+        test keepsTheInterfaceOperandWhenTheResultIsStored() {
+            var list = List.newList<Int>()
+            RuntimeInterfaceIsLocalTests.compare(new RuntimeIsBox<Iterable<Int>>(list), true)
+            var array: Int[] = [1, 2]
+            RuntimeInterfaceIsLocalTests.compare(new RuntimeIsBox<Iterable<Int>>(new ArrayIterable<Int>(array)), false)
+        }
+    }
+}
