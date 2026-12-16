@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Seed nested captures with the inferred callback signature in run tests** (2026-12-16, Redmine #1286). Parse-time closure scopes record the signature found on the callback’s receiver. The focused run test and the nested callback probe match v1 on Linux x64.
+
 - **Resolve grouped generic operator results before a member call in run tests** (2026-12-16, Redmine #1285). A grouped operator result supplies the receiver variant and preserves a nullable result for the inferred local. The focused run test and the Linux x64 matrix match v1.
 
 - **Keep instantiated argument types in generic extension calls in run tests** (2026-12-16, Redmine #1281). The second argument can itself be a generic object, and a boxed receiver must use the extension specialization’s C parameter type. The focused run test and the Linux x64 matrix match v1.

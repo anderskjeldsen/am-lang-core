@@ -22,6 +22,24 @@ namespace Tests {
         }
     }
 
+    interface CallbackArgumentSource<T> { fun callback(): (x: T) => T }
+    interface LongCallbackArgumentSource : CallbackArgumentSource<Long> {}
+
+    class LongCallbackArgument : LongCallbackArgumentSource {
+        fun callback(): (x: Long) => Long { return (x: Long) => x }
+    }
+
+    class CallbackArgumentCaller<T>(var source: LongCallbackArgumentSource) {
+        fun run(x: Long): Long {
+            var f = this.source.callback()
+            var g = () => {
+                var h = () => f(x)
+                return h()
+            }
+            return g()
+        }
+    }
+
     class InheritedCallbackResultTests {
         import Am.Tests
 
@@ -42,6 +60,7 @@ namespace Tests {
             Assert.assertEquals(5000000000L, new CallbackResultCaller<String>(source).run())
             Assert.assertEquals(0L, InheritedCallbackResultTests.nullable(new NullableLongCallbackResult(0L)))
             Assert.assertEquals(9L, InheritedCallbackResultTests.nullable(new NullableLongCallbackResult(null)))
+            Assert.assertEquals(5000000001L, new CallbackArgumentCaller<String>(new LongCallbackArgument()).run(5000000001L))
         }
     }
 }
