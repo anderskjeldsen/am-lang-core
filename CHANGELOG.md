@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Infer all type arguments for extensions with a generic receiver in run tests** (2026-12-16, Redmine #1281). The receiver binds its own parameter and ordinary argument inference solves the rest. The focused Linux x64 run test passed under v1 and V2.
+
 - **Cover specialized struct extension results.** (2026-12-16, Redmine #942). The run test checks a zero field, an independent copy and a null fallback.
 
 - **Cover inferred nullable extension results.** (2026-12-16, Redmine #942). The run test distinguishes a null result falling back to 17 from a present zero.
