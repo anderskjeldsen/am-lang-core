@@ -40,6 +40,8 @@ Changes since v0.18.0.
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 ### Fixed
 
+- **Cover side effects in grouped String compound assignments** (2026-12-16, Redmine #1278). The Linux x64 regression checks the receiver, right-side call and stored String at three grouping depths.
+
 - **Cover calls through grouped function values** (2026-12-16, Redmine #1277). The Linux x64 regression checks calls in arguments, locals and templates at three grouping depths.
 
 - **Use v1-compatible enum declaration syntax in the asserted-result regression** (2026-12-15, Redmine #1271). The same assertions can run under both compilers.
