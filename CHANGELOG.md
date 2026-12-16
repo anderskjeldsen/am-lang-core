@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover extension overload selection and nullable struct receivers in run tests.** (2026-12-16, Redmine #1290, #1291, #1292, #1294). ExtensionOverloadSelectionTests checks that overloads are picked among applicable candidates by arity and argument types (defaulted broader overload declared first, same-arity broader receiver, generic overloads of different arity, across local/parameter/field/call-result receivers), and that a plain struct receiver/argument reaches a `Pt?` extension parameter as a box. Passes 2403/2403 under v1 and under V2.
+
 - **Cover specialized struct extension results.** (2026-12-16, Redmine #942). The run test checks a zero field, an independent copy and a null fallback.
 
 - **Cover inferred nullable extension results.** (2026-12-16, Redmine #942). The run test distinguishes a null result falling back to 17 from a present zero.

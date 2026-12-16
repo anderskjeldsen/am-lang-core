@@ -1,0 +1,90 @@
+namespace Tests {
+
+    // Redmine #1073 / #1290 / #1291 / #1292 / #1294: extension overload
+    // selection must pick among applicable candidates by the call's arity and
+    // argument types — not by declaration order — under both compilers, and a
+    // nullable struct extension must accept a non-null struct receiver.
+
+    struct EosPt {
+        var x: Int
+        var y: Int
+    }
+
+    class ExtensionOverloadSelectionTests {
+        import Am.Lang
+        import Am.Tests
+
+        var fieldPt: EosPt = { x: 1, y: 2 }
+
+        // #1290: a defaulted broader-receiver overload declared before the
+        // exact-receiver one must not make the no-arg call "Too few
+        // arguments", and the one-arg call must reach the broader overload.
+        ext fun tagA(o: Object, x: Int = 0): Int { return 22 }
+        ext fun tagA(s: String): Int { return 11 }
+
+        // #1291: same arity; the overload whose remaining parameter accepts
+        // the argument wins over the exact-receiver one that does not.
+        ext fun tagB(s: String, x: Int): Int { return 11 }
+        ext fun tagB(o: Object, x: String): Int { return 22 }
+
+        // #1292: generic overloads must be arity-checked too.
+        ext fun tagC<T>(o: T): Int { return 11 }
+        ext fun tagC<T>(o: T, x: Int): Int { return 22 }
+
+        // #1294: nullable struct receiver parameter.
+        ext fun areaOfN(p: EosPt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x * 10 + p!!.y
+        }
+
+        static fun paramTagA(s: String): Int {
+            return s.tagA() + s.tagA(0)
+        }
+
+        test defaultedOverloadWithExactReceiverDeclaredSecond() {
+            Assert.assertEquals(11, "a".tagA())
+            Assert.assertEquals(22, "a".tagA(0))
+            // same through a parameter and a local receiver
+            Assert.assertEquals(33, ExtensionOverloadSelectionTests.paramTagA("b"))
+            var local: String = "c"
+            Assert.assertEquals(11, local.tagA())
+            Assert.assertEquals(22, local.tagA(7))
+        }
+
+        test broaderReceiverWinsOnArgumentTypes() {
+            Assert.assertEquals(22, "a".tagB("b"))
+            var local: String = "z"
+            Assert.assertEquals(22, local.tagB("y"))
+        }
+
+        test genericOverloadsAreArityChecked() {
+            Assert.assertEquals(11, "a".tagC())
+            Assert.assertEquals(22, "a".tagC(0))
+            var n: Int = 5
+            Assert.assertEquals(11, n.tagC())
+            Assert.assertEquals(22, n.tagC(1))
+        }
+
+        test nullableStructExtensionAcceptsStructReceiver() {
+            var p: EosPt = { x: 3, y: 4 }
+            Assert.assertEquals(34, p.areaOfN())
+            Assert.assertEquals(12, this.fieldPt.areaOfN())
+            Assert.assertEquals(34, ExtensionOverloadSelectionTests.givePt().areaOfN())
+        }
+
+        static fun takeN(p: EosPt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x + p!!.y
+        }
+
+        test plainStructIntoNullableStructParameter() {
+            var p: EosPt = { x: 5, y: 6 }
+            Assert.assertEquals(11, ExtensionOverloadSelectionTests.takeN(p))
+            Assert.assertEquals(11, ExtensionOverloadSelectionTests.takeN({ x: 5, y: 6 }))
+        }
+
+        static fun givePt(): EosPt {
+            return { x: 3, y: 4 }
+        }
+    }
+}
