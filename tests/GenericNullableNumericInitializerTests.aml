@@ -1,0 +1,17 @@
+namespace Tests {
+    class GenericNullableNumericInitializerBox<T>(var seed: Int?) {
+        var value: T? = this.read()
+        fun read(): Int? { return this.seed }
+        fun get(fallback: T): T { return this.value ?? fallback }
+    }
+
+    class GenericNullableNumericInitializerTests {
+        import Am.Tests
+
+        test preservesNullablePayloadWhenWidening() {
+            Assert.assertEquals(7.toDouble(), new GenericNullableNumericInitializerBox<Double>(7).get(3.toDouble()))
+            Assert.assertEquals(0.toDouble(), new GenericNullableNumericInitializerBox<Double>(0).get(3.toDouble()))
+            Assert.assertEquals(3.toDouble(), new GenericNullableNumericInitializerBox<Double>(null).get(3.toDouble()))
+        }
+    }
+}
