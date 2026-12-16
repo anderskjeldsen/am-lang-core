@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Preserve type arguments in user operator results in run tests** (2026-12-16, Redmine #1285). The operator result carries its declared arguments specialized in the receiver variant. The focused Linux x64 run test passed under v1 and V2, including the call result inside an inferred lambda.
+
 - **Convert nullable numeric results stored in specialized fields in run tests** (2026-12-16, Redmine #1284). The specialized initializer converts the payload and preserves the null flag. The focused Linux x64 run test passed under v1 and V2.
 
 - **Specialize initializers of generic instance fields in run tests** (2026-12-16, Redmine #1282). The base initializer defers fields whose storage depends on class type arguments. The focused Linux x64 run test passed under v1 and V2.
