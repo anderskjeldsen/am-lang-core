@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Raise the nullable struct assertion for indexed field writes in run tests** (2026-12-16, Redmine #1283). Writes through a boxed nullable struct use the same assertion as direct field access. The focused Linux x64 run test passed under v1 and V2, including the exact assertion message.
+
 - **Specialize callback signatures returned by inherited methods in run tests** (2026-12-16, Redmine #1286). Callback parameters and results resolve in the declaring interface variant. The focused Linux x64 run test passed under v1 and V2 for a wide value, a present zero, and a null fallback.
 
 - **Preserve type arguments in user operator results in run tests** (2026-12-16, Redmine #1285). The operator result carries its declared arguments specialized in the receiver variant. The focused Linux x64 run test passed under v1 and V2, including the call result inside an inferred lambda.
