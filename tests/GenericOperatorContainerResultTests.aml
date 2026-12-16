@@ -1,4 +1,6 @@
 namespace Tests {
+    enum OperatorContainerShade { zero = 0 }
+
     class OperatorContainerResult<T>(var value: T) {
         fun get(): T { return this.value }
     }
@@ -29,10 +31,15 @@ namespace Tests {
             var result = left + left
             var value = result.get()
             Assert.assertEquals(5000000000L, value)
+            var grouped = (new OperatorContainerOperand<Long>(5000000000L) + left).get()
+            Assert.assertEquals(5000000000L, grouped)
             Assert.assertEquals(5000000000L, new OperatorContainerCaller<String>(left).run())
             var absent = new OperatorContainerOperand<Long?>(null)
             var missing = absent + absent
             Assert.assertTrue(missing.get() == null)
+            var shade = new OperatorContainerOperand<OperatorContainerShade?>(null)
+            var groupedMissing = (shade + shade).get()
+            Assert.assertTrue(groupedMissing == null)
         }
     }
 }

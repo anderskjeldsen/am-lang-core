@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Resolve grouped generic operator results before a member call in run tests** (2026-12-16, Redmine #1285). A grouped operator result supplies the receiver variant and preserves a nullable result for the inferred local. The focused run test and the Linux x64 matrix match v1.
+
 - **Keep instantiated argument types in generic extension calls in run tests** (2026-12-16, Redmine #1281). The second argument can itself be a generic object, and a boxed receiver must use the extension specialization’s C parameter type. The focused run test and the Linux x64 matrix match v1.
 
 - **Raise the nullable struct assertion for indexed field writes in run tests** (2026-12-16, Redmine #1283). Writes through a boxed nullable struct use the same assertion as direct field access. The focused Linux x64 run test passed under v1 and V2, including the exact assertion message.
