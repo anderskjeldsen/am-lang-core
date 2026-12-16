@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Keep instantiated argument types in generic extension calls in run tests** (2026-12-16, Redmine #1281). The second argument can itself be a generic object, and a boxed receiver must use the extension specialization’s C parameter type. The focused run test and the Linux x64 matrix match v1.
+
 - **Raise the nullable struct assertion for indexed field writes in run tests** (2026-12-16, Redmine #1283). Writes through a boxed nullable struct use the same assertion as direct field access. The focused Linux x64 run test passed under v1 and V2, including the exact assertion message.
 
 - **Specialize callback signatures returned by inherited methods in run tests** (2026-12-16, Redmine #1286). Callback parameters and results resolve in the declaring interface variant. The focused Linux x64 run test passed under v1 and V2 for a wide value, a present zero, and a null fallback.

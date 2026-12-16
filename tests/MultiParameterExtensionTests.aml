@@ -9,6 +9,10 @@ namespace Tests {
         }
     }
 
+    class ExtensionArgumentContainer<T>(var item: T) {
+        fun get(): T { return this.item }
+    }
+
     class MultiParameterExtensionTests {
         import Am.Tests
 
@@ -18,6 +22,9 @@ namespace Tests {
             var message = "object"
             Assert.assertEquals("object", message.extensionFirst(5000000000L))
             Assert.assertEquals(5000000000L, message.extensionSecond(5000000000L))
+            var container = new ExtensionArgumentContainer<Long>(5000000000L)
+            var result = zero.extensionSecond(container)
+            Assert.assertEquals(5000000000L, result.get())
         }
     }
 }
