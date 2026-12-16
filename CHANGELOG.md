@@ -40,6 +40,8 @@ Changes since v0.18.0.
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
 ### Fixed
 
+- **Cover inline lambda calls in templates** (2026-12-16, Redmine #1280). The Linux x64 regression checks expression and block bodies, nested templates and the invocation count.
+
 - **Cover grouped nullable and primitive field stores** (2026-12-16, Redmine #1279). The Linux x64 regression tests nullable Int, Byte and Long slots through an effectful receiver.
 
 - **Cover stored runtime interface type tests** (2026-12-16, Redmine #1288). The Linux x64 regression compares direct, stored and captured tests for matching and non-matching implementations.

@@ -1,0 +1,15 @@
+namespace Tests {
+    class InlineTemplateLambdaTests {
+        import Am.Lang
+        import Am.Tests
+
+        test invokesInlineLambdasInTemplates() {
+            var counter = new GroupedCalleeCounter()
+            Assert.assertEquals("A 41", "A ${((n: Int) => counter.invoke(n) + 1)(20)}")
+            Assert.assertEquals("B s!", "B ${(((s: String) => s + "!"))("s")}")
+            Assert.assertEquals("C 42", "C ${((((n: Int) => { return counter.invoke(n) })))(21)}")
+            Assert.assertEquals("outer inner ok", "outer ${((s: String) => "inner ${s}")("ok")}")
+            Assert.assertEquals(2, counter.calls)
+        }
+    }
+}
