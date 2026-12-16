@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Specialize initializers of generic instance fields in run tests** (2026-12-16, Redmine #1282). The base initializer defers fields whose storage depends on class type arguments. The focused Linux x64 run test passed under v1 and V2.
+
 - **Infer all type arguments for extensions with a generic receiver in run tests** (2026-12-16, Redmine #1281). The receiver binds its own parameter and ordinary argument inference solves the rest. The focused Linux x64 run test passed under v1 and V2.
 
 - **Cover specialized struct extension results.** (2026-12-16, Redmine #942). The run test checks a zero field, an independent copy and a null fallback.
