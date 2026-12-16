@@ -1,0 +1,47 @@
+namespace Tests {
+    interface CallbackResultSource<T> { fun callback(): () => T }
+    interface CallbackResultMiddle<U> : CallbackResultSource<U> {}
+    interface LongCallbackResultSource : CallbackResultMiddle<Long> {}
+    interface NullableLongCallbackResultSource : CallbackResultMiddle<Long?> {}
+
+    class LongCallbackResult : LongCallbackResultSource {
+        fun callback(): () => Long { return () => 5000000000L }
+    }
+
+    class NullableLongCallbackResult(var seed: Long?) : NullableLongCallbackResultSource {
+        fun callback(): () => Long? { return () => this.seed }
+    }
+
+    class CallbackResultCaller<T>(var source: LongCallbackResultSource) {
+        fun run(): Long {
+            var fn = () => {
+                var value = this.source.callback()
+                return value()
+            }
+            return fn()
+        }
+    }
+
+    class InheritedCallbackResultTests {
+        import Am.Tests
+
+        static fun direct(source: LongCallbackResultSource): Long {
+            var callback = source.callback()
+            var result = callback()
+            return result
+        }
+
+        static fun nullable(source: NullableLongCallbackResultSource): Long {
+            var callback = source.callback()
+            return callback() ?? 9L
+        }
+
+        test substitutesCallbackReturnInDeclaringInterface() {
+            var source = new LongCallbackResult()
+            Assert.assertEquals(5000000000L, InheritedCallbackResultTests.direct(source))
+            Assert.assertEquals(5000000000L, new CallbackResultCaller<String>(source).run())
+            Assert.assertEquals(0L, InheritedCallbackResultTests.nullable(new NullableLongCallbackResult(0L)))
+            Assert.assertEquals(9L, InheritedCallbackResultTests.nullable(new NullableLongCallbackResult(null)))
+        }
+    }
+}
