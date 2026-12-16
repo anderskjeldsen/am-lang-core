@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check generic field initialization through a concrete parent** (2026-12-16, Redmine #1282). Two Linux x64 run tests verify that a factory runs once and an intermediate init block keeps its replacement value. Both passed under v1 and V2.
+
 - **Seed nested captures with the inferred callback signature in run tests** (2026-12-16, Redmine #1286). Parse-time closure scopes record the signature found on the callback’s receiver. The focused run test and the nested callback probe match v1 on Linux x64.
 
 - **Resolve grouped generic operator results before a member call in run tests** (2026-12-16, Redmine #1285). A grouped operator result supplies the receiver variant and preserves a nullable result for the inferred local. The focused run test and the Linux x64 matrix match v1.

@@ -1,0 +1,45 @@
+namespace Tests {
+    class GaiHold<T>(var mark: Int) {}
+
+    class GaiBase<T>(var seed: GaiHold<T>) {
+        var h: GaiHold<T> = this.seed
+        fun mark(): Int { return this.h.mark }
+    }
+
+    class GaiFixed : GaiBase<String>(new GaiHold<String>(42)) {
+        init { this.h = new GaiHold<String>(99) }
+    }
+
+    class GaiChild<T> : GaiFixed {}
+
+    class GaiFactory<T> {
+        var calls: Int = 0
+        var h: GaiHold<T> = this.make()
+
+        fun make(): GaiHold<T> {
+            this.calls++
+            return new GaiHold<T>(42)
+        }
+
+        fun mark(): Int { return this.h.mark }
+    }
+
+    class GaiNames : GaiFactory<String> {}
+    class GaiDerived<T> : GaiNames {}
+
+    class GenericAncestorInitializerTests {
+        import Am.Tests
+
+        test callsFactoryOnceInDeclaringVariant() {
+            var child = new GaiDerived<Object?>()
+            Assert.assertEquals(1, child.calls)
+            Assert.assertEquals(42, child.mark())
+        }
+
+        test preservesIntermediateInitializer() {
+            Assert.assertEquals(42, new GaiBase<String>(new GaiHold<String>(42)).mark())
+            Assert.assertEquals(99, new GaiFixed().mark())
+            Assert.assertEquals(99, new GaiChild<Int?>().mark())
+        }
+    }
+}
