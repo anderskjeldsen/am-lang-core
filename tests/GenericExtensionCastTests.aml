@@ -1,0 +1,20 @@
+namespace Tests {
+    class GenericExtensionCastTests {
+        import Am.Tests
+
+        ext fun olderCastToInt<T>(value: T): Int { return value as Int }
+        static fun cast<T>(value: T): Int { return value as Int }
+
+        test castsThroughSpecializedExtensionAndFunction() {
+            var zero = 0
+            Assert.assertEquals(0, zero.olderCastToInt())
+            var nullable: Int? = 0
+            Assert.assertEquals(0, GenericExtensionCastTests.cast<Int?>(nullable))
+            var missing: Int? = null
+            var message = ""
+            try { GenericExtensionCastTests.cast<Int?>(missing) }
+            catch (e: Exception) { message = e.message }
+            Assert.assertTrue(message.indexOf("NullCastError") == 0)
+        }
+    }
+}

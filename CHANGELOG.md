@@ -11,6 +11,24 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover specialized struct extension results.** (2026-12-16, Redmine #942). The run test checks a zero field, an independent copy and a null fallback.
+
+- **Cover inferred nullable extension results.** (2026-12-16, Redmine #942). The run test distinguishes a null result falling back to 17 from a present zero.
+
+- **Infer operator results through the receiver variant in run tests.** (2026-12-15, Redmine #964). Check wide, zero and null results in a generic operator and across a differently specialized caller.
+
+- **Check nullable scalar values before static, array and compound stores in run tests.** (2026-12-15, Redmine #1045). Check zero and null captured Int? values on static, array and compound stores.
+
+- **Check nullable struct member writes as assertions in run tests.** (2026-12-15, Redmine #1044). Write zero through a populated box and check the exception from the same write through a null box.
+
+- **Forward lexical captures into template lambdas in run tests.** (2026-12-15, Redmine #945). Read zero and null captures through nested lambdas created in interpolation fragments.
+
+- **Resolve inherited generic interface method results in run tests.** (2026-12-15, Redmine #963). Exercise inherited interface calls with wide Long results, zero arguments and null Int? results.
+
+- **Initialize specialized nullable scalar fields with a null flag in run tests.** (2026-12-15, Redmine #953). Exercise null initialized fields and zero-valued fields through coalescing.
+
+- **Infer bare generic extension receiver arguments in run tests.** (2026-12-15, Redmine #942). Run an Int extension and an Int? generic cast with zero and null.
+
 - **Cover annotated generic callback returns inside a nested lambda** (2026-12-14, Redmine #1067). Add an explicit generic return annotation to the call-result regression. The focused receiver probes matched v1 for both zero-valued structs and enums.
 
 - **Cover arithmetic on struct and enum extension results** (2026-12-14, Redmine #954). Run a sum with a zero-valued struct and an enum receiver, then check its string result and the null control. The test passed in the 2374-test V2 core run.
