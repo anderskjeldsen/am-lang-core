@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover null receivers and allocation counts for nullable struct extensions in run tests.** (2026-12-16, s22 review of #1294). NullableStructExtensionRunTests checks that a null `Pt?` receiver reaches a `Pt?` extension as -1 (not NullAssertionError) and that 1000 extension/plain calls on struct temporaries leave the live allocation count unchanged.
+
 - **Cover extension overload selection and nullable struct receivers in run tests.** (2026-12-16, Redmine #1290, #1291, #1292, #1294). ExtensionOverloadSelectionTests checks that overloads are picked among applicable candidates by arity and argument types (defaulted broader overload declared first, same-arity broader receiver, generic overloads of different arity, across local/parameter/field/call-result receivers), and that a plain struct receiver/argument reaches a `Pt?` extension parameter as a box. Passes 2403/2403 under v1 and under V2.
 
 - **Cover specialized struct extension results.** (2026-12-16, Redmine #942). The run test checks a zero field, an independent copy and a null fallback.
