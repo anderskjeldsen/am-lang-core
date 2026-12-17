@@ -1,0 +1,45 @@
+namespace Tests {
+    enum OperatorContainerShade { zero = 0 }
+
+    class OperatorContainerResult<T>(var value: T) {
+        fun get(): T { return this.value }
+    }
+
+    class OperatorContainerOperand<T>(var value: T) {
+        op + (other: OperatorContainerOperand<T>): OperatorContainerResult<T> {
+            return new OperatorContainerResult<T>(this.value)
+        }
+    }
+
+    class OperatorContainerCaller<T>(var field: OperatorContainerOperand<Long>) {
+        fun receiver(): OperatorContainerOperand<Long> { return this.field }
+
+        fun run(): Long {
+            var fn = () => {
+                var result = this.receiver() + this.field
+                return result.get()
+            }
+            return fn()
+        }
+    }
+
+    class GenericOperatorContainerResultTests {
+        import Am.Tests
+
+        test preservesArgumentsOfOperatorResult() {
+            var left = new OperatorContainerOperand<Long>(5000000000L)
+            var result = left + left
+            var value = result.get()
+            Assert.assertEquals(5000000000L, value)
+            var grouped = (new OperatorContainerOperand<Long>(5000000000L) + left).get()
+            Assert.assertEquals(5000000000L, grouped)
+            Assert.assertEquals(5000000000L, new OperatorContainerCaller<String>(left).run())
+            var absent = new OperatorContainerOperand<Long?>(null)
+            var missing = absent + absent
+            Assert.assertTrue(missing.get() == null)
+            var shade = new OperatorContainerOperand<OperatorContainerShade?>(null)
+            var groupedMissing = (shade + shade).get()
+            Assert.assertTrue(groupedMissing == null)
+        }
+    }
+}
