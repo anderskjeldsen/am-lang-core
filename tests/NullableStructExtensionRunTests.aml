@@ -35,6 +35,17 @@ namespace Tests {
             Assert.assertEquals(-1, NullableStructExtensionRunTests.plainOf(null))
         }
 
+        test explicitNullAssertionStillThrows() {
+            var p: NsePt? = null
+            var caught = false
+            try {
+                p!!.areaOf()
+            } catch (e: Exception) {
+                caught = e.message.indexOf("NullAssertionError") >= 0
+            }
+            Assert.assertTrue(caught)
+        }
+
         test nonNullReceiversStillWork() {
             var p: NsePt? = { x: 7 }
             Assert.assertEquals(7, p.areaOf())
