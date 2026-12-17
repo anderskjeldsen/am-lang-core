@@ -1,0 +1,75 @@
+namespace Tests {
+
+    // Review of s22, items 2 and 3 (#1294 follow-ups): a nullable receiver that
+    // is null must reach an extension taking `Pt?` as null (not throw
+    // NullAssertionError), and boxing a plain struct receiver/argument for
+    // a `Pt?` parameter must not leak the box — measured with the live
+    // allocation count, under both compilers.
+
+    struct NsePt {
+        var x: Int
+    }
+
+    class NullableStructExtensionRunTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun areaOf(p: NsePt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x
+        }
+
+        static fun plainOf(p: NsePt?): Int {
+            if (p == null) { return -1 }
+            return p!!.x
+        }
+
+        static fun mkPt(x: Int): NsePt {
+            return { x: x }
+        }
+
+        test nullReceiverReachesExtensionAsNull() {
+            var p: NsePt? = null
+            Assert.assertEquals(-1, p.areaOf())
+            Assert.assertEquals(-1, NullableStructExtensionRunTests.plainOf(p))
+            Assert.assertEquals(-1, NullableStructExtensionRunTests.plainOf(null))
+        }
+
+        test explicitNullAssertionStillThrows() {
+            var p: NsePt? = null
+            var caught = false
+            try {
+                p!!.areaOf()
+            } catch (e: Exception) {
+                caught = e.message.indexOf("NullAssertionError") >= 0
+            }
+            Assert.assertTrue(caught)
+        }
+
+        test nonNullReceiversStillWork() {
+            var p: NsePt? = { x: 7 }
+            Assert.assertEquals(7, p.areaOf())
+            var q: NsePt = { x: 8 }
+            Assert.assertEquals(8, q.areaOf())
+            Assert.assertEquals(8, NullableStructExtensionRunTests.plainOf(q))
+        }
+
+        test noBoxLeakPerNullableStructCall() {
+            var before = Am.Lang.Diagnostics.Arc.getAllocationCount()
+            var i = 0
+            var sum = 0
+            while (i < 1000) {
+                // extension call on a call-result temporary, plain function
+                // call with a call-result argument, extension on a local
+                sum = sum + NullableStructExtensionRunTests.mkPt(42).areaOf()
+                sum = sum + NullableStructExtensionRunTests.plainOf(NullableStructExtensionRunTests.mkPt(42))
+                var local: NsePt = { x: 42 }
+                sum = sum + local.areaOf()
+                i = i + 1
+            }
+            var delta = Am.Lang.Diagnostics.Arc.getAllocationCount() - before
+            Assert.assertEquals(126000, sum)
+            Assert.assertTrue(delta == 0L)
+        }
+    }
+}
