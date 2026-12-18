@@ -177,7 +177,7 @@ namespace ProcessCaptureRegression {
             Main.capture("long-path")
             Main.stream("long-path", 0)
             var i = 0
-            while (i < args.length()) {
+            while ((i as UInt) < args.length()) {
                 if (args[i].equals("ade")) {
                     "ADE-TOOLCHAIN-BEGIN".println()
                     Main.capture("gcc")

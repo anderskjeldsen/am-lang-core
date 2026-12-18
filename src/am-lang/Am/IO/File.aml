@@ -138,7 +138,7 @@ namespace Am.IO
             var filenames = this.list()
             var files = new File[filenames.length()]
             var i = 0
-            while(i < filenames.length()) {
+            while((i as UInt) < filenames.length()) {
                 files[i] = new File(filenames[i])
                 i++
             }
@@ -884,7 +884,7 @@ namespace Am.IO
             var ok = true
             var children = this.listFiles()
             var i = 0
-            while (i < children.length()) {
+            while ((i as UInt) < children.length()) {
                 var child = children[i]
                 var target = File.joinPath(destination, child.getName())
                 var childOk = true
@@ -950,7 +950,7 @@ namespace Am.IO
             var ok = true
             var children = this.listFiles()
             var i = 0
-            while (i < children.length()) {
+            while ((i as UInt) < children.length()) {
                 var child = children[i]
                 var target = File.joinPath(destination, child.getName())
                 var childOk = true
@@ -1004,7 +1004,7 @@ namespace Am.IO
             if (isDir) {
                 var children = this.listFiles()
                 var i = 0
-                while (i < children.length()) {
+                while ((i as UInt) < children.length()) {
                     var childOk = true
                     try {
                         childOk = children[i].deleteRecursive()

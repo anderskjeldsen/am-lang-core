@@ -383,7 +383,7 @@ namespace Am.Collections {
             this.freeHead = 0
             if (this.keyIndexes.length() > 0) {
                 var i = 0
-                while(i < this.keyIndexes.length()) {
+                while((i as UInt) < this.keyIndexes.length()) {
                     this.keyIndexes[i] = 0
                     i++
                 }

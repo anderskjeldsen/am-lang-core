@@ -1,0 +1,55 @@
+namespace Tests {
+    class PrimitiveComparisonTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun genericEquals<T>(value: T, number: Int): Bool {
+            return value == number
+        }
+
+        test explicitNumericConversions() {
+            var three = 3
+            var ln: Long? = 3L
+            var u: UInt = 3UI
+            var d = 3.0
+            Assert.assertTrue(three == (ln as Int))
+            Assert.assertTrue((three as Long) == ln)
+            Assert.assertTrue(three == (u as Int))
+            Assert.assertTrue((d as Long) == ln)
+            ln = null
+            Assert.assertFalse((three as Long) == ln)
+            Assert.assertTrue((ln as Int?) == null)
+            var message = ""
+            try {
+                var result = ln as Int
+                message = result.toString()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("NullCastError: cannot cast null Long? to non-null Int", message)
+        }
+
+        test literalsTakeTheOtherOperandsType() {
+            var ln: Long? = 3L
+            var b: Byte = -1B
+            var u: UInt = 3UI
+            var d = 3.0
+            var f = 3.3F
+            Assert.assertTrue(ln == 3)
+            Assert.assertTrue(3 == ln)
+            Assert.assertTrue(b == -1)
+            Assert.assertTrue(u < 10)
+            Assert.assertTrue(d == 3)
+            Assert.assertTrue(f == 3.3)
+            ln = null
+            Assert.assertFalse(ln == 3)
+        }
+
+        test genericAndAnyComparisons() {
+            var n = 3
+            var a: Any = n
+            Assert.assertTrue(a == n)
+            Assert.assertTrue(PrimitiveComparisonTests.genericEquals<Int>(n, n))
+        }
+    }
+}

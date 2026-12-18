@@ -172,6 +172,8 @@ Changes since v0.18.0.
 
 ### Changed
 
+- **Use matching primitive types in core comparisons** (2026-12-18, Redmine #1174). Array loops, string loops, and Base64 use explicit conversions for mixed signed and unsigned bounds. Added runtime tests for explicit casts, nulls, fitting literals, generics, and `Any`. The core suite passed 2,424 tests under v1 and V2.
+
 - **Behaviour change: declaring `op ==` or `op !=` is a compile error** (2026-12-09, Redmine #1103, decision by Anders). Baseline v1 silently ignored `op ==`, and V2 could emit an invalid C symbol. Override `equals(other: Object)` and `hash()` together so object comparisons and collection operations agree. The shared core suite checks equality through comparisons, List, HashMap, and when. All 2,221 shared core tests passed under both compilers.
 
 - **Behaviour change: Runtime type tests keep an enum’s identity** (2026-12-08, Redmine #1036). For a `Col` held in `Any`, `when (a) { is Int -> … is Col -> … }` now takes the `Col` branch. `a as Int` still gives the backing value. Test `is MyEnum` first or convert explicitly if your code relied on the old behaviour.

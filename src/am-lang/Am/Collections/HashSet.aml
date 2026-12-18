@@ -316,7 +316,7 @@ namespace Am.Collections {
             this.freeHead = 0
             if (this.valueIndexes.length() > 0) {
                 var i = 0
-                while(i < this.valueIndexes.length()) {
+                while((i as UInt) < this.valueIndexes.length()) {
                     this.valueIndexes[i] = 0
                     i++
                 }

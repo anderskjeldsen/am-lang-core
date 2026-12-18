@@ -281,7 +281,7 @@ namespace Am.Lang
             var sb = new StringBuilder()
             var len = this.getLength()
             var i = 0UI
-            while(i < len) {
+            while(i < (len as UInt)) {
                 var c = this.characterAt(i)
                 if (c == character) {
                     result.add(sb.toString())
@@ -360,7 +360,7 @@ namespace Am.Lang
             var sb = new StringBuilder()
             var len = this.getLength()
             var i = 0UI
-            while(i < len) {
+            while(i < (len as UInt)) {
                 var c = this.characterAt(i)
                 // Convert lowercase letters to uppercase
                 if (c >= 97US && c <= 122US) { // 'a' to 'z'
@@ -383,7 +383,7 @@ namespace Am.Lang
             var sb = new StringBuilder()
             var len = this.getLength()
             var i = 0UI
-            while(i < len) {
+            while(i < (len as UInt)) {
                 var c = this.characterAt(i)
                 // Convert uppercase letters to lowercase
                 if (c >= 65US && c <= 90US) { // 'A' to 'Z'
@@ -518,9 +518,9 @@ namespace Am.Lang
             var i = 0
             var maxIndex = strings.length() - 1UI
             
-            while (i <= maxIndex) {
+            while ((i as UInt) <= maxIndex) {
                 sb.add(strings[i])
-                if (i < maxIndex) {
+                if ((i as UInt) < maxIndex) {
                     sb.add(separator)
                 }
                 i++

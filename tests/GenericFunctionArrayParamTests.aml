@@ -44,7 +44,7 @@ namespace Tests {
         static fun sumBy<T>(xs: T[], f: (x: T) => Int): Int {
             var total = 0
             var i = 0
-            while (i < xs.length()) {
+            while ((i as UInt) < xs.length()) {
                 total += f(xs[i])
                 i++
             }

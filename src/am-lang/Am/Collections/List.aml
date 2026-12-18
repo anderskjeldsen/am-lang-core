@@ -40,7 +40,7 @@ namespace Am.Collections {
          */
         fun addArray(items: T[]) {
             var x = 0
-            while(x < items.length()) {
+            while((x as UInt) < items.length()) {
                 this.add(items[x])
                 x++
             }
