@@ -63,6 +63,10 @@ Changes since v0.18.0.
 - **Cover coalescing with generic structs** (2026-12-14, Redmine #1035). Exercise a bare zero-valued struct and both states of a nullable struct. The test passed in the 2374-test V2 core run.
 
 - **Cover asserted generic nullable struct fields** (2026-12-14, Redmine #1242). Execute a method and closure returning a zero-valued struct, then verify a null field. The test passed in the 2374-test V2 core run.
+### Changed
+
+- **Use matching primitive types in core comparisons** (2026-12-18, Redmine #1174). Array loops, string loops, and Base64 use explicit conversions for mixed signed and unsigned bounds. Added runtime tests for explicit casts, nulls, fitting literals, generics, and `Any`. The core suite passed 2,424 tests under v1 and V2.
+
 ### Fixed
 
 - **Cover inline lambda calls in templates** (2026-12-16, Redmine #1280). The Linux x64 regression checks expression and block bodies, nested templates and the invocation count.
@@ -171,8 +175,6 @@ Changes since v0.18.0.
 - **File.toNativePath(path)** (2026-12-06). A path written Unix style or in the host's style, made usable on this host: on AmigaOS, AROS and MorphOS a path with a `.` or `..` part is normalized (`../a` is `/a`), and `/Work/a` becomes `Work:a`. Explicit AmigaDOS paths such as `//a`, `:a` and `Vol:a` keep their meaning; on Windows `/` becomes `\`; on a Unix host it is unchanged. The rule the file natives apply to every path, for a path that goes elsewhere (a command line, another program). `toNativePathFor(path, style)` takes the host style, so the rule is checked on every host. `toAmigaPath`, `toUnixPath` and `toWindowsPath` already existed. Checks: PathStyleTests (2 new) under v1, tests/amigaos-dot-paths under amiberry.
 
 ### Changed
-
-- **Use matching primitive types in core comparisons** (2026-12-18, Redmine #1174). Array loops, string loops, and Base64 use explicit conversions for mixed signed and unsigned bounds. Added runtime tests for explicit casts, nulls, fitting literals, generics, and `Any`. The core suite passed 2,424 tests under v1 and V2.
 
 - **Behaviour change: declaring `op ==` or `op !=` is a compile error** (2026-12-09, Redmine #1103, decision by Anders). Baseline v1 silently ignored `op ==`, and V2 could emit an invalid C symbol. Override `equals(other: Object)` and `hash()` together so object comparisons and collection operations agree. The shared core suite checks equality through comparisons, List, HashMap, and when. All 2,221 shared core tests passed under both compilers.
 
