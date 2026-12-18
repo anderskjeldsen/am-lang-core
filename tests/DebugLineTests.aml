@@ -8,10 +8,10 @@ namespace Tests {
             return value + 1
         }
 
-        test debugLineTableContainsTheReturnStatement() {
+        test sourceDirectivesMatchTheBuildMode() {
             Assert.assertEquals(42, DebugLineTests.increment(41))
             // The runner starts in test-bin. Select the active Linux binary
-            // and its generated C, then inspect them on a -debug test run.
+            // and its generated C, even when both compilers have run here.
             if (Runtime.getPlatform() != "linux-x64") { return }
             var executable = Process.runAndCaptureOutput("readlink /proc/\$PPID/exe").trim()
             var binary = "./test_app"
@@ -22,9 +22,14 @@ namespace Tests {
                 binary = "../v2/bin/linux-x64/app"
                 stamp = "../v2/linux-x64.flags"
             }
-            if (!new File(binary).exists() || !new File(stamp).exists()) { return }
-            if (String.readFromFile(stamp).indexOf(" -g -O0 ") < 0) { return }
+            Assert.assertTrue(new File(binary).exists())
+            Assert.assertTrue(new File(stamp).exists())
             var c = String.readFromFile(buildDir + "/shared/Tests/DebugLineTests.c")
+            Assert.assertTrue(c.indexOf("Tests_DebugLineTests_f_increment_0") >= 0)
+            if (String.readFromFile(stamp).indexOf(" -g -O0 ") < 0) {
+                Assert.assertTrue(c.indexOf("\n#line ") < 0)
+                return
+            }
             Assert.assertTrue(c.indexOf("#line 8 \"/") >= 0)
             Assert.assertTrue(c.indexOf("/tests/DebugLineTests.aml\"") >= 0)
             if (Process.runAndCaptureOutput("command -v objdump 2>/dev/null").trim() == "") { return }

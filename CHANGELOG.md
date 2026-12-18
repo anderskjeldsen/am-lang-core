@@ -11,7 +11,7 @@ Changes since v0.18.0.
 
 ### Added
 
-- **Check AmLang source locations in Linux debug test binaries** (2026-12-18). The core suite checks the generated return line and, when `objdump` is available, the binary's DWARF line table on a `-debug` test run.
+- **Check AmLang source locations in Linux test builds** (2026-12-18). The core suite verifies that release C contains the test helper without source directives. With `-debug`, it checks the generated return line and, when `objdump` is available, the binary's DWARF line table.
 
 - **Check generic field initialization through a concrete parent** (2026-12-16, Redmine #1282). Two Linux x64 run tests verify that a factory runs once and an intermediate init block keeps its replacement value. Both passed under v1 and V2.
 
