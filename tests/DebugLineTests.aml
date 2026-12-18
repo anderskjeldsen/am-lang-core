@@ -1,0 +1,35 @@
+namespace Tests {
+    class DebugLineTests {
+        import Am.Lang
+        import Am.IO
+        import Am.Tests
+
+        static fun increment(value: Int): Int {
+            return value + 1
+        }
+
+        test debugLineTableContainsTheReturnStatement() {
+            Assert.assertEquals(42, DebugLineTests.increment(41))
+            // The runner starts in test-bin. Select the active Linux binary
+            // and its generated C, then inspect them on a -debug test run.
+            if (Runtime.getPlatform() != "linux-x64") { return }
+            var executable = Process.runAndCaptureOutput("readlink /proc/\$PPID/exe").trim()
+            var binary = "./test_app"
+            var buildDir = ".."
+            var stamp = "../amlc-flags"
+            if (executable.endsWith("/v2/bin/linux-x64/app")) {
+                buildDir = "../v2"
+                binary = "../v2/bin/linux-x64/app"
+                stamp = "../v2/linux-x64.flags"
+            }
+            if (!new File(binary).exists() || !new File(stamp).exists()) { return }
+            if (String.readFromFile(stamp).indexOf(" -g -O0 ") < 0) { return }
+            var c = String.readFromFile(buildDir + "/shared/Tests/DebugLineTests.c")
+            Assert.assertTrue(c.indexOf("#line 8 \"/") >= 0)
+            Assert.assertTrue(c.indexOf("/tests/DebugLineTests.aml\"") >= 0)
+            if (Process.runAndCaptureOutput("command -v objdump 2>/dev/null").trim() == "") { return }
+            var table = Process.runAndCaptureOutput("objdump --dwarf=decodedline " + binary)
+            Assert.assertTrue(table.indexOf("DebugLineTests.aml") >= 0)
+        }
+    }
+}
