@@ -119,6 +119,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Rewrite AI_ASSISTANT_GUIDE.md against the language as it is now** (2026-12-20, Redmine #642). The guide that ships in every V2 archive taught syntax that does not compile: a non-static `fun main()`, `for (item in collection)`, class-name imports (`import Am.Collections.List`), `constructor()` blocks, a `Char` type, the `42U` suffix, `String.contains`/`toUpper`/`StringBuilder.append`, `throw Exception(...)` without `new`, `e.getMessage()`, `@UseMemoryPool`, `#if DEBUG`, `Debug.print`, and build targets a scaffolded project never declares. Every example in the rewritten guide was extracted into a scratch package and compiled and run under v1 and V2 on Linux x64 with identical output (16 amlang blocks, the native C example end to end, and a mock test run); the gotchas section now states the verified rules (`to`/`until` bounds, `each`, `substring(start, length)`, `HashMap.get` throwing, hex literals, String `+`, mixed numeric comparisons, `;`, the `floatingPoint` feature).
+
 - **Cover inline lambda calls in templates** (2026-12-16, Redmine #1280). The Linux x64 regression checks expression and block bodies, nested templates and the invocation count.
 
 - **Cover grouped nullable and primitive field stores** (2026-12-16, Redmine #1279). The Linux x64 regression tests nullable Int, Byte and Long slots through an effectful receiver.
