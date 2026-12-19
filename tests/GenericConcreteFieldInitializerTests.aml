@@ -1,0 +1,16 @@
+namespace Tests {
+    class GenericConcreteInitializerBox<T>(var seed: T) {
+        var text: String = this.input().toString()
+        fun input(): T { return this.seed }
+    }
+
+    class GenericConcreteFieldInitializerTests {
+        import Am.Tests
+
+        test callsSpecializedMethodForConcreteField() {
+            Assert.assertEquals("5000000000", new GenericConcreteInitializerBox<Long>(5000000000L).text)
+            Assert.assertEquals("7", new GenericConcreteInitializerBox<Int>(7).text)
+            Assert.assertEquals("hello", new GenericConcreteInitializerBox<String>("hello").text)
+        }
+    }
+}

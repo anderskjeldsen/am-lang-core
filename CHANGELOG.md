@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check concrete field defaults that call generic methods** (2026-12-19, Redmine #1323). The focused Linux x64 run test checks a String field initialized from a method returning Long, Int, or String through T.
+
 - **Check nullable numeric field defaults in plain classes** (2026-12-19, Redmine #1322). The focused Linux x64 run test checks widening from Int? to Double? with nonzero, zero, and null inputs.
 
 - **Check explicit null assertions before nullable struct extension calls** (2026-12-17, Redmine #1294). The regression verifies that a null receiver passed through an explicit assertion raises NullAssertionError before the extension runs.
