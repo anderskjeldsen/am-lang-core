@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise plain struct arguments to nullable callbacks** (2026-12-19, Redmine #1321). The Linux x64 test passed under v1 and V2 for concrete, inherited and generic receivers, including a nested capture.
+
 - **Check inferred nested lambda results for safe operator calls** (2026-12-19, Redmine #1324). Nested lambdas preserve the Long payload when the safe operator call uses a captured instance receiver. The focused Linux x64 run tests passed under v1 and V2.
 
 - **Check specialized nullable callback parameters** (2026-12-19, Redmine #1321). The focused Linux x64 run test checks direct and captured callbacks, a wide Long, a null argument, and coalesced results.

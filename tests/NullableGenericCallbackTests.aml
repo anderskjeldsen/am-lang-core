@@ -4,6 +4,11 @@ namespace Regression.NullableGenericCallbackTests {
   interface J : S<Long?,Int> {}
   class X : I { fun fn(): (Int) => Long? { return (n: Int) => if (n == 0) null else 5000000000L } }
   class Y : J { fun fn(): (Long?) => Int { return (n: Long?) => if ((n ?? 0L) == 0L) 7 else 8 } }
+  struct Pt { var x: Int }
+  interface Points : S<Pt?,Int> {}
+  class Reader : Points {
+    fun fn(): (Pt?) => Int { return (p: Pt?) => if (p == null) 4 else p.x }
+  }
   class Program {
     import Am.Tests
     static fun go(x: I, y: J) {
@@ -16,6 +21,26 @@ namespace Regression.NullableGenericCallbackTests {
         Assert.assertEquals(9L, f(0) ?? 9L)
         Assert.assertEquals(8, g(5000000000L))
         Assert.assertEquals(7, g(null))
+      }
+      apply()
+    }
+    test boxesPlainStructForNullableCallbacks() {
+      var pt: Pt = { x: 42 }
+      var boxed: Pt? = pt
+      var reader = new Reader()
+      var points: Points = reader
+      var generic: S<Pt?,Int> = points
+      var direct = reader.fn()
+      var inherited = points.fn()
+      var specialized = generic.fn()
+      Assert.assertEquals(42, direct(pt))
+      Assert.assertEquals(42, inherited(pt))
+      Assert.assertEquals(42, specialized(pt))
+      Assert.assertEquals(42, specialized(boxed))
+      Assert.assertEquals(4, specialized(null))
+      var apply = () => {
+        var nested = () => { Assert.assertEquals(42, specialized(pt)) }
+        nested()
       }
       apply()
     }
