@@ -4,6 +4,13 @@ namespace Tests {
 
         static fun apply<R>(f: (a: Int) => R): R { return f(1) }
 
+        static fun consume<R>(f: (a: Int) => R, x: Int): R { return f(x) }
+
+        test consumeInferredCallbackDirectly() {
+            var product = GenericLambdaResultTests.consume(GenericLambdaResultTests.apply((a: Int) => (b: Int) => a * b), 3)
+            Assert.assertEquals(3, product)
+        }
+
         test genericResultKeepsSignatureFromTypedCallback() {
             var make: (a: Int) => (b: Int) => Int = (a) => (b) => a + b
             var add = GenericLambdaResultTests.apply(make)

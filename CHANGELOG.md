@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Pass an inferred callback directly to a generic consumer** (2026-12-19, Redmine #935). Both compilers returned the expected product in the focused Linux x64 suite.
+
 - **Check asserted nullable struct results from captured callbacks** (2026-12-19, Redmine #1249). A nested closure reads the struct field through the returned box, while a null result raises NullAssertionError. The Linux x64 test passed under v1 and V2.
 
 - **Check generic callback results from typed callbacks and in nested captures** (2026-12-19, Redmine #935). All three focused Linux x64 tests passed under v1 and V2.
