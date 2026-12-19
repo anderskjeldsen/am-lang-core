@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise extensions on guarded generic receivers** (2026-12-19, Redmine #1074). The focused Linux x64 test passed under v1 and V2 for Any, String, and values that fail the guard.
+
 - **Exercise nested generic inference and callbacks in generic classes** (2026-12-19, Redmine #1050). Two Linux x64 tests passed under v1 and V2, covering a struct, nullable primitive, enum and String.
 
 - **Check a nested lambda returned through a generic call** (2026-12-19, Redmine #935). The run test exercises two calls through the returned closure with different Int arguments and passes under v1 and V2 on Linux x64.

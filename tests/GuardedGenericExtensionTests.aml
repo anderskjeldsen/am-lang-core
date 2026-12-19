@@ -1,0 +1,24 @@
+namespace Tests {
+    class GuardedGenericExtensionProbe<T> {
+        fun read(value: T): String {
+            if (value is String) { return value.guardDescription() }
+            return "other"
+        }
+    }
+
+    class GuardedGenericExtensionTests {
+        import Am.Tests
+
+        ext fun guardDescription<T>(value: T): String {
+            return if (T is String) "string" else "generic"
+        }
+
+        test guardedGenericReceiverKeepsItsValue() {
+            var probe = new GuardedGenericExtensionProbe<Any>()
+            Assert.assertEquals("generic", probe.read("text"))
+            Assert.assertEquals("other", probe.read(0))
+            Assert.assertEquals("other", probe.read(null))
+            Assert.assertEquals("string", new GuardedGenericExtensionProbe<String>().read("text"))
+        }
+    }
+}
