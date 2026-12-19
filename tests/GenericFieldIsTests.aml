@@ -9,13 +9,14 @@ namespace Tests {
     // Redmine #1316 (part): a function value read from a generic collection
     // keeps its signature through a local (`var g = fs.get(0); g(8)`).
 
-    class GfiShape {
+    interface GfiShape {
         import Am.Lang
-        fun area(): Int { return 0 }
+        fun area(): Int
     }
 
     class GfiRect : GfiShape {
         import Am.Lang
+        fun area(): Int { return 4 }
     }
 
     class GfiCircle {
@@ -30,6 +31,28 @@ namespace Tests {
 
     class GfiBox<T>(var item: T, var value: T) {
         import Am.Lang
+    }
+
+    class GfiPair<A, B>(var left: A, var right: B) {
+        import Am.Lang
+    }
+
+    class GfiMaker {
+        import Am.Lang
+        fun swap<A, B>(a: A, b: B): GfiPair<B, A> {
+            return new GfiPair<B, A>(b, a)
+        }
+    }
+
+    class GfiRunner<T>(var b: GfiBox<Any>) {
+        import Am.Lang
+        fun fromParam(p: GfiBox<Any>): Bool {
+            var f = () => {
+                var a = p.item
+                return a is GfiShape
+            }
+            return f()
+        }
     }
 
     class GenericFieldIsTests {
@@ -136,6 +159,84 @@ namespace Tests {
             var fb = new GfiBox<(Int) => Int>(f, f)
             var h = fb.item
             Assert.assertEquals(8, h(4))
+        }
+
+        test groupedNullablePrimLocalIs() {
+            // Review round 2: `(n) is Int` on an `Int?` local rendered the
+            // grouped operand through the checked unbox, throwing
+            // NullArgumentError on null before the test ran; v1 answers
+            // false/true for the null/value pair, grouped or not.
+            var n: Int? = null
+            var v: Int? = 3
+            Assert.assertFalse(n is Int)
+            Assert.assertFalse((n) is Int)
+            Assert.assertTrue(v is Int)
+            Assert.assertTrue((v) is Int)
+        }
+
+        test capturedAnyParamInterfaceIs() {
+            // Review round 2: a lambda capturing a `Box<Any>` parameter read
+            // the field through the raw type-parameter name T, which the
+            // inner bind re-resolved in the ENCLOSING generic scope — the
+            // interface test on the local became an Int test, false even
+            // for an implementing object.
+            var r = new GfiRunner<Int>(new GfiBox<Any>(new GfiCircle(), new GfiCircle()))
+            var yes = new GfiBox<Any>(new GfiRect(), new GfiRect())
+            var no = new GfiBox<Any>(new GfiCircle(), new GfiCircle())
+            Assert.assertTrue(r.fromParam(yes))
+            Assert.assertFalse(r.fromParam(no))
+        }
+
+        test fnValueDirectCalls() {
+            // #1316 review round 2: direct calls of a function value fetched
+            // from a generic collection, field or map emitted invalid C — or,
+            // for an object argument, a silent wrong integer — when the call
+            // result's fn signature was lost.
+            var f: (Int) => Int = (x: Int) => x * 2
+            var fs = List.newList<(Int) => Int>()
+            fs.add(f)
+            Assert.assertEquals(14, (fs.get(0))(7))
+            Assert.assertEquals(18, (fs.get(0))(9))
+            var fb = new GfiBox<(Int) => Int>(f, f)
+            Assert.assertEquals(6, fb.item(3))
+            var gs = List.newList<(String) => String>()
+            var sf: (String) => String = (s: String) => s + "!"
+            gs.add(sf)
+            Assert.assertEquals("hi!", gs.get(0)("hi"))
+            var ms = new HashMap<String, (Int) => Int>()
+            ms.set("k", f)
+            Assert.assertEquals(10, ms.get("k")(5))
+        }
+
+        test fnValueInsideLambda() {
+            // Review round 2: a callback retrieved inside a lambda defeated
+            // the lambda's return-type inference — the fn-typed local was
+            // never recorded, so `return g(7)` could not be typed and the
+            // program was rejected; v1 prints 14.
+            var f: (Int) => Int = (x: Int) => x * 2
+            var list = List.newList<(Int) => Int>()
+            list.add(f)
+            var run = () => {
+                var g = list.get(0)
+                return g(7)
+            }
+            Assert.assertEquals(14, run())
+        }
+
+        test fnTypeArgsReordered() {
+            // Review round 2: a generic call whose type arguments come back
+            // reordered (`swap<A, B>: GfiPair<B, A>`) segfaulted the
+            // compiler — the fn type's argument refs were copied in
+            // written-call order while the substitution expected
+            // return-type order.
+            var f: (String) => String = (x: String) => x + "!"
+            var g: (String) => Int = (x: String) => 42
+            var builder = new GfiMaker()
+            var b = builder.swap<(String) => String, (String) => Int>(f, g)
+            var x = b.left
+            var y = b.right
+            Assert.assertEquals(42, x("h"))
+            Assert.assertEquals("h!", y("h"))
         }
     }
 }
