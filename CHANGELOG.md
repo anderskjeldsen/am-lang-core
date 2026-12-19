@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check numeric extension receiver conversions** (2026-12-19, Redmine #1076). The focused Linux x64 test passed under v1 and V2 for Byte, Short, templates, a closure, and an exact receiver overload.
+
 - **Exercise extensions on guarded generic receivers** (2026-12-19, Redmine #1074). The focused Linux x64 test passed under v1 and V2 for Any, String, and values that fail the guard.
 
 - **Exercise nested generic inference and callbacks in generic classes** (2026-12-19, Redmine #1050). Two Linux x64 tests passed under v1 and V2, covering a struct, nullable primitive, enum and String.

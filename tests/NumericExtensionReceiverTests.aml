@@ -1,0 +1,20 @@
+namespace Tests {
+    class NumericExtensionReceiverTests {
+        import Am.Tests
+
+        ext fun plusTen(number: Int): Int { return number + 10 }
+        ext fun pickNumber(number: Int): Int { return 1 }
+        ext fun pickNumber(number: Byte): Int { return 2 }
+
+        test numericReceiverMatchesIntExtension() {
+            var byteValue: Byte = -2B
+            var shortValue: Short = 3S
+            Assert.assertEquals(8, byteValue.plusTen())
+            Assert.assertEquals(13, shortValue.plusTen())
+            Assert.assertEquals("8", "${byteValue.plusTen()}")
+            var read: () => Int = () => shortValue.plusTen()
+            Assert.assertEquals(13, read())
+            Assert.assertEquals(2, byteValue.pickNumber())
+        }
+    }
+}
