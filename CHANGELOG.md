@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check a nested lambda returned through a generic call** (2026-12-19, Redmine #935). The run test exercises two calls through the returned closure with different Int arguments and passes under v1 and V2 on Linux x64.
+
 - **Check Any arguments across suspension** (2026-12-19, Redmine #933). Two Linux x64 tests passed under v1 and V2, covering a root call with a primitive and a child call with object, zero and null property values.
 
 - **Exercise plain struct arguments to nullable callbacks** (2026-12-19, Redmine #1321). The Linux x64 test passed under v1 and V2 for concrete, inherited and generic receivers, including a nested capture.

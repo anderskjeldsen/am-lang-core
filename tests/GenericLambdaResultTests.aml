@@ -1,0 +1,13 @@
+namespace Tests {
+    class GenericLambdaResultTests {
+        import Am.Tests
+
+        static fun apply<R>(f: (a: Int) => R): R { return f(1) }
+
+        test genericResultKeepsReturnedLambdaSignature() {
+            var add = GenericLambdaResultTests.apply((a: Int) => (b: Int) => a + b)
+            Assert.assertEquals(3, add(2))
+            Assert.assertEquals(8, add(7))
+        }
+    }
+}
