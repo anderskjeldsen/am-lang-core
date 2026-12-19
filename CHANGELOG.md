@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check a member access on the line after a closing group** (2026-12-19, Redmine #1248). Both compilers updated only the intended cell and evaluated the index once on Linux x64.
+
 - **Exercise non-null and nullable casts after safe calls** (2026-12-19, Redmine #1243). The Linux x64 tests check live zero and enum values, both NullCastError messages and preservation of null for Int? under both compilers.
 
 - **Pass an inferred callback directly to a generic consumer** (2026-12-19, Redmine #935). Both compilers returned the expected product in the focused Linux x64 suite.

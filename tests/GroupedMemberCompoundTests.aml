@@ -55,6 +55,17 @@ namespace Tests {
             Assert.assertEquals(1, probe.counter)
         }
 
+        test memberOnNextLineContinuesGroupedTarget() {
+            var probe = new GroupedMemberCompoundTests()
+            (
+                probe.a[probe.next()]
+            )
+            .x += probe.parkChange()
+            Assert.assertEquals(12, probe.a[0].x)
+            Assert.assertEquals(20, probe.a[1].x)
+            Assert.assertEquals(1, probe.counter)
+        }
+
         test plainMemberCompoundStillWorks() {
             var probe = new GroupedMemberCompoundTests()
             probe.a[0].x = 10
