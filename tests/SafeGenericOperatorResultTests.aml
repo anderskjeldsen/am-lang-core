@@ -8,8 +8,27 @@ namespace Regression.SafeGenericOperatorResultTests {
       return new Hold<B,A>(other.second, this.first)
     }
   }
+  class Caller<B>(var operand: Box<Int,Long>) {
+    fun source(): Box<Int,Long> { return this.operand }
+    fun score(value: Long): Long { return value }
+
+    fun run(fallback: Long): Long {
+      var local = this.operand
+      var nested = () => {
+        var inside = () => (this.source() + local)?.one() ?? fallback
+        return inside()
+      }
+      return this.score(nested())
+    }
+  }
+
   class Program {
     import Am.Tests
+    test infersNestedLambdaResult() {
+      var operand = new Box<Int,Long>(7, 5000000000L, true)
+      Assert.assertEquals(5000000000L, new Caller<String>(operand).run(9L))
+    }
+
     test usesResultSpecialization() {
       var a = new Box<Int,Long>(7, 5000000000L, true)
       var b = new Box<Long,Int>(5000000001L, 8, false)

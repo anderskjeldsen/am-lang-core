@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check inferred nested lambda results for safe operator calls** (2026-12-19, Redmine #1324). Nested lambdas preserve the Long payload when the safe operator call uses a captured instance receiver. The focused Linux x64 run tests passed under v1 and V2.
+
 - **Check specialized nullable callback parameters** (2026-12-19, Redmine #1321). The focused Linux x64 run test checks direct and captured callbacks, a wide Long, a null argument, and coalesced results.
 
 - **Check generic extension overload selection and specialized callers** (2026-12-19, Redmine #1328). The focused Linux x64 run tests cover same-arity candidates, this, a field, parameters, locals, and nested captures.
