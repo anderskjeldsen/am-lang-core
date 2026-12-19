@@ -26,6 +26,9 @@ Changes since v0.18.0.
 - **Check concrete field defaults that call generic methods** (2026-12-19, Redmine #1323). The focused Linux x64 run test checks a String field initialized from a method returning Long, Int, or String through T.
 
 - **Check nullable numeric field defaults in plain classes** (2026-12-19, Redmine #1322). The focused Linux x64 run test checks widening from Int? to Double? with nonzero, zero, and null inputs.
+- **Cover the review round-2 `is` and function-value fixes in run tests** (2026-12-19, Redmine #1316, #1317, #1318). GenericFieldIsTests gains a grouped `(n) is Int` on an `Int?` local, a captured `Box<Any>` parameter tested against an interface from inside a lambda, direct calls of a fetched function value, a callback retrieved inside a lambda, and a reordered generic callback type argument; GfiShape is now an interface, so the Any-local test exercises a runtime interface test. All eleven tests in the file pass under v1 and V2 on Linux x64, and the file fails to compile on the baseline V2.
+
+- **Check `is` on locals from generic fields in run tests** (2026-12-19, Redmine #1316, #1317, #1318). GenericFieldIsTests covers `var v = b.item; v is Int` on a `Box<Int>`, the grouped form `(b.item) is Int`, nullable and enum type arguments, placements inside lambdas and nested lambdas, and a function value fetched from a `List<(Int) => Int>` and called through a local. All six tests pass under v1 and V2 on Linux x64.
 
 - **Check explicit null assertions before nullable struct extension calls** (2026-12-17, Redmine #1294). The regression verifies that a null receiver passed through an explicit assertion raises NullAssertionError before the extension runs.
 
