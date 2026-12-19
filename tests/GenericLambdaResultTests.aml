@@ -4,6 +4,21 @@ namespace Tests {
 
         static fun apply<R>(f: (a: Int) => R): R { return f(1) }
 
+        test genericResultKeepsSignatureFromTypedCallback() {
+            var make: (a: Int) => (b: Int) => Int = (a) => (b) => a + b
+            var add = GenericLambdaResultTests.apply(make)
+            Assert.assertEquals(3, add(2))
+        }
+
+        test genericResultKeepsSignatureWhenCaptured() {
+            var parent: () => Int = () => {
+                var add = GenericLambdaResultTests.apply((a: Int) => (b: Int) => a + b)
+                var child: () => Int = () => add(4)
+                return child()
+            }
+            Assert.assertEquals(5, parent())
+        }
+
         test genericResultKeepsReturnedLambdaSignature() {
             var add = GenericLambdaResultTests.apply((a: Int) => (b: Int) => a + b)
             Assert.assertEquals(3, add(2))

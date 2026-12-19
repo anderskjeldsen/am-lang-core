@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check generic callback results from typed callbacks and in nested captures** (2026-12-19, Redmine #935). All three focused Linux x64 tests passed under v1 and V2.
+
 - **Check enum backing extension selection with numeric overloads** (2026-12-19, Redmine #1076). V1 and V2 selected the Int overload for an Int-backed enum even though the Long overload was declared first.
 
 - **Check a multiline grouped compound target** (2026-12-19, Redmine #1248). All five focused Linux x64 tests passed under v1 and V2. The new test checks the selected member, its neighbor and a single index evaluation.
