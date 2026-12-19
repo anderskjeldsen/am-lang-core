@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise nested generic inference and callbacks in generic classes** (2026-12-19, Redmine #1050). Two Linux x64 tests passed under v1 and V2, covering a struct, nullable primitive, enum and String.
+
 - **Check a nested lambda returned through a generic call** (2026-12-19, Redmine #935). The run test exercises two calls through the returned closure with different Int arguments and passes under v1 and V2 on Linux x64.
 
 - **Check Any arguments across suspension** (2026-12-19, Redmine #933). Two Linux x64 tests passed under v1 and V2, covering a root call with a primitive and a child call with object, zero and null property values.
