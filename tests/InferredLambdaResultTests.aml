@@ -151,6 +151,32 @@ namespace Tests {
             Assert.assertEquals(42, h.made)
         }
 
+        // #1319: an immediately-invoked lambda whose callee spans lines. The
+        // call's `(` attached only when it shared the callee's START line, so
+        // the multi-line forms parsed `(4)` as a separate group statement and
+        // the call's result type was never inferred.
+        test multilineInlineLambdaCallInfersItsResult() {
+            var a = ((n: Int) => { return n + 1 })(4)
+            var b = ((n: Int) => {
+                return n + 1
+            })(4)
+            var c = ((n: Int) =>
+                n + 1)(4)
+            var d = ((n: Int) => {
+                var m = n * 2
+                return m + 1
+            })(4)
+            Assert.assertEquals(5, a)
+            Assert.assertEquals(5, b)
+            Assert.assertEquals(5, c)
+            Assert.assertEquals(9, d)
+            Assert.assertEquals(24, a + b + c + d)
+            // the same call directly inside a string template
+            Assert.assertEquals("D 5", "D ${((n: Int) => {
+                return n + 1
+            })(4)}")
+        }
+
         // contextual: names that are not lambdas keep working
         test untypedLocalsKeepTheirMeaning() {
             var z = 3

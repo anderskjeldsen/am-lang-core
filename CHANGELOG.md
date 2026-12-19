@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover multi-line immediately-invoked lambdas in run tests** (2026-12-19, Redmine #1319). InferredLambdaResultTests.multilineInlineLambdaCallInfersItsResult calls a typed lambda whose callee spans lines — block body, expression body, two statements and directly inside a string template — and checks the values. The test passes under v1 and V2 on Linux x64 and fails to compile on the baseline v1 (the call's result type was never inferred).
+
 - **Exercise plain struct arguments to nullable callbacks** (2026-12-19, Redmine #1321). The Linux x64 test passed under v1 and V2 for concrete, inherited and generic receivers, including a nested capture.
 
 - **Check inferred nested lambda results for safe operator calls** (2026-12-19, Redmine #1324). Nested lambdas preserve the Long payload when the safe operator call uses a captured instance receiver. The focused Linux x64 run tests passed under v1 and V2.
