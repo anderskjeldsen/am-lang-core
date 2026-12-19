@@ -1,0 +1,25 @@
+namespace Tests {
+    struct NullableStructShadowedPoint { var get: Int }
+
+    class NullableStructShadowedMemberTests {
+        import Am.Tests
+
+        static fun store(values: NullableStructShadowedPoint?[], index: Int) {
+            values[index].get = 3
+        }
+
+        test indexedFieldShadowsBoxMethod() {
+            var point: NullableStructShadowedPoint = { get: 1 }
+            var values: NullableStructShadowedPoint?[] = [point, null]
+            NullableStructShadowedMemberTests.store(values, 0)
+            Assert.assertEquals(3, values[0].get)
+            var message = ""
+            try {
+                NullableStructShadowedMemberTests.store(values, 1)
+            } catch (err: Exception) {
+                message = err.message
+            }
+            Assert.assertTrue(message.startsWith("NullAssertionError:"))
+        }
+    }
+}

@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check indexed nullable struct fields named like box methods** (2026-12-19, Redmine #1325). The focused Linux x64 run test checks a field named get and the assertion on a null element.
+
 - **Check safe calls on generic operator results** (2026-12-19, Redmine #1324). The focused Linux x64 run test checks a swapped type argument carrying a wide Long and an absent result.
 
 - **Check concrete field defaults that call generic methods** (2026-12-19, Redmine #1323). The focused Linux x64 run test checks a String field initialized from a method returning Long, Int, or String through T.
