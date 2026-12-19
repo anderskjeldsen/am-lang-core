@@ -1,10 +1,19 @@
 namespace Tests {
+    enum NumericExtensionColor { red = 1 }
+
     class NumericExtensionReceiverTests {
         import Am.Tests
 
         ext fun plusTen(number: Int): Int { return number + 10 }
         ext fun pickNumber(number: Int): Int { return 1 }
         ext fun pickNumber(number: Byte): Int { return 2 }
+
+        ext fun pickBacking(number: Long): String { return "long" }
+        ext fun pickBacking(number: Int): String { return "int" }
+
+        test enumUsesItsExactBackingType() {
+            Assert.assertEquals("int", NumericExtensionColor.red.pickBacking())
+        }
 
         test numericReceiverMatchesIntExtension() {
             var byteValue: Byte = -2B
