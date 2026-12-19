@@ -72,6 +72,23 @@ namespace Tests {
             Assert.assertEquals(2, i)
         }
 
+        test groupedStepUpdatesTheOriginalStorage() {
+            var h = new PssHolder()
+            var i = 0
+            (h.n)++; i++
+            var old = ((h.n))--
+            Assert.assertEquals(1, old)
+            Assert.assertEquals(0, h.n)
+            Assert.assertEquals(1, i)
+
+            var values = [7]
+            var index = 0
+            var previous = (values[index++])++
+            Assert.assertEquals(7, previous)
+            Assert.assertEquals(8, values[0])
+            Assert.assertEquals(1, index)
+        }
+
         // A chain of steps sharing one line.
         test stepChainSharesOneLine() {
             var i = 1

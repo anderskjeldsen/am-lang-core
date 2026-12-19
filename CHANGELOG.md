@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check grouped postfix updates at runtime** (2026-12-20, Redmine #1414). The Linux x64 test checks the original property and indexed storage, the previous value, and single evaluation of the index.
+
 - **Check inference through a generic interface with a different parameter name** (2026-12-19, Redmine #1050). The Linux x64 tests passed with String and Int under both compilers.
 
 - **Check a member access on the line after a closing group** (2026-12-19, Redmine #1248). Both compilers updated only the intended cell and evaluated the index once on Linux x64.
