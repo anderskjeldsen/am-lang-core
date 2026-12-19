@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check generic method shadowing in calls and closures** (2026-12-20, Redmine #1412). The Linux x64 tests exercise this, field, parameter, local and call-result receivers, plus a callback receiver in a nested lambda.
+
 - **Exercise standalone assertions and next-line when bodies** (2026-12-20, Redmine #1416). The Linux x64 tests check the exception from a standalone assertion and the selected statement and value branches.
 
 - **Check grouped postfix updates at runtime** (2026-12-20, Redmine #1414). The Linux x64 test checks the original property and indexed storage, the previous value, and single evaluation of the index.
