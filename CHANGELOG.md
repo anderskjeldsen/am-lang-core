@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check inference through a generic interface with a different parameter name** (2026-12-19, Redmine #1050). The Linux x64 tests passed with String and Int under both compilers.
+
 - **Check a member access on the line after a closing group** (2026-12-19, Redmine #1248). Both compilers updated only the intended cell and evaluated the index once on Linux x64.
 
 - **Exercise non-null and nullable casts after safe calls** (2026-12-19, Redmine #1243). The Linux x64 tests check live zero and enum values, both NullCastError messages and preservation of null for Int? under both compilers.

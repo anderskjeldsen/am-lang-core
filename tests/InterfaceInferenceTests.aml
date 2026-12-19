@@ -1,0 +1,18 @@
+namespace Tests {
+    interface InferredSource<U> { fun get(): U }
+
+    class InferredImpl<T>(var value: T) : InferredSource<T> {
+        override fun get(): T { return this.value }
+    }
+
+    class InterfaceInferenceTests {
+        import Am.Tests
+
+        static fun read<U>(source: InferredSource<U>): U { return source.get() }
+
+        test inferThroughImplementedInterface() {
+            Assert.assertEquals("iface", InterfaceInferenceTests.read(new InferredImpl<String>("iface")))
+            Assert.assertEquals(6, InterfaceInferenceTests.read(new InferredImpl<Int>(6)))
+        }
+    }
+}
