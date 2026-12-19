@@ -1,0 +1,22 @@
+namespace Regression.SafeGenericOperatorResultTests {
+  class Hold<A,B>(var first: A, var second: B) {
+    fun one(): A { return this.first }
+  }
+  class Box<A,B>(var first: A, var second: B, var present: Bool) {
+    op + (other: Box<A,B>): Hold<B,A>? {
+      if (!this.present) { return null }
+      return new Hold<B,A>(other.second, this.first)
+    }
+  }
+  class Program {
+    import Am.Tests
+    test usesResultSpecialization() {
+      var a = new Box<Int,Long>(7, 5000000000L, true)
+      var b = new Box<Long,Int>(5000000001L, 8, false)
+      var r = (a + a)?.one() ?? 9L
+      var s = (b + b)?.one() ?? 11
+      Assert.assertEquals(5000000000L, r)
+      Assert.assertEquals(11, s)
+    }
+  }
+}
