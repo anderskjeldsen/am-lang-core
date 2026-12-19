@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check specialized nullable callback parameters** (2026-12-19, Redmine #1321). The focused Linux x64 run test checks direct and captured callbacks, a wide Long, a null argument, and coalesced results.
+
 - **Check generic extension overload selection and specialized callers** (2026-12-19, Redmine #1328). The focused Linux x64 run tests cover same-arity candidates, this, a field, parameters, locals, and nested captures.
 
 - **Check indexed nullable struct fields named like box methods** (2026-12-19, Redmine #1325). The focused Linux x64 run test checks a field named get and the assertion on a null element.

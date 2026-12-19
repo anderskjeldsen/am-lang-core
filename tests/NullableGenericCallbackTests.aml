@@ -1,0 +1,24 @@
+namespace Regression.NullableGenericCallbackTests {
+  interface S<A,B> { fun fn(): (A) => B }
+  interface I : S<Int,Long?> {}
+  interface J : S<Long?,Int> {}
+  class X : I { fun fn(): (Int) => Long? { return (n: Int) => if (n == 0) null else 5000000000L } }
+  class Y : J { fun fn(): (Long?) => Int { return (n: Long?) => if ((n ?? 0L) == 0L) 7 else 8 } }
+  class Program {
+    import Am.Tests
+    static fun go(x: I, y: J) {
+      var f = x.fn()
+      var g = y.fn()
+      Assert.assertEquals(8, g(5000000000L))
+      var apply = () => {
+        Assert.assertEquals("5000000000", (f(5) ?? 9L).toString())
+        Assert.assertEquals(5000000000L, f(5) ?? 9L)
+        Assert.assertEquals(9L, f(0) ?? 9L)
+        Assert.assertEquals(8, g(5000000000L))
+        Assert.assertEquals(7, g(null))
+      }
+      apply()
+    }
+    test specializesNullableParameter() { Program.go(new X(), new Y()) }
+  }
+}
