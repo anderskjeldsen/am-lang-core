@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check explicit null assertions before nullable struct extension calls** (2026-12-17, Redmine #1294). The regression verifies that a null receiver passed through an explicit assertion raises NullAssertionError before the extension runs.
+
 - **Check AmLang source locations in Linux test builds** (2026-12-18). The core suite verifies that release C contains the test helper without source directives. With `-debug`, it checks the generated return line and, when `objdump` is available, the binary's DWARF line table.
 
 - **Check generic field initialization through a concrete parent** (2026-12-16, Redmine #1282). Two Linux x64 run tests verify that a factory runs once and an intermediate init block keeps its replacement value. Both passed under v1 and V2.
