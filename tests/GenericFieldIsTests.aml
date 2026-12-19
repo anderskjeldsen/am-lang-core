@@ -1,0 +1,141 @@
+namespace Tests {
+
+    // Redmine #1317/#1318: an `is` test on a local inferred from a generic
+    // field read (`var v = box.item` with box: Box<Int>) rendered the generic
+    // object test (`__unwrap(v)` / `__interface_implementation_object`) on the
+    // unboxed int or nullable_value in v2 — invalid C. The local's recorded
+    // type kept the raw type-parameter name T, which no later bind could
+    // resolve; the inference now substitutes through the receiver's variant.
+    // Redmine #1316 (part): a function value read from a generic collection
+    // keeps its signature through a local (`var g = fs.get(0); g(8)`).
+
+    class GfiShape {
+        import Am.Lang
+        fun area(): Int { return 0 }
+    }
+
+    class GfiRect : GfiShape {
+        import Am.Lang
+    }
+
+    class GfiCircle {
+        import Am.Lang
+    }
+
+    enum GfiColor {
+        import Am.Lang
+        red = 1
+        green = 2
+    }
+
+    class GfiBox<T>(var item: T, var value: T) {
+        import Am.Lang
+    }
+
+    class GenericFieldIsTests {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+
+        static fun intFromField(b: GfiBox<Int>): Bool {
+            var v = b.item
+            return v is Int
+        }
+
+        test intLocalFromGenericField() {
+            var b = new GfiBox<Int>(3, 3)
+            var v = b.item
+            // var-init placement (#1318)
+            var hit = v is Int
+            Assert.assertTrue(hit)
+            Assert.assertTrue(v is Int)
+            Assert.assertFalse(v is String)
+            // if placement
+            if (v is Int) {
+                Assert.assertTrue(true)
+            } else {
+                Assert.assertTrue(false)
+            }
+            // assignment placement
+            var assign: Bool = false
+            assign = v is Int
+            Assert.assertTrue(assign)
+            // return placement
+            Assert.assertTrue(GenericFieldIsTests.intFromField(b))
+            // template placement
+            Assert.assertEquals("true", "${v is Int}")
+        }
+
+        test enumLocalFromGenericField() {
+            var b = new GfiBox<GfiColor>(GfiColor.red, GfiColor.red)
+            var ev = b.item
+            var ehit = ev is GfiColor
+            Assert.assertTrue(ehit)
+            Assert.assertTrue(ev is GfiColor)
+            Assert.assertFalse(ev is Int)
+            Assert.assertEquals("true", "${ev is GfiColor}")
+        }
+
+        test anyLocalFromGenericField() {
+            // #1317: an Any read from a generic field, tested against an
+            // interface, rendered __unwrap on the nullable_value in v2.
+            var cb = new GfiBox<Any>(new GfiCircle(), new GfiCircle())
+            var a = cb.value
+            var an = a is GfiShape
+            Assert.assertFalse(an)
+            Assert.assertFalse(a is GfiShape)
+            var rb = new GfiBox<Any>(new GfiRect(), new GfiRect())
+            var r = rb.value
+            Assert.assertTrue(r is GfiShape)
+            Assert.assertEquals("true", "${r is GfiShape}")
+            if (r is GfiShape) {
+                Assert.assertTrue(true)
+            } else {
+                Assert.assertTrue(false)
+            }
+        }
+
+        test directAndGroupedChainOperand() {
+            var b = new GfiBox<Int>(3, 3)
+            // direct chain operand, no local
+            Assert.assertTrue(b.item is Int)
+            Assert.assertEquals("true", "${b.item is Int}")
+            // grouped operand (#1318): the group node carries the receiver's
+            // class, not the member's result type
+            Assert.assertTrue((b.item) is Int)
+            Assert.assertEquals("true", "${(b.item) is Int}")
+            Assert.assertFalse((b.item) is String)
+        }
+
+        test intLocalInLambda() {
+            var b = new GfiBox<Int>(3, 3)
+            var f = () => {
+                var v = b.item
+                return v is Int
+            }
+            Assert.assertTrue(f())
+            var g = () => {
+                var h = () => {
+                    var v = b.item
+                    return v is Int
+                }
+                return h()
+            }
+            Assert.assertTrue(g())
+        }
+
+        test fnValueFromGenericCollectionViaLocal() {
+            // #1316 (via-local part): the call of a function value read from a
+            // generic collection passes its Int argument unboxed where an
+            // aobject* belongs when the signature is lost.
+            var f: (Int) => Int = (x: Int) => x * 2
+            var fs = List.newList<(Int) => Int>()
+            fs.add(f)
+            var g = fs.get(0)
+            Assert.assertEquals(16, g(8))
+            var fb = new GfiBox<(Int) => Int>(f, f)
+            var h = fb.item
+            Assert.assertEquals(8, h(4))
+        }
+    }
+}

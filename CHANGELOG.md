@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check `is` on locals from generic fields in run tests** (2026-12-19, Redmine #1316, #1317, #1318). GenericFieldIsTests covers `var v = b.item; v is Int` on a `Box<Int>`, the grouped form `(b.item) is Int`, nullable and enum type arguments, placements inside lambdas and nested lambdas, and a function value fetched from a `List<(Int) => Int>` and called through a local. All six tests pass under v1 and V2 on Linux x64.
+
 - **Check explicit null assertions before nullable struct extension calls** (2026-12-17, Redmine #1294). The regression verifies that a null receiver passed through an explicit assertion raises NullAssertionError before the extension runs.
 
 - **Check AmLang source locations in Linux test builds** (2026-12-18). The core suite verifies that release C contains the test helper without source directives. With `-debug`, it checks the generated return line and, when `objdump` is available, the binary's DWARF line table.
