@@ -36,6 +36,9 @@ Changes since v0.18.0.
 - **Check a nested lambda returned through a generic call** (2026-12-19, Redmine #935). The run test exercises two calls through the returned closure with different Int arguments and passes under v1 and V2 on Linux x64.
 
 - **Check Any arguments across suspension** (2026-12-19, Redmine #933). Two Linux x64 tests passed under v1 and V2, covering a root call with a primitive and a child call with object, zero and null property values.
+- **Cover the postfix `;` exception's receiver matrix in run tests** (2026-12-19, Redmine #1319, review round 1). PostfixSeparatorStatementTests runs the accepted forms — a call with a nullable type argument, a non-null assertion receiver, a comment between the step and the `;`, index and call receivers, a receiver split across lines, and a step chain — and checks the computed values. Core passed 2,451/2,451 under v1 and V2 on Linux x64.
+
+- **Cover multi-line immediately-invoked lambdas in run tests** (2026-12-19, Redmine #1319). InferredLambdaResultTests.multilineInlineLambdaCallInfersItsResult calls a typed lambda whose callee spans lines — block body, expression body, two statements and directly inside a string template — and checks the values. The test passes under v1 and V2 on Linux x64 and fails to compile on the baseline v1 (the call's result type was never inferred).
 
 - **Exercise plain struct arguments to nullable callbacks** (2026-12-19, Redmine #1321). The Linux x64 test passed under v1 and V2 for concrete, inherited and generic receivers, including a nested capture.
 

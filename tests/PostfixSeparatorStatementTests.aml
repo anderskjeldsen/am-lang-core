@@ -1,0 +1,86 @@
+namespace Tests {
+
+    // Helper for PostfixSeparatorStatementTests (namespace level: a class
+    // body takes declarations, not nested classes).
+    class PssHolder {
+        import Am.Lang
+        var n: Int = 0
+    }
+
+    // #1319/#1191, review round 1: the one `;` exception — a same-line postfix
+    // `++`/`--` step statement followed by `;` and another statement on the
+    // same line — over the receiver forms v1's tree walk accepts. Runtime
+    // values under both compilers (v1 and v2 each run this suite); the
+    // parse-level matrix is in the v2 suite's BodyParseErrorTest and in v1's
+    // PostfixValueRenderTest.
+    class PostfixSeparatorStatementTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun make<T>(x: PssHolder): PssHolder {
+            return x
+        }
+
+        // A call with a nullable type argument (regression: v2's type-argument
+        // scan rejected the `?` token walking back from `>`).
+        test nullableTypeArgumentCallReceiver() {
+            var h = new PssHolder()
+            var i = 1
+            make<Int?>(h).n++; i++
+            Assert.assertEquals(1, h.n)
+            Assert.assertEquals(2, i)
+        }
+
+        // A non-null assertion in the receiver chain (regression: `!!` is two
+        // `!` tokens; the scan accepted only a single `!!` token).
+        test nonNullAssertionReceiver() {
+            var h: PssHolder? = new PssHolder()
+            var i = 1
+            h!!.n++; i++
+            Assert.assertEquals(1, h!!.n)
+            Assert.assertEquals(2, i)
+        }
+
+        // A comment between the step and the `;` (v1's skipWhitespace skips
+        // comments; v2's old commentSinceToken flag refused this).
+        test commentBetweenStepAndSeparator() {
+            var i = 1
+            var l = 2
+            i++ /* c */; l++
+            Assert.assertEquals(2, i)
+            Assert.assertEquals(3, l)
+        }
+
+        // Index and call receivers in one chain.
+        test indexAndCallReceivers() {
+            var hs = [new PssHolder(), new PssHolder()]
+            var i = 1
+            hs[0].n++; make<PssHolder>(hs[1]).n++; i++
+            Assert.assertEquals(1, hs[0].n)
+            Assert.assertEquals(1, hs[1].n)
+            Assert.assertEquals(2, i)
+        }
+
+        // A receiver chain split across lines (v1 attaches the member access;
+        // the step is still on the `;`'s line).
+        test receiverSplitAcrossLines() {
+            var h = new PssHolder()
+            var i = 1
+            h
+                .n++; i++
+            Assert.assertEquals(1, h.n)
+            Assert.assertEquals(2, i)
+        }
+
+        // A chain of steps sharing one line.
+        test stepChainSharesOneLine() {
+            var i = 1
+            var l = 2
+            var k = 3
+            i++; l--; k++
+            Assert.assertEquals(2, i)
+            Assert.assertEquals(1, l)
+            Assert.assertEquals(4, k)
+        }
+    }
+}
