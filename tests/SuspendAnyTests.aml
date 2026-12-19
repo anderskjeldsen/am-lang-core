@@ -1,0 +1,55 @@
+namespace Tests {
+    class SuspendAnyProbe(var input: Any) {
+        import Am.Async
+
+        var pending: Continuation? = null
+        var result: String = "pending"
+
+        suspend fun classify(value: Any) {
+            suspend(cont) { this.pending = cont }
+            if (value == null) { this.result = "null" }
+            else if (value is Int) { this.result = value.toString() }
+            else { this.result = value as String }
+        }
+
+        suspend fun run() {
+            this.classify(this.input)
+        }
+
+        fun resume() {
+            var continuation = this.pending!!
+            this.pending = null
+            continuation.resume()
+        }
+    }
+
+    class SuspendAnyTests {
+        import Am.Tests
+
+        test anySurvivesChildSuspension() {
+            var text = new SuspendAnyProbe("text")
+            var zero = new SuspendAnyProbe(0)
+            var none = new SuspendAnyProbe(null)
+            text.run()
+            zero.run()
+            none.run()
+            Assert.assertEquals("pending", text.result)
+            Assert.assertEquals("pending", zero.result)
+            Assert.assertEquals("pending", none.result)
+            text.resume()
+            zero.resume()
+            none.resume()
+            Assert.assertEquals("text", text.result)
+            Assert.assertEquals("0", zero.result)
+            Assert.assertEquals("null", none.result)
+        }
+
+        test anyRootCallBoxesPrimitive() {
+            var probe = new SuspendAnyProbe(null)
+            probe.classify(0)
+            Assert.assertEquals("pending", probe.result)
+            probe.resume()
+            Assert.assertEquals("0", probe.result)
+        }
+    }
+}
