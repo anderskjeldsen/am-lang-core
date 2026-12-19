@@ -1,0 +1,40 @@
+namespace Tests {
+    class PostfixParserTests {
+        import Am.Lang
+        import Am.Tests
+
+        test bareNonNullAssertionRunsItsCheck() {
+            var maybe: String? = "ok"
+            maybe!!
+            var missing: String? = null
+            var caught = false
+            try {
+                missing!!
+            } catch (error: Exception) {
+                caught = error.message.startsWith("NullAssertionError: ")
+            }
+            Assert.assertTrue(caught)
+        }
+
+        test whenBranchCanStartOnTheNextLine() {
+            var n = 0
+            var i = 1
+            var j = 2
+            when (n) {
+                0 ->
+                    i++; j--
+                else ->
+                    i--
+            }
+            Assert.assertEquals(2, i)
+            Assert.assertEquals(1, j)
+            var value = when (n) {
+                0 ->
+                    7
+                else ->
+                    11
+            }
+            Assert.assertEquals(7, value)
+        }
+    }
+}
