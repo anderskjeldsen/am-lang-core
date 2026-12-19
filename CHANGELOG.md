@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check a multiline grouped compound target** (2026-12-19, Redmine #1248). All five focused Linux x64 tests passed under v1 and V2. The new test checks the selected member, its neighbor and a single index evaluation.
+
 - **Check numeric extension receiver conversions** (2026-12-19, Redmine #1076). The focused Linux x64 test passed under v1 and V2 for Byte, Short, templates, a closure, and an exact receiver overload.
 
 - **Exercise extensions on guarded generic receivers** (2026-12-19, Redmine #1074). The focused Linux x64 test passed under v1 and V2 for Any, String, and values that fail the guard.
