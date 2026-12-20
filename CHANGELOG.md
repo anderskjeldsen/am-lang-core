@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Exercise unfilled array slots in non-null contexts** (2026-12-20, Redmine #1438). UnwrittenSlotTests checks the catchable messages and source lines in both compilers, including interpolation, captures and stores into other arrays.
+
 - **Keep NUL bytes when copying a string constant** (2026-12-20, Redmine #503). The native isolate copy uses the counted constructor so copying a constant has the same byte semantics as copying a computed string.
 
 - **Cover safe-access type tests in string templates** (2026-12-20, Redmine #1411). The shared regression checks the Boolean string on both the null and non-null paths.

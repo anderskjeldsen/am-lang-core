@@ -1,0 +1,96 @@
+namespace Tests {
+    class UnwrittenSlotTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun take(s: String): String { return s }
+        static fun first(a: String[]): String { return a[0] }
+
+        test unwrittenReferenceConsumersThrow() {
+            var a = new String[1]
+            var caught = ""
+            try {
+                UnwrittenSlotTests.take(a[0])
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullArgumentError: value at line 13 is null during non-null conversion", caught)
+            caught = ""
+            try {
+                UnwrittenSlotTests.first(a)
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 7 is null during non-null conversion", caught)
+            caught = ""
+            try {
+                var x: String = a[0]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 23 is null during non-null conversion", caught)
+            caught = ""
+            try {
+                var x = a[0]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 28 is null during non-null conversion", caught)
+            caught = ""
+            var s = "ok"
+            try {
+                s = a[0]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 34 is null during non-null conversion", caught)
+            Assert.assertEquals("ok", s)
+            caught = ""
+            try {
+                a[0].getLength()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                s = "pre${a[0]}post"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                s = a[0] as String
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullCastError: cannot cast null String? to non-null String", caught)
+            Assert.assertTrue(a[0] == null)
+            Assert.assertFalse(a[0] is String)
+            Assert.assertEquals("missing", a[0] ?? "missing")
+            a[0] = "written"
+            var read = a[0]
+            Assert.assertEquals("written", read)
+        }
+
+
+        var field: String = "initial"
+
+        test unwrittenChainedAndCapturedReads() {
+            var a = new String[1]
+            var dest = new String[1]
+            var callback = () => a[0]
+            var caught = ""
+            try {
+                this.field = a[0]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 70 is null during non-null conversion", caught)
+            Assert.assertEquals("initial", this.field)
+            caught = ""
+            try {
+                dest[0] = a[0]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 76 is null during non-null conversion", caught)
+            caught = ""
+            try {
+                callback()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 67 is null during non-null conversion", caught)
+            var nullable: String? = a[0]
+            Assert.assertTrue(nullable == null)
+            var optional: String?[] = [null]
+            optional[0] = a[0]
+            Assert.assertTrue(optional[0] == null)
+            caught = ""
+            try {
+                var values: String[] = [a[0]]
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 91 is null during non-null conversion", caught)
+        }
+    }
+}
