@@ -3,6 +3,11 @@ namespace Tests {
         var x: Int
     }
 
+    enum NullableArrayColor {
+        red = 0
+        blue = 1
+    }
+
     class NullableArrayBox<T> {
         var slots: T?[] = new T?[2]
 
@@ -30,6 +35,40 @@ namespace Tests {
             checkSlot<Bool>(new NullableArrayBox<Bool>(), false)
             checkSlot<String>(new NullableArrayBox<String>(), "value")
             checkSlot<String?>(new NullableArrayBox<String?>(), "value")
+        }
+
+        static fun copyFirst(source: Int?[], target: Int?[]) {
+            target[0] = source[0]
+        }
+
+        test concreteNullablePrimitiveArraysPreserveNullSlots() {
+            var numbers: Int?[] = new Int?[2]
+            Assert.assertTrue(numbers[0] == null)
+            numbers[0] = 0
+            numbers[1] = 5
+            Assert.assertEquals(0, numbers[0]!!)
+            Assert.assertEquals(5, numbers[1] ?? 9)
+            numbers[1] = null
+            Assert.assertEquals(9, numbers[1] ?? 9)
+            var copy = new Int?[1]
+            GenericNullableArrayTests.copyFirst(numbers, copy)
+            Assert.assertEquals(0, copy[0]!!)
+
+            var flags = new Bool?[2]
+            flags[0] = false
+            Assert.assertTrue(flags[0] != null)
+            Assert.assertEquals(false, flags[0]!!)
+            Assert.assertTrue(flags[1] == null)
+
+            var literal: Int?[] = [0, null]
+            Assert.assertEquals(0, literal[0]!!)
+            Assert.assertTrue(literal[1] == null)
+            GenericNullableArrayTests.copyFirst([5], copy)
+            Assert.assertEquals(5, copy[0]!!)
+
+            var colors = new NullableArrayColor?[2]
+            colors[0] = NullableArrayColor.blue
+            Assert.assertEquals("1 0", "${colors[0]!!.getValue()} ${(colors[1] ?? NullableArrayColor.red).getValue()}")
         }
 
         test genericNullableStructArrayPreservesNullSlots() {
