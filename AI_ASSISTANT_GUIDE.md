@@ -1,528 +1,686 @@
 # AmLang AI Assistant Guide
 
-This file contains comprehensive information about the AmLang programming language to help AI assistants provide accurate code suggestions and support.
+This file is the agent-oriented reference for the AmLang programming language.
+It ships with every amlc download (in `packages/am-lang-core/`). Every code
+example here was compiled and run with both compilers (v1 and the self-hosted
+V2) on linux-x64 before being written down. When this guide and the compiler
+disagree, the compiler is right — please report the discrepancy.
 
-## Language Overview
+AmLang is a statically-typed language that compiles to C and then to native
+binaries. It has classes, interfaces, structs (value types), generics, lambdas,
+exceptions, native (C) integration and a share-nothing threading model.
 
-AmLang is a modern, statically-typed programming language that compiles to native binaries. It combines object-oriented and functional programming paradigms with strong type safety and native integration capabilities.
+## A complete program
 
-## Core Syntax and Features
-
-### Basic Structure
 ```amlang
 namespace MyProject {
     class App {
-        fun main() {
+        import Am.Lang
+
+        static fun main(args: String[]) {
             "Hello, World!".println()
+            "args: ${args.length()}".println()
         }
     }
 }
 ```
 
-### Variable Declarations
+- The entry point is a **`static fun main()`** (optionally with `args: String[]`)
+  inside a class inside a `namespace { }` block. A non-static `fun main()` is
+  wrong: v1 fails the build, V2 silently runs nothing.
+- `import` sits **inside the class body** and names a **namespace**, never a
+  single class: `import Am.Lang`, `import Am.Collections`. There is no
+  `import Am.Collections.List`.
+- Statements sit on **their own lines**. `;` is not a statement separator —
+  `var a = 1; var b = 2` is a compile error. The only exception: a same-line
+  postfix `++`/`--` step may be followed by `;` when another statement follows
+  on that line (`i++; l++`).
+- `"text".println()` prints a String. Primitive values have no `println()`:
+  write `i.toString().println()`.
+
+## Variables and constants
+
 ```amlang
-// Type inference
-var name = "Anders"
-var age = 30
-var pi = 3.14159
+namespace Probe {
+    class Main {
+        import Am.Lang
 
-// Explicit types
-var count: Int = 0
-var message: String = "Hello"
-var isActive: Bool = true
+        static fun main() {
+            var name = "Anders"          // type inferred
+            var age: Int = 30            // explicit type
+            var pi: Double = 3.14159D    // Double needs the floatingPoint feature (see below)
 
-// Constants (const var - partially implemented)
-const var MAX_SIZE = 100
+            const MAX_SIZE = 100         // immutable; `const var` is the deprecated spelling
 
-// Type-specific constants
-var shortValue: Short = 5S
-var ushortValue: UShort = 10US
-var longValue: Long = 1000L
-var ulongValue: ULong = 2000UL
-var floatValue: Float = 3.14F
-var doubleValue: Double = 3.14159D
-```
+            var count: Int? = null       // nullable: any type takes `?`, objects included
+            var label = count ?? 0       // fallback when null
+            count = 7
+            var forced = count!!         // asserts non-null; on null throws an Exception (see below)
 
-### Functions
-```amlang
-// Basic function
-fun greet(name: String): String {
-    return "Hello, ${name}!"
-}
-
-// Function with default parameters
-fun calculate(x: Int, y: Int = 10): Int {
-    return x + y
-}
-
-// Lambda/Anonymous functions (parameters are type-inferred)
-var square: (Int) => Int = (x) => x * x
-var add: (Int, Int) => Int = (a, b) => a + b
-```
-
-### Classes and Objects
-```amlang
-// Imports are done at class level for easy refactoring
-import Am.Collections.List
-
-// Basic class with primary constructor (only constructor type available)
-class Person(private var name: String, private var age: Int) {
-    fun getName(): String {
-        return this.name
-    }
-    
-    fun setAge(newAge: Int) {
-        this.age = newAge
-    }
-    
-    // For additional construction needs, use static factory functions
-    static fun createChild(name: String): Person {
-        return new Person(name, 0)
-    }
-    
-    static fun createAdult(name: String): Person {
-        return new Person(name, 18)
-    }
-    
-    override fun toString(): String {
-        return "Person(${this.name}, ${this.age})"
-    }
-}
-
-// Creating instances requires 'new' keyword
-var person = new Person("Alice", 25)
-var child = Person.createChild("Bob")
-
-// Inheritance
-class Student(name: String, age: Int, private var studentId: String) : Person(name, age) {
-    fun getStudentId(): String {
-        return this.studentId
-    }
-}
-
-var student = new Student("Charlie", 20, "S12345")
-```
-
-### Native Classes (for system integration)
-```amlang
-import Am.Lang.String
-
-native class FileSystem {
-    native fun readFile(path: String): String
-    native fun writeFile(path: String, content: String): Bool
-    native fun fileExists(path: String): Bool
-    
-    // Implementation wrapper functions can call native implementations
-    fun readFileWithErrorHandling(path: String): String {
-        if (this.fileExists(path)) {
-            return this.readFile(path)
-        } else {
-            return ""
+            "${name} ${age} ${MAX_SIZE}".println()
+            label.toString().println()   // 0
+            forced.toString().println()  // 7
         }
     }
 }
+```
 
-// Native function implementation in C (FileSystem.c)
-/*
-function_result Example_FileSystem_readFile_0(aobject * const this, aobject * path) {
-    function_result result = { .has_return_value = true };
-    
-    // Convert AmLang string to C string (simplified)
-    char* file_path = extract_string_from_aobject(path);
-    
-    // Implement file reading logic
-    FILE* file = fopen(file_path, "r");
-    if (file != NULL) {
-        // Read file content and create AmLang string
-        result.return_value.value.object_value = create_string_from_cstr("file content");
-        result.return_value.flags = 0; // Object type
-        fclose(file);
-    } else {
-        result.return_value.value.object_value = create_string_from_cstr("");
-        result.return_value.flags = 0;
+Literal suffixes: `42` (Int), `42L` (Long), `42S` (Short), `42B` (Byte),
+`42UI` (UInt — not `42U`), `42UL` (ULong), `42US` (UShort), `42UB` (UByte),
+`3.14F` (Float), `3.14D` (Double). A hex literal takes **no** suffix and gets
+its type from the context (or from `as`): `var esc: UByte = 0x1B` is 27 — `B`
+is a hex digit, not a Byte suffix.
+
+There is **no `Char` type**: a character literal is a `UShort` (`'A'` is 65).
+
+## Functions and lambdas
+
+```amlang
+namespace Probe {
+    class Greeter {
+        import Am.Lang
+
+        fun greet(name: String): String {
+            return "Hello, ${name}!"
+        }
+
+        fun calculate(x: Int, y: Int = 10): Int {   // default values must be constants
+            return x + y
+        }
+
+        static fun sign(x: Int): String = if (x < 0) "neg" else "pos"   // expression body
     }
-    
-    return result;
-}
 
-function_result Example_FileSystem_fileExists_0(aobject * const this, aobject * path) {
-    function_result result = { .has_return_value = true };
-    
-    char* file_path = extract_string_from_aobject(path);
-    struct stat buffer;
-    result.return_value.value.bool_value = (stat(file_path, &buffer) == 0);
-    result.return_value.flags = PRIMITIVE_NULL; // Primitive type
-    
-    return result;
-}
+    class Main {
+        import Am.Lang
 
-// Required lifecycle functions for native classes
-function_result Example_FileSystem__native_init_0(aobject * const this) {
-    function_result result = { .has_return_value = false };
-    // Initialize native resources if needed
-    return result;
-}
-
-function_result Example_FileSystem__native_release_0(aobject * const this) {
-    function_result result = { .has_return_value = false };
-    // Release native resources if needed
-    return result;
-}
-
-function_result Example_FileSystem__native_mark_children_0(aobject * const this) {
-    function_result result = { .has_return_value = false };
-    // Mark child objects for garbage collection if needed
-    return result;
-}
-*/
-```
-
-### Collections
-```amlang
-import Am.Collections.List
-import Am.Collections.HashMap
-import Am.Collections.TreeSet
-
-// Lists
-var numbers = new List<Int>()
-numbers.add(1)
-numbers.add(2)
-numbers.add(3)
-
-// List methods
-var size = numbers.getSize()  // Get size of list
-var item = numbers.get(0)     // Get item at index
-numbers.set(0, 10)           // Set item at index
-
-// Array literals
-var fruits = ["apple", "banana", "orange"]
-
-// HashMaps
-var scores = new HashMap<String, Int>()
-scores.set("Alice", 95)
-scores.set("Bob", 87)
-
-// TreeSets (sorted)
-var sortedNumbers = new TreeSet<Int>()
-sortedNumbers.add(5)
-sortedNumbers.add(1)
-sortedNumbers.add(3)
-```
-
-### Control Flow
-```amlang
-// If statements
-if (age >= 18) {
-    "Adult".println()
-} else {
-    "Minor".println()
-}
-
-// Switch statements (check if 'default' is supported)
-switch (grade) {
-    case "A": "Excellent".println()
-    case "B": "Good".println()
-    case "C": "Average".println()
-    // Note: Verify if 'default' case is supported in AmLang
-}
-
-// For loops - AmLang syntax
-for (i = 0 until 10) {
-    i.println()
-}
-
-// Enhanced for loops
-for (item in collection) {
-    item.println()
-}
-
-// While loops
-while (condition) {
-    // code
-}
-
-// Loop keyword (AmLang-specific infinite loop construct)
-loop {
-    // infinite loop - use break to exit
-    if (condition) {
-        break
+        static fun main() {
+            var g = new Greeter()
+            g.greet("Bob").println()
+            g.calculate(5).toString().println()   // 15
+            Greeter.sign(-3).println()
+        }
     }
 }
 ```
 
-### String Operations
+- Default parameters come after all required ones; callers may use named
+  arguments: `calculate(5)`, `label("Hi", bold = true)`.
+- A function type is written with **`=>`**: `(Int) => Int`, `(String, Int) => Bool`.
+  A lambda value is `(x) => x * x` or `(x) => { ... }`. The `->` arrow does not
+  exist — `(String) -> String` is a parse error.
+
 ```amlang
-import Am.Lang.String
-import Am.Lang.StringBuilder
+namespace Probe {
+    class Main {
+        import Am.Lang
 
-// String interpolation
-var name = "World"
-var message = "Hello, ${name}!"
-
-// String methods
-var text = "Hello World"
-var length = text.getLength()
-var upper = text.toUpper()
-var contains = text.contains("World")
-
-// StringBuilder for efficient concatenation
-var builder = new StringBuilder()
-builder.append("Hello")
-builder.append(" ")
-builder.append("World")
-var result = builder.toString()
-```
-
-### Error Handling
-```amlang
-import Am.Lang.Exception
-
-try {
-    // risky operation
-    var result = riskyFunction()
-} catch (ex: Exception) {
-    "Error: ${ex.getMessage()}".println()
+        static fun main() {
+            var square: (Int) => Int = (x) => x * x
+            var add: (Int, Int) => Int = (a, b) => a + b
+            square(7).toString().println()   // 49
+            add(2, 3).toString().println()    // 5
+        }
+    }
 }
 ```
 
-### Generics
+## Classes, interfaces, inheritance
+
 ```amlang
-// Generic class - only primary constructor available
-class Container<T>(private var value: T) {
-    fun getValue(): T {
-        return this.value
+namespace Shop {
+    class Person(var name: String, private var age: Int) {
+        import Am.Lang
+
+        fun getName(): String {
+            return this.name
+        }
+
+        init {
+            "created ${this.name}".println()   // init blocks run after the parameters
+        }
+
+        override fun toString(): String {
+            return "Person(${this.name}, ${this.age})"
+        }
     }
-    
-    fun setValue(newValue: T) {
-        this.value = newValue
+
+    class Student(name: String, age: Int, var studentId: String) : Person(name, age) {
+        fun getStudentId(): String {
+            return this.studentId
+        }
     }
-    
-    // Static factory functions for alternative construction
-    static fun createEmpty<T>(): Container<T> {
-        return new Container<T>(null)
+
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var person = new Person("Alice", 25)       // `new` is required
+            person.getName().println()
+            person.toString().println()
+            var student = new Student("Charlie", 20, "S12345")
+            student.studentId.println()
+        }
     }
 }
-
-// Usage with 'new' keyword
-var stringContainer = new Container<String>("Hello")
-var intContainer = new Container<Int>(42)
-var emptyContainer = Container.createEmpty<String>()
 ```
 
-### Interfaces
+- Class parameters with `var`/`const` become properties. There are **no
+  `constructor() { }` blocks**; extra initialization goes in `init { }` blocks
+  or property initializers, which run top to bottom in source order.
+- Functions are closed by default: a base method must be `open`, `abstract` or
+  itself an `override` before a subclass can `override` it.
+- `data class Point(var x: Int, var y: Int)` generates `equals`, `hash`,
+  `toString` and `copy()` from the constructor properties.
+
 ```amlang
-interface Drawable {
-    fun draw()
-    fun getArea(): Double
-}
-
-class Circle(private var radius: Double) : Drawable {
-    override fun draw() {
-        "Drawing circle".println()
+namespace Geo {
+    interface Drawable {
+        fun draw()
+        fun getArea(): Double
     }
-    
-    override fun getArea(): Double {
-        return 3.14159 * this.radius * this.radius
+
+    class Circle(private var radius: Double) : Drawable {
+        import Am.Lang
+
+        override fun draw() {
+            "Drawing circle".println()
+        }
+
+        override fun getArea(): Double {
+            return 3.14159D * this.radius * this.radius
+        }
+    }
+
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var circle = new Circle(5.0D)
+            circle.draw()
+            circle.getArea().toString().println()   // 78.5397
+        }
     }
 }
-
-// Usage with 'new' keyword
-var circle = new Circle(5.0)
-circle.draw()
 ```
 
-## Testing Framework
+**Floating point needs the `floatingPoint` feature.** `Double`/`Float`
+arithmetic and literals only bind when the package enables it on its
+am-lang-core dependency (or build target):
 
-AmLang includes a comprehensive testing framework with mocking capabilities:
+```yaml
+dependencies:
+  - id: am-lang-core
+    type: local
+    path: ../am-lang-core
+    features: ["floatingPoint"]
+```
+
+Without it, `var pi = 3.14159` has no type and `*` on Doubles does not bind.
+
+## Control flow
 
 ```amlang
-import Am.Tests.Assert
+namespace Probe {
+    class Main {
+        import Am.Lang
+        import Am.Collections
 
-class CalculatorTest {
-    fun testAddition() {
-        var calc = new Calculator()
-        var result = calc.add(2, 3)
-        Assert.assertTrue(result == 5)
+        static fun main() {
+            var age = 20
+            if (age >= 18) { "Adult".println() } else { "Minor".println() }
+
+            var x = 5
+            when (x) {                 // statement form
+                1, 2 -> "small".println()
+                5 -> "five".println()
+                else -> "other".println()
+            }
+
+            var sign = when {          // value form: branches are single expressions
+                x < 0 -> -1
+                else -> 1
+            }
+            sign.toString().println()
+
+            var grade = "B"
+            switch (grade) {           // switch with case and default
+                case "A": "Excellent".println()
+                case "B": "Good".println()
+                default: "Other".println()
+            }
+
+            for (i = 1 to 3) {         // `to` INCLUDES the end: 1, 2, 3
+                i.toString().print()
+            }
+            "".println()
+
+            var list = new List<Int>()
+            list.add(7)
+            list.add(8)
+            for (i = 0 until list.getSize()) {   // `until` EXCLUDES the end: indexes
+                list.get(i).toString().print()
+            }
+            "".println()
+
+            each(list, item) {         // every element of a collection
+                item.toString().print()
+            }
+            "".println()
+            each (item in list) {      // the same loop, other spelling
+                item.toString().print()
+            }
+            "".println()
+
+            var n = 0
+            while (n < 3) {
+                n++
+            }
+            n.toString().println()
+
+            loop {                     // infinite loop; leave with break
+                n++
+                if (n > 5) { break }
+            }
+            n.toString().println()
+        }
     }
-    
-    fun testWithMock() {
-        mock Calculator {
-            fun add(a: Int, b: Int): Int {
-                return 100  // Mock implementation
+}
+```
+
+There is **no `for (item in collection)`** — that is a parse error. Use `each`.
+Loop labels exist: `outer@ for (...) { ... break@outer }`.
+
+## Collections and arrays
+
+```amlang
+namespace Probe {
+    class Main {
+        import Am.Lang
+        import Am.Collections
+
+        static fun main() {
+            var numbers = new List<Int>()
+            numbers.add(1)
+            numbers.set(0, 10)
+            var item = numbers.get(0)
+            item.toString().println()       // 10
+            var size = numbers.getSize()
+            size.toString().println()       // 1
+
+            var scores = new HashMap<String, Int>()
+            scores.set("Alice", 95)
+            scores.get("Alice").toString().println()   // 95
+            // scores.get("Bob")        // throws KeyNotFoundException on a missing key!
+            scores.containsKey("Bob").toString().println()   // false
+            (scores.getOrNull("Bob") == null).toString().println()   // true
+
+            var sorted = new TreeSet<Int>((a, b) => a - b)   // TreeSet needs a compare lambda
+            sorted.add(5)
+            sorted.add(1)
+            each (n in sorted.toList()) {
+                n.toString().print()        // 15 (sorted)
+            }
+            "".println()
+
+            var arr = new Int[5]           // fixed-size array
+            arr[0] = 7
+            arr[0].toString().println()     // 7
+            arr.length().toString().println()   // 5
+            var literal = [1, 2, 3]        // array literal
+            literal.length().toString().println()   // 3
+        }
+    }
+}
+```
+
+Core has `List`, `HashMap`, `HashSet`, `TreeSet`, `Set`, `Map`. There is no
+`TreeMap` in am-lang-core.
+
+## Strings
+
+```amlang
+namespace Probe {
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var name = "World"
+            "Hello, ${name}!".println()     // ${expression} interpolation
+            "Hello $name!".println()        // $name interpolation
+
+            var text = "Hello World"
+            text.length().toString().println()        // 11 (or getLength())
+            text.toUpperCase().println()              // HELLO WORLD — NOT toUpper()
+            text.indexOf("World").toString().println()   // 6 — no contains(); compare >= 0
+            text.substring(0UI, 5UI).println()        // Hello — substring(start, LENGTH), UInt args
+            text.compareTo("Hello").toString().println()   // ordering: < on strings is a compile error
+
+            var builder = new StringBuilder()
+            builder.add("Hello")            // NOT append()
+            builder.add(" ")
+            builder.add("World")
+            builder.toString().println()    // Hello World
+        }
+    }
+}
+```
+
+- `+` joins **two Strings and nothing else**: `"a" + i` with an Int is a
+  compile error. Use a template (`"a${i}"`) or `i.toString()`.
+- A template part can't be nullable: `"Hi ${nick}"` with `nick: String?` is a
+  compile error — write `${nick ?? "there"}` or `${nick!!}`.
+- A struct in a template (`"${p}"`) is a compile error.
+
+## Exceptions
+
+```amlang
+namespace Probe {
+    class Main {
+        import Am.Lang
+
+        static fun risky(): Int {
+            throw new Exception("boom")           // `new` is required
+        }
+
+        static fun main() {
+            try {
+                var result = risky()
+                result.toString().println()
+            } catch (e: Exception) {
+                "Error: ${e.message}".println()   // `message` is a property, not getMessage()
+            } finally {
+                "always".println()
             }
         }
-        
-        var calc = new Calculator()
-        var result = calc.add(5, 10)
-        Assert.assertTrue(result == 100)  // Uses mock
     }
 }
 ```
 
-### Native Function Mocking
+Core exception classes live in `Am.Lang`: `Exception(var message: String)`,
+`ArithmeticException(message: String)`, `NullReferenceException()`,
+`IndexOutOfBoundsException(index: Int, length: UInt)`,
+`KeyNotFoundException(key: String)` and `OutOfMemoryException()`. There is no
+`NullAssertionError` class: a failed `!!` throws a plain `Exception` whose
+message starts with `NullAssertionError:` — catch `Exception`, not a class
+named `NullAssertionError` (a `catch (e: NullAssertionError)` does not
+compile).
+
+## Null safety and numeric comparisons
+
+- Any type takes `?`: `Int?`, `String?`, `Person?`, `Point?` (struct). Use
+  `?.` (safe call), `??` (fallback), `!!` (assert, throws on null).
+- Comparing two values of different numeric types is a **compile error**
+  (#1174), signed with unsigned included. With `var i: Int = 5` and
+  `var l: Long = 5L` (each statement on its own line), `i == l` fails with
+  "Can't compare Int with Long: convert one side" — write `i == (l as Int)`
+  or `(i as Long) == l`. An `Int` compared with a `UInt` fails the same way
+  ("Can't compare Int with UInt: convert one side, e.g. i as UInt"); there
+  is no C-style wrap or warning. A fitting integer literal takes the other
+  operand's type, so `u < 10` with `u: UInt` compares as UInt.
+
+## Structs (value types)
+
 ```amlang
-import Am.Tests.Assert
+namespace Probe {
+    struct Point {
+        var x: Int
+        var y: Int
+        fun sum(): Int { return x + y }
+    }
 
-native class SystemUtils {
-    native fun getCurrentTimeMillis(): Long
-    native fun getRandomNumber(min: Int, max: Int): Int
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var p: Point = { x: 1, y: 2 }   // a literal makes a new struct
+            var q: Point                     // all fields zero
+            p.sum().toString().println()     // 3
+            q.x.toString().println()         // 0
+        }
+    }
 }
+```
 
-class SystemTest {
-    fun testTimeStamp() {
-        mock SystemUtils {
-            fun getCurrentTimeMillis(): Long {
-                return 1234567890L  // Fixed timestamp for testing
+- Structs are value types: no header, no reference counting. Fields are
+  primitives or other structs — not objects, Strings, arrays or `Point?`
+  (a nullable struct field is a compile error).
+- Assignment **shares within one block** (`var b = a; b.x = 5` changes `a`);
+  storing into a field, static, array element or returning **copies**. A struct
+  parameter is the caller's struct. Assigning to a variable of an outer block
+  copies.
+- A struct can be a class property (`var pt: Point`), a static, an array
+  element (`new Point[10]`) and a type argument (`List<Point>`).
+- `const` structs and structs captured by a lambda can't be changed. A
+  `Point?` is a boxed nullable struct.
+- Full rules: `docs/STRUCT_FEATURE.md` in the compiler repository.
+
+## Generics and extension functions
+
+```amlang
+namespace Probe {
+    class Box<T>(var value: T) {
+        fun get(): T {
+            return this.value
+        }
+    }
+
+    class StringExtensions {
+        import Am.Lang
+        ext fun isEmail(s: String): Bool {     // receiver is the first parameter
+            return s.indexOf("@") >= 0
+        }
+    }
+
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var b = new Box<String>("hello")
+            b.get().println()
+            "a@b.c".isEmail().toString().println()   // true — called as a method
+        }
+    }
+}
+```
+
+Type arguments must match exactly in v1: `List<Int>` is not `List<Int?>` and
+`Int[]` is not `Long[]` (compile errors). V2 is more permissive here.
+
+## Testing
+
+Tests live in the package's `tests/` folder. A test class declares `test`
+blocks (not `fun test...`), imports `Am.Tests`, and uses `Assert`. With this
+`src/am-lang/Probe/Calculator.aml`:
+
+```amlang
+namespace Probe {
+    class Calculator {
+        fun add(a: Int, b: Int): Int {
+            return a + b
+        }
+    }
+}
+```
+
+and this `tests/CalculatorTest.aml`:
+
+```amlang
+namespace Probe {
+    class CalculatorTest {
+        import Am.Lang
+        import Am.Tests
+
+        test addition() {
+            var calc = new Calculator()
+            Assert.assertEquals(5, calc.add(2, 3))
+            Assert.assertTrue(calc.add(2, 3) == 5)
+        }
+
+        test withMock() {
+            mock Calculator {              // replaces the class in this scope
+                fun add(a: Int, b: Int): Int {
+                    return 100
+                }
             }
-        }
-        
-        var utils = new SystemUtils()
-        var time = utils.getCurrentTimeMillis()
-        Assert.assertTrue(time == 1234567890L)
-    }
-}
-```
-
-## Primitive Types
-
-- `Int`: 32-bit signed integer (literal: `42`)
-- `Long`: 64-bit signed integer (literal: `42L`)
-- `Short`: 16-bit signed integer (literal: `42S`)
-- `Byte`: 8-bit signed integer (literal: `42B`)
-- `UInt`: 32-bit unsigned integer (literal: `42U`)
-- `ULong`: 64-bit unsigned integer (literal: `42UL`)
-- `UShort`: 16-bit unsigned integer (literal: `42US`)
-- `UByte`: 8-bit unsigned integer (literal: `42UB`)
-- `Bool`: Boolean (true/false)
-- `Double`: 64-bit floating point (literal: `3.14159D`)
-- `Float`: 32-bit floating point (literal: `3.14F`)
-- `String`: Text string (literal: `"text"`)
-- `Char`: Single character (literal: `'c'`)
-
-### Type-Specific Literal Examples
-```amlang
-var intValue: Int = 42
-var longValue: Long = 1000L
-var shortValue: Short = 5S
-var byteValue: Byte = 127B
-var uintValue: UInt = 42U
-var ulongValue: ULong = 2000UL
-var ushortValue: UShort = 10US
-var ubyteValue: UByte = 255UB
-var floatValue: Float = 3.14F
-var doubleValue: Double = 3.14159D
-var charValue: Char = 'A'
-var stringValue: String = "Hello"
-var boolValue: Bool = true
-```
-
-## Built-in Classes
-
-### Core Classes
-- `Object`: Base class for all objects
-- `String`: Text manipulation
-- `Array<T>`: Fixed-size arrays
-- `StringBuilder`: Efficient string building
-
-### Collections
-- `List<T>`: Dynamic array
-  - `add(item: T)`: Add item to list
-  - `get(index: Int): T`: Get item at index
-  - `set(index: Int, value: T)`: Set item at index
-  - `getSize(): Int`: Get number of items
-- `HashMap<K,V>`: Hash-based key-value storage
-- `HashSet<T>`: Hash-based unique value storage
-- `TreeSet<T>`: Sorted unique value storage
-- `TreeMap<K,V>`: Sorted key-value storage
-
-### I/O Classes
-- `File`: File operations
-- `FileStream`: File reading/writing
-- `TextStream`: Text-based I/O
-- `BinaryStream`: Binary I/O
-
-### Utility Classes
-- `Random`: Random number generation
-- `Date`: Date and time operations
-- `JsonParser`: JSON parsing
-- `TextParser`: Text parsing utilities
-
-## Common Patterns
-
-### Singleton Pattern
-```amlang
-import Am.Lang.Object
-
-class Logger {
-    private static var instance: Logger? = null
-    
-    static fun getInstance(): Logger {
-        if (Logger.instance == null) {
-            Logger.instance = new Logger()
-        }
-        return Logger.instance!!
-    }
-    
-    fun log(message: String) {
-        "[LOG] ${message}".println()
-    }
-}
-
-// Usage
-var logger = Logger.getInstance()
-```
-
-### Factory Pattern
-```amlang
-interface Animal {
-    fun makeSound()
-}
-
-class Dog : Animal {
-    override fun makeSound() {
-        "Woof!".println()
-    }
-}
-
-class AnimalFactory {
-    static fun createAnimal(type: String): Animal {
-        switch (type) {
-            case "dog": return new Dog()
-            default: throw Exception("Unknown animal type")
+            var calc = new Calculator()
+            Assert.assertEquals(100, calc.add(5, 10))
         }
     }
 }
 ```
 
-### Observer Pattern
-```amlang
-interface Observer {
-    fun update(message: String)
-}
+Run them with `amlc test . -bt <target>`. The package needs am-tests as a
+`testOnly: true` dependency. `Assert` has `assertEquals`, `assertTrue`,
+`assertFalse`, `assertNull`, `assertNotNull`, `fail` and float/double
+comparisons. Test builds check integer division by zero (`amlc build` and
+`amlc run` do not, by default).
 
-class Subject {
-    private var observers = new List<Observer>()
-    
-    fun addObserver(observer: Observer) {
-        this.observers.add(observer)
+## Threading
+
+```amlang
+namespace Probe {
+    class Worker : Runnable {
+        import Am.Lang
+        override fun run() {
+            "Worker thread running".println()
+        }
     }
-    
-    fun notifyObservers(message: String) {
-        for (observer in this.observers) {
-            observer.update(message)
+
+    class Main {
+        import Am.Lang
+        import Am.Threading
+
+        static fun main() {
+            var thread = new Thread(new Worker())
+            thread.start()
+            thread.join()
+            "done".println()
         }
     }
 }
 ```
 
-## Package Structure
+The model is share-nothing: a plain `static var` is one copy **per isolate**
+(thread). `shared static var` is one copy for the whole process — primitives
+only, no initializer, and **unsynchronised** (use `Am.Threading.Mutex` when a
+race matters).
 
-### package.yml Configuration
+## Native (C) integration
+
+```amlang
+namespace Probe {
+    native class Greeter {
+        import Am.Lang
+        native fun greet(name: String): String
+        native static fun answer(): Int
+    }
+
+    class Main {
+        import Am.Lang
+
+        static fun main() {
+            var g = new Greeter()
+            g.greet("World").println()
+            Greeter.answer().toString().println()
+        }
+    }
+}
+```
+
+The implementation is a hand-written C file at
+`src/native-c/<platform>/<Namespace/Path>/<Class>.c`. Which platform folder
+counts comes from the package's platform chain (see `package.yml` below):
+with no `#implementationPlatforms` directive on the class, the file is sought
+at the chain's **base platform** — the oldest ancestor, `libc` in the example
+below — so for a class in namespace `Probe` it is
+`src/native-c/libc/Probe/Greeter.c`. Write it once there and every platform
+extending `libc` uses it. Function names are
+`<Namespace>_<Class>_<function>_0`, with the runtime's `function_result` ABI:
+
+```c
+#include <libc/core.h>
+#include <Probe/Greeter.h>
+#include <Am/Lang/String.h>
+
+function_result Probe_Greeter_greet_0(aobject * const this, aobject * name)
+{
+	function_result __result = { .has_return_value = true };
+	__result.return_value.value.object_value =
+		__create_string_constant("Hello from C", &Am_Lang_String);
+__exit: ;
+	return __result;
+}
+
+function_result Probe_Greeter_answer_0()
+{
+	function_result __result = { .has_return_value = true };
+	__result.return_value.value.int_value = 42;
+__exit: ;
+	return __result;
+}
+
+function_result Probe_Greeter__native_init_0(aobject * const this)
+{
+	return (function_result){ .has_return_value = false };
+}
+
+function_result Probe_Greeter__native_release_0(aobject * const this)
+{
+	return (function_result){ .has_return_value = false };
+}
+
+function_result Probe_Greeter__native_mark_children_0(aobject * const this)
+{
+	return (function_result){ .has_return_value = false };
+}
+```
+
+The three `__native_*` lifecycle hooks are required; empty bodies like these
+are fine when there is nothing to initialize, release or mark.
+
+- On the first build the compiler **scaffolds** `<Class>.generated.c` and
+  `<Class>.h` into `src/native-c/<platform>/...` (it never overwrites an
+  existing file). Fill in a copy named `<Class>.c` — that is the file that
+  counts as the implementation; the `.generated.c` stub is only a fallback.
+- **v1** chooses the platform's file like this: the search starts at the
+  deepest platform listed in the class's `#implementationPlatforms
+  "linux-x64", "child"` directive that lies in the target's `extends`
+  chain — or at the chain's base platform when there is no directive — and
+  walks from there toward the base; the nearest platform with a hand-written
+  `<Class>.c` wins, and when none has one the starting platform's own file
+  (or generated stub) is used. **V2** uses exactly one platform — the deepest
+  listed in the directive, else the base — with no ancestor walk: the file
+  must be in that folder or the link fails.
+- A `<Class>.c` left behind by an amlc older than 0.19 that is still an
+  untouched generated skeleton is **not** treated as an implementation by
+  **v1**: the compiler warns and uses the ancestor's real file instead
+  (#1327). Delete the old stub or fill it in.
+
+## Project layout and package.yml
+
+```
+my-project/
+├── package.yml
+├── Makefile
+├── src/
+│   └── am-lang/
+│       └── MyProject/
+│           └── App.aml
+├── tests/
+│   └── AppTest.aml
+└── src/native-c/
+    └── libc/
+        └── MyProject/
+            └── Greeter.c
+```
+
+A minimal `package.yml` (this is what `amlc new` scaffolds):
+
 ```yaml
 id: "my-project"
 version: "1.0.0"
 type: "application"
-
 dependencies:
   - id: am-lang-core
     realm: github
@@ -537,253 +695,79 @@ dependencies:
     url: https://github.com/anderskjeldsen/am-tests.git
 
 platforms:
-  - id: libc
+  - id: "libc"
     abstract: true
   - id: "linux-x64"
-    extends: libc
+    extends: "libc"
     gccCommand: "gcc"
-  - id: "linux-arm64"
-    extends: libc
-    gccCommand: "gcc"
-  - id: "amigaos"
-    gccCommand: "m68k-amigaos-gcc"
-  - id: "morphos"
-    gccCommand: "ppc-morphos-gcc"
 
 buildTargets:
   - id: "linux-x64"
     platform: "linux-x64"
-  - id: "linux-arm64"
-    platform: "linux-arm64"
-  - id: "linux-x64_docker"
-    platform: "linux-x64"
-    dockerBuild:
-      image: "gcc:14.2.0"
-      buildPath: "/usr/src/myapp"
-  - id: "linux-arm64v8_docker"
-    platform: "linux-arm64v8"
-    dockerBuild:
-      image: "arm64v8/gcc:14.2.0"
-      buildPath: "/usr/src/myapp"
-    dockerRun:
-      image: "arm64v8/ubuntu:24.04"
-      buildPath: "/usr/src/myapp"
-  - id: "morphos-ppc_docker_win"
-    platform: "morphos-ppc"
-    commands:
-      - "docker run --rm -v \"${build_dir}\":/work -e -i amigadev/crosstools:ppc-morphos make -f morphos-ppc.makefile -C /work all"
-  - id: "aros-x86-64_docker_win"
-    platform: "aros-x86-64"
-    commands:
-      - "docker run --rm -v \"${build_dir}\":/work -i amigadev/crosstools:x86_64-aros make aros-x86-64.makefile all"
-  - id: "amigaos"
-    platform: "amigaos"
-    dockerBuild:
-      image: "amiga-gcc"
-      buildPath: "/host"
 ```
 
-### Directory Structure
-```
-my-project/
-├── package.yml
-├── Makefile
-├── src/
-│   ├── am-lang/
-│   │   └── MyProject/
-│   │       ├── App.aml
-│   │       ├── models/
-│   │       │   └── User.aml
-│   │       └── utils/
-│   │           └── Helper.aml
-│   └── native/
-│       └── MyProject/
-│           └── FileSystem.c
-└── tests/
-    └── AppTest.aml
-```
+- Platforms form an `extends` chain (`linux-x64` extends the abstract `libc`);
+  native C files live under the platform's own folder.
+- A dependency can be `type: local` with `path:` (development), or a git repo.
+  `-lpp <dir>` on the command line overrides every dependency by package id
+  with the copy in `<dir>` — how the compiler's own worktrees build against
+  each other.
+- Build targets name a platform; extra keys exist (`dockerBuild`,
+  `checkedDivision`, `requiredStack`, `features`), but a fresh project only
+  has the targets its `package.yml` declares — do not invent target names
+  like `linux-x64_docker` or `macos`.
 
-## Build System
+## Compiler commands
 
-### Commands
-- `amlc new`: Create new project (interactive - prompts for project name)
-- `amlc build . -bt <target>`: Compile project for specific target (e.g., `amlc build . -bt linux-x64`)
-- `amlc run . -bt <target>`: Run the compiled application for specific target (e.g., `amlc run . -bt linux-x64`)
-- `amlc test . -bt <target> [-tests <test-pattern>]`: Run unit tests for specific target (optionally filter by test name pattern)
-- `amlc clean`: Clean build artifacts
+v1 (`java -jar amlc.jar ...`) and V2 (the self-hosted `app` binary) share the
+command shape but differ in details:
 
-### Detailed Command Usage
+| Command | v1 | V2 |
+|---|---|---|
+| new project | `amlc new <dir>` — **interactive**, prompts for name and namespace | `app new <dir> [-name id] [-dep id]` — non-interactive |
+| build | `amlc build . -bt <target>` → `builds/<target>/bin/app` | `app build . -bt <target>` → `builds-v2/bin/<platform>/app` |
+| run | `amlc run . -bt <target>` | `app run . -bt <target>` |
+| test | `amlc test . -bt <target>` → `test-builds/<target>/` | `app test . -bt <target>` |
+| clean | `amlc clean . -bt <target>` | `app clean .` (removes `builds-v2/`) |
 
-#### Building Projects
-```bash
-# Build for specific target
-amlc build . -bt linux-x64
+Common flags: `-bt <target>` (build target from package.yml), `-lpp <dir>`
+(local package override), `-debug` (source-level debugging, `-g -O0`),
+`-ftree-shake` (dead-code elimination). Output folders are named by the
+**target id** in v1 and by the **platform id** in V2 — they differ when a
+build target's id is not its platform's id. **Read the result lines, not the
+exit code**: older jars exit 0 on failure. Look for `Build complete` (v1) or
+`Done.` (V2) after a build, and `Final Results - Passed: N, Failed: 0` (v1)
+or `Tests passed: N, Tests failed: 0` (V2) after a test run.
 
-# Build all configured targets
-amlc build .
-```
+## Common gotchas
 
-#### Running Applications
-```bash
-# Run for default target (first configured build target)
-amlc run .
+1. `for (i = a to b)` **includes** `b`; `until` excludes it. Collections use
+   `each(list, x) { }` — there is no `for (x in list)`.
+2. `substring(start, length)` takes a **length**, not an end index, and `UInt`
+   arguments.
+3. `HashMap.get` **throws** on a missing key; check `containsKey` or use
+   `getOrNull` first.
+4. `0x1B` is 27 — hex literals take no suffix and `B` is a digit.
+5. `"a" + i` (String + Int) is a compile error; use a template or `toString()`.
+6. Comparing two different numeric types — `Int` with `Long`, `Int` with
+   `UInt` — is a compile error; convert one side with `as`. A fitting
+   literal takes the other operand's type.
+7. `;` is not a statement separator; one statement per line.
+8. There is no `Char` type — character literals are `UShort`.
+9. `const`, not `const val` / `const var` (the latter two are deprecated
+   spellings).
+10. Imports name namespaces and sit inside the class body.
+11. `Double`/`Float` code needs the `floatingPoint` feature enabled.
+12. Primitives have no `println()` — `i.toString().println()`.
+13. `throw new Exception(...)`, and the message is `e.message`, not
+    `e.getMessage()`.
+14. `StringBuilder.add(...)`, not `append(...)`; `toUpperCase()`, not
+    `toUpper()`; `indexOf(...) >= 0`, not `contains(...)`.
+15. A non-static `fun main()` is not an entry point.
 
-# Run for specific target
-amlc run . -bt linux-x64
+## Where to look next
 
-# Run with arguments
-amlc run . -bt linux-x64 -- arg1 arg2
-```
-
-#### Running Tests
-```bash
-# Run all tests for specific target
-amlc test . -bt linux-x64
-
-# Run tests matching a pattern
-amlc test . -bt linux-x64 -tests Calculator
-
-# Run specific test class
-amlc test . -bt linux-x64 -tests CalculatorTest
-
-# Run tests on macOS
-amlc test . -bt macos -tests TestPatternDemo
-```
-
-### Build Target Examples
-```bash
-# Build for Linux x64 (native)
-amlc build . -bt linux-x64
-
-# Build for Linux ARM64 (native on ARM64)
-amlc build . -bt linux-arm64
-
-# Build for Linux x64 using Docker
-amlc build . -bt linux-x64_docker
-
-# Build for Linux ARM64 using Docker (cross-compile)
-amlc build . -bt linux-arm64v8_docker
-
-# Build for MorphOS using Docker with custom commands
-amlc build . -bt morphos-ppc_docker_win
-
-# Build for AROS using Docker with custom commands
-amlc build . -bt aros-x86-64_docker_win
-
-# Build for AmigaOS using Docker
-amlc build . -bt amigaos
-```
-
-### Cross-Platform Compilation
-AmLang supports both native and cross-compilation depending on the build target:
-- **linux-x64**: Linux x86-64 (native compilation on Linux x64)
-- **linux-arm64**: Linux ARM64 (native compilation on ARM64 systems)  
-- **linux-x64_docker**: Linux x64 using Docker with GCC 14.2.0
-- **linux-arm64v8_docker**: Linux ARM64 using Docker (cross-compilation with separate run environment)
-- **morphos-ppc_docker_win**: MorphOS PowerPC using Docker with custom commands
-- **aros-x86-64_docker_win**: AROS x86-64 using Docker with custom commands
-- **amigaos**: AmigaOS m68k using Docker (cross-compilation)
-
-## Native Integration
-
-### Defining Native Functions
-```amlang
-native class DatabaseConnection {
-    native fun connect(connectionString: String): Bool
-    native fun execute(query: String): ResultSet
-    native fun close()
-}
-```
-
-### Implementing in C
-```c
-// DatabaseConnection.c
-function_result Example_DatabaseConnection_connect_0(aobject * const this, aobject * connectionString) {
-    function_result result = { .has_return_value = true };
-    // Implementation here
-    result.return_value.value.bool_value = true;
-    result.return_value.flags = PRIMITIVE_NULL;
-    return result;
-}
-```
-
-## Advanced Features
-
-### Annotations
-```amlang
-@UseMemoryPool
-class PerformanceCritical {
-    // This class will use memory pooling
-}
-```
-
-### Threading
-```amlang
-class Worker : Runnable {
-    override fun run() {
-        "Worker thread running".println()
-    }
-}
-
-// Usage
-var worker = new Worker()
-var thread = new Thread(worker)
-thread.start()
-```
-
-### Function References
-```amlang
-fun processData(data: String, processor: (String) -> String): String {
-    return processor(data)
-}
-
-// Usage
-var result = processData("hello", { s -> s.toUpper() })
-```
-
-## Best Practices
-
-1. **Use descriptive names**: `calculateTotalPrice()` instead of `calc()`
-2. **Prefer immutability**: Use `const val` when possible
-3. **Handle errors gracefully**: Always use try-catch for risky operations
-4. **Write tests**: Every public function should have corresponding tests
-5. **Use native classes wisely**: Only for system integration or performance-critical code
-6. **Leverage collections**: Use appropriate collection types for your data
-7. **Follow naming conventions**: 
-   - Classes: `PascalCase`
-   - Functions/variables: `camelCase`
-   - Constants: `UPPER_SNAKE_CASE`
-
-## Common Gotchas
-
-1. **Null safety**: AmLang is null-safe by default. Use `?` for nullable types
-2. **String immutability**: Strings are immutable; use StringBuilder for concatenation
-3. **Native function signatures**: Must match exactly between AmLang and C implementations
-4. **Mock limitations**: Mocks only work within the scope they're declared
-5. **Collection generics**: Always specify generic types for type safety
-
-## IDE Support
-
-AmLang works well with:
-- **VS Code**: Syntax highlighting and basic completion
-- **IntelliJ IDEA**: Advanced features with plugin
-- **Vim/Neovim**: Syntax highlighting available
-
-## Debugging
-
-### Compile-time debugging
-```amlang
-#if DEBUG
-"Debug mode active".println()
-#endif
-```
-
-### Runtime debugging
-```amlang
-import Am.Lang.Diagnostics.Debug
-
-Debug.print("Variable value: ${myVariable}")
-Debug.assert(condition, "Assertion message")
-```
-
-This guide should help AI assistants understand AmLang's capabilities and provide accurate code suggestions. For the most up-to-date information, refer to the official AmLang documentation.
+- `docs/` in the compiler repository: syntax grammar, keywords, type system,
+  classes, functions, native integration, compiler usage, structs.
+- `am-lang-core/src/am-lang/Am/` — the standard library source; the doc
+  comments on `List`, `HashMap`, `String`, `Thread` and friends are accurate.
