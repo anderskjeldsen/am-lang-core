@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover generic extensions on concrete generic receivers** (2026-12-20, Redmine #1412). The Linux x64 tests check explicit and inferred arguments on a specialized receiver, including a same-named type parameter, reordered parameters and a nullable struct result.
+
 - **Exercise grouped storage through calls and indices** (2026-12-20, Redmine #1414). The Linux x64 tests cover a grouped local, a property on a returned object, an indexed receiver, a nested group and a compound array update.
 
 - **Check generic method shadowing in calls and closures** (2026-12-20, Redmine #1412). The Linux x64 tests exercise this, field, parameter, local and call-result receivers, plus a callback receiver in a nested lambda.

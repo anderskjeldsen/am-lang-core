@@ -1,0 +1,28 @@
+namespace Tests {
+    struct ExtensionScopePoint { var n: Int }
+    class ExtensionScopeBox<T>(var item: T) {}
+
+    class ExtensionScopeFunctions {
+        import Am.Lang
+        ext fun extRead<U,T>(h: ExtensionScopeBox<T>, value: U): T { return h.item }
+        ext fun extEcho<U>(h: ExtensionScopeBox<Int>, value: U): U { return value }
+        ext fun extShadow<T>(h: ExtensionScopeBox<Int>, value: T): T { return value }
+    }
+
+    class ExtensionMethodScopeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test concreteReceiverLeavesExtensionTypeParametersFree() {
+            var h = new ExtensionScopeBox<Int>(2)
+            Assert.assertEquals("explicit", h.extEcho<String>("explicit"))
+            Assert.assertEquals("inferred", h.extEcho("inferred"))
+            Assert.assertEquals("shadowed", h.extShadow<String>("shadowed"))
+            Assert.assertEquals("another", h.extShadow("another"))
+            Assert.assertEquals(2, h.extRead("ignored"))
+            var missing = h.extShadow<ExtensionScopePoint?>(null)
+            Assert.assertTrue(missing == null)
+            Assert.assertEquals(2, h.item)
+        }
+    }
+}
