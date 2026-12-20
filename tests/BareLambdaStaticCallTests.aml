@@ -1,0 +1,42 @@
+namespace Tests {
+    class BareLambdaStaticBase {
+        import Am.Lang
+
+        static fun inherited(): Int { return 4 }
+    }
+
+    class BareLambdaStaticHost : BareLambdaStaticBase {
+        import Am.Lang
+
+        static fun own(): Int { return 7 }
+
+        static fun fromLambda(): Int {
+            var call: () => Int = () => own()
+            return call()
+        }
+
+        static fun fromNestedLambda(): Int {
+            var outer: () => Int = () => {
+                var inner: () => Int = () => inherited()
+                return inner()
+            }
+            return outer()
+        }
+
+        static fun fromShadowingLocal(): Int {
+            var own: () => Int = () => 9
+            var call: () => Int = () => own()
+            return call()
+        }
+    }
+
+    class BareLambdaStaticCallTests {
+        import Am.Tests
+
+        test bareCallsResolveAgainstTheLexicalClass() {
+            Assert.assertEquals(7, BareLambdaStaticHost.fromLambda())
+            Assert.assertEquals(4, BareLambdaStaticHost.fromNestedLambda())
+            Assert.assertEquals(9, BareLambdaStaticHost.fromShadowingLocal())
+        }
+    }
+}
