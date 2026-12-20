@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise exact extension overload selection.** (2026-12-20, Redmine #1329). The runtime test checks an exact argument and explicit casts on both the receiver and an argument.
+
 - **Check nullable struct literal fallbacks** (2026-12-20, Redmine #1419). The runtime test reads fields after coalescing a missing local, a call result, a captured value and a present struct.
 
 - **Exercise nested array literals and row ownership** (2026-12-20, Redmine #1417, #1421). The runtime tests cover repeated indexing through rows from calls, locals, fields, parameters, captures, conditionals and array slots, inferred nullable elements and live allocation counts after row replacement.
