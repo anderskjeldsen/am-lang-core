@@ -139,6 +139,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Wait for raw Threads at exit before the cleanup** (2026-12-20, Redmine #1446). A raw Thread still running when main returned crashed the exit: the cleanup behind `__dereference_static_properties` freed and NULLed the process-global string constants while the worker was still reading them (ASan: heap-use-after-free in the worker's `String.length`, freed by main's `__deallocate_object`; plain builds: SEGV on the NULLed constant). TaskScheduler's runners are joined by its `#runOnExit` stopAll hook; raw threads had no join. The runtime now waits, in `__dereference_static_properties` and `__amlc_release_heap` on the main isolate, for every worker's last runtime action (`__amlc_isolate_count` back to 1) before the cleanup — both compilers' startups call the dereference at exit after the `#runOnExit` hooks, and v1's out-of-memory emergency path reaches the release heap. The wait is on the isolate count, not the live-isolate list, so a worker created but not yet entered cannot race it. A worker that never returns holds the exit, the same price stopAll already pays. Verified with ASan probes under v1 and V2 (pre-fix: SEGV/heap-use-after-free; post-fix: the worker finishes, exit 0, ASan clean, repeated runs) and by the V2 suite's ExitJoinTest, which builds and runs a non-joined hammering worker.
+
 - **Exercise concrete nullable primitive arrays** (2026-12-20, Redmine #1421). Runtime coverage checks zero and false, null initialization and reassignment, and passing nullable elements through a typed array parameter.
 
 - **Cover stored null-operator results in string templates** (2026-12-20, Redmine #1419). Runtime tests exercise nullable primitive and reference operands, indexed operands and nullable fallbacks.
