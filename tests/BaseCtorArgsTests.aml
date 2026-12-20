@@ -67,4 +67,57 @@ namespace Tests {
             Assert.assertEquals(0, g.m.getSize())
         }
     }
+
+    class LargeBaseCtorArgs(var first: String, var second: String) {
+        import Am.Lang
+    }
+
+    class LargeBaseCtorDerived : LargeBaseCtorArgs(
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word(),
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word()
+    ) {}
+
+    class LargeBaseCtorArgsTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun word(): String { return "x" }
+
+        test largeBaseConstructorArgumentsKeepIndependentTemporaries() {
+            var derived = new LargeBaseCtorDerived()
+            Assert.assertEquals("xxxxxxxxxxxxxxxx", derived.first)
+            Assert.assertEquals("xx", derived.second)
+        }
+    }
+
+    class GuardedThrowInInit(var fail: Bool) {
+        import Am.Lang
+
+        init {
+            if (fail) { throw new Exception("init failed") }
+        }
+    }
+
+    class GuardedThrowInInitTests {
+        import Am.Lang
+        import Am.Tests
+
+        test constructorPropagatesGuardedThrow() {
+            new GuardedThrowInInit(false)
+            var message = ""
+            try {
+                new GuardedThrowInInit(true)
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("init failed", message)
+        }
+    }
 }
