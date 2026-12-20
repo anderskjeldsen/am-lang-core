@@ -35,10 +35,8 @@ namespace Tests {
 
     // Redmine #193: array literals with non-constant elements (locals, parameters,
     // calls, enum values, string concatenation, objects, null), typed from the
-    // declared type, the parameter or return type, or the elements. Nested
-    // literals (arrays of arrays) and nullable primitive elements (Int?[]) are
-    // v1-only for now and tested in examples/array-literals-v1, since v2 has
-    // neither arrays of arrays nor Int?[].
+    // declared type, the parameter or return type, or the elements. See
+    // NestedLiteralTests for nested rows and inferred nullable elements.
     class ArrayLiteralTests {
         import Am.Lang
         import Am.Lang.Diagnostics
