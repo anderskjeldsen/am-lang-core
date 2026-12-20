@@ -118,6 +118,18 @@ namespace Tests {
             Assert.assertTrue(boxed == 5000000003L)
         }
 
+        test shiftCountsAndCompoundLiterals() {
+            var n: UInt = 7UI
+            var count: Int = 1
+            n += 1
+            n <<= count
+            Assert.assertEquals(16UI, n)
+            count >>= 1UI
+            Assert.assertEquals(0, count)
+            Assert.assertEquals(8UI, n >> 1)
+            Assert.assertEquals(2, 1 << 1UI)
+        }
+
         test sameWidthKeepsItsType() {
             var a: Int = 1
             var b: Int = 2

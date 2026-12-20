@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Apply the same-width signedness rule to arithmetic and bitwise compound assignments** (2026-12-20, Redmine #602). A fitting literal adapts to the destination. Shift counts can have either signedness, including in <<= and >>=. Covered by mixed-operand diagnostics and the shared shift update test.
+
 - **Exercise unfilled array slots in non-null contexts** (2026-12-20, Redmine #1438). UnwrittenSlotTests checks the catchable messages and source lines in both compilers, including interpolation, captures and stores into other arrays.
 
 - **Keep NUL bytes when copying a string constant** (2026-12-20, Redmine #503). The native isolate copy uses the counted constructor so copying a constant has the same byte semantics as copying a computed string.
