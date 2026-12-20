@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Keep NUL bytes when copying a string constant** (2026-12-20, Redmine #503). The native isolate copy uses the counted constructor so copying a constant has the same byte semantics as copying a computed string.
+
 - **Cover safe-access type tests in string templates** (2026-12-20, Redmine #1411). The shared regression checks the Boolean string on both the null and non-null paths.
 
 - **Exercise literal adaptation and wider arithmetic result types** (2026-12-20, Redmine #602). Shared tests check overload selection and Any boxing for arithmetic chains.

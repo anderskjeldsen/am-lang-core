@@ -644,7 +644,7 @@ aobject * Am_Lang_String__native_copy_0(aobject * const src, void * const copy_c
 		return NULL;
 	}
 	if (h->is_string_constant) {
-		return __create_string_constant(h->string_value, src->class_ptr);
+		return __create_sized_string_constant(h->string_value, h->length, src->class_ptr);
 	}
 	aobject * const dst = __allocate_object_with_extra_size(src->class_ptr, sizeof(string_holder) + h->length + 1);
 	if (dst == NULL) {
