@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Exercise parent dispatch through a captured receiver** (2026-12-20, Redmine #1229). Shared regression tests cover nested lambda calls, generic arguments and a parent method used as a statement.
+
 - **Cover declared array read types and both allocation forms** (2026-12-20, Redmine #1438). The shared tests exercise reference and nested array reads, and the shutdown fixture injects allocation failures into both array creation forms.
 
 - **Preserve embedded NUL bytes in generated string constants** (2026-12-20, Redmine #503). Both compilers can provide the constant length to the runtime. StringConstantTest checks the emitted bytes of a literal with two NUL characters.
