@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise shift assignments on indexed and nullable storage.** (2026-12-20, Redmine #1181 and #555). The runtime test covers both directions, a right-hand expression, and single evaluation of each index.
+
 - **Exercise exact extension overload selection.** (2026-12-20, Redmine #1329). The runtime test checks an exact argument and explicit casts on both the receiver and an argument.
 
 - **Check nullable struct literal fallbacks** (2026-12-20, Redmine #1419). The runtime test reads fields after coalescing a missing local, a call result, a captured value and a present struct.
