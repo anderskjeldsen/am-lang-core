@@ -104,11 +104,10 @@ function_result Am_Lang_String_print_0(aobject * const this)
 		// fwrite of the known length, not printf("%s"): libnix (the
 		// AmigaOS -noixemul libc) caps a %s conversion at 32767 bytes,
 		// so a long string -- a JSON reply a tool prints for its caller
-		// -- came out truncated at exactly that size. (holder->length
-		// counts characters, not bytes, so measure the NUL-terminated
-		// buffer.) Also never trips over a '%' in the text.
+		// -- came out truncated at exactly that size. The stored UTF-8
+		// byte length also preserves embedded NULs.
 		if (holder->string_value != NULL) {
-			size_t n = strlen(holder->string_value);
+			size_t n = holder->length;
 			if (n > 0 && !__amlc_stdout_held_write(holder->string_value, n)) {
 				fwrite(holder->string_value, 1, n, stdout);
 			}

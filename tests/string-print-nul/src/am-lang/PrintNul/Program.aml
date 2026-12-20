@@ -1,0 +1,10 @@
+namespace PrintNul {
+    class Program {
+        import Am.Lang
+
+        static fun main() {
+            "é\0å".print()
+            "a\0b".println()
+        }
+    }
+}
