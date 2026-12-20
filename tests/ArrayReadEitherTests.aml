@@ -1,0 +1,16 @@
+namespace Tests {
+    class ArrayReadEitherTests {
+        import Am.Lang
+        import Am.Tests
+
+        test eitherUsesArrayReadChainResult() {
+            var strings: String[] = ["abc"]
+            var result = either(strings[0].getLength().toString(), "missing")
+            Assert.assertEquals(1, result.getLength())
+            Assert.assertEquals("3", result)
+            var uninitialized = new String[1]
+            var fallback: String = either(uninitialized[0].getLength().toString(), "missing")
+            Assert.assertEquals(7, fallback.getLength())
+        }
+    }
+}
