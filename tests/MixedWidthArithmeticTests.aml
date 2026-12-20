@@ -20,6 +20,8 @@ namespace Tests {
 
         static fun count(): Long { return 1488L }
 
+        static var small: Int = 2
+
         test longPlusIntIsLong() {
             var l: Long = 5000000000L
             var i: Int = 1
@@ -94,6 +96,38 @@ namespace Tests {
             Assert.assertEquals(i + b, 1489)
             var x: Any = i + 1
             Assert.assertTrue(x == (1489))
+        }
+
+        test sameWidthLiteralsAdaptToTheOtherOperand() {
+            var u: UInt = 8
+            Assert.assertEquals("UInt", kind(u + 1))
+            Assert.assertEquals("UInt", kind(1 + u))
+            Assert.assertEquals(9UI, 1 + u)
+            Assert.assertEquals(7UI, u - 1)
+            var b: Byte = 2
+            Assert.assertEquals("Byte", kind(3UB + b))
+        }
+
+        test groupedCallsAndPropertiesKeepTheWiderType() {
+            var i: Int = 1
+            var l: Long = 5000000000L
+            Assert.assertEquals("Long", kind(i + (i + l)))
+            var sum = MixedWidthArithmeticTests.small + count()
+            Assert.assertEquals("Long", kind(sum))
+            var boxed: Any = MixedWidthArithmeticTests.small + (i + l)
+            Assert.assertTrue(boxed == 5000000003L)
+        }
+
+        test shiftCountsAndCompoundLiterals() {
+            var n: UInt = 7UI
+            var count: Int = 1
+            n += 1
+            n <<= count
+            Assert.assertEquals(16UI, n)
+            count >>= 1UI
+            Assert.assertEquals(0, count)
+            Assert.assertEquals(8UI, n >> 1)
+            Assert.assertEquals(2, 1 << 1UI)
         }
 
         test sameWidthKeepsItsType() {

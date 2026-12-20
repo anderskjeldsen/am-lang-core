@@ -243,6 +243,14 @@ namespace OomShutdown {
                     "allocated ${i}".println()
                 }
                 "main: not reached".println()
+            } else if (mode == "array-literal") {
+                Arc.failAllocationsAfter(0, false)
+                var values: Int[] = [42]
+                "array literal: not reached".println()
+            } else if (mode == "array-new") {
+                Arc.failAllocationsAfter(0, false)
+                var values = new Int[1]
+                "new array: not reached".println()
             } else if (mode == "worker" || mode == "busy") {
                 var sleeper = Program.start(new Sleeper(), "sleeper")
                 var receiver = Program.start(new Receiver(), "receiver")

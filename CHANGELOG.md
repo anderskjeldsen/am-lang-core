@@ -137,6 +137,22 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Apply the same-width signedness rule to arithmetic and bitwise compound assignments** (2026-12-20, Redmine #602). A fitting literal adapts to the destination. Shift counts can have either signedness, including in <<= and >>=. Covered by mixed-operand diagnostics and the shared shift update test.
+
+- **Exercise unfilled array slots in non-null contexts** (2026-12-20, Redmine #1438). UnwrittenSlotTests checks the catchable messages and source lines in both compilers, including interpolation, captures and stores into other arrays.
+
+- **Keep NUL bytes when copying a string constant** (2026-12-20, Redmine #503). The native isolate copy uses the counted constructor so copying a constant has the same byte semantics as copying a computed string.
+
+- **Cover safe-access type tests in string templates** (2026-12-20, Redmine #1411). The shared regression checks the Boolean string on both the null and non-null paths.
+
+- **Exercise literal adaptation and wider arithmetic result types** (2026-12-20, Redmine #602). Shared tests check overload selection and Any boxing for arithmetic chains.
+
+- **Exercise parent dispatch through a captured receiver** (2026-12-20, Redmine #1229). Shared regression tests cover nested lambda calls, generic arguments and a parent method used as a statement.
+
+- **Cover declared array read types and both allocation forms** (2026-12-20, Redmine #1438). The shared tests exercise reference and nested array reads, and the shutdown fixture injects allocation failures into both array creation forms.
+
+- **Preserve embedded NUL bytes in generated string constants** (2026-12-20, Redmine #503). Both compilers can provide the constant length to the runtime. StringConstantTest checks the emitted bytes of a literal with two NUL characters.
+
 - **Exercise concrete nullable primitive arrays** (2026-12-20, Redmine #1421). Runtime coverage checks zero and false, null initialization and reassignment, and passing nullable elements through a typed array parameter.
 
 - **Cover stored null-operator results in string templates** (2026-12-20, Redmine #1419). Runtime tests exercise nullable primitive and reference operands, indexed operands and nullable fallbacks.
