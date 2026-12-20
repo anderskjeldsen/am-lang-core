@@ -44,6 +44,8 @@ CASES=(
     "main yes yes|Out of memory allocating|main: not reached"
     "main-sticky no no|Out of memory during shutdown|main: not reached"
     "shutdown yes no|Out of memory during shutdown: skipping|not reached"
+    "array-literal yes yes|Out of memory allocating|not reached"
+    "array-new yes yes|Out of memory allocating|not reached"
     "worker yes yes|on thread 'oomer'|not reached"
     "worker-main-receive yes yes|on thread 'oomer'|not reached"
     "worker-main-busy yes yes|on thread 'oomer'|not reached"

@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Cover declared array read types and both allocation forms** (2026-12-20, Redmine #1438). The shared tests exercise reference and nested array reads, and the shutdown fixture injects allocation failures into both array creation forms.
+
 - **Preserve embedded NUL bytes in generated string constants** (2026-12-20, Redmine #503). Both compilers can provide the constant length to the runtime. StringConstantTest checks the emitted bytes of a literal with two NUL characters.
 
 - **Exercise concrete nullable primitive arrays** (2026-12-20, Redmine #1421). Runtime coverage checks zero and false, null initialization and reassignment, and passing nullable elements through a typed array parameter.

@@ -154,6 +154,16 @@ namespace Tests {
             Assert.assertEquals(5L, ArrayLiteralTests.sumLong(arr))
         }
 
+        test arrayReadsKeepTheirDeclaredType() {
+            var names: String[] = ["one"]
+            var nested: Array<Array<String>> = [names]
+            var optional: String?[] = ["two", null]
+            var ints: Int[] = [3]
+            Assert.assertEquals("one/one/3", "${names[0]}/${nested[0][0]}/${ints[0]}")
+            Assert.assertEquals("two", optional[0] ?? "missing")
+            Assert.assertEquals("missing", optional[1] ?? "missing")
+        }
+
         test nullableElements() {
             var s: String? = null
             var arr = ["x", s]
