@@ -1,4 +1,6 @@
 namespace Tests {
+    struct FallbackPoint { var x: Int }
+
     class StoredNonNullResultTests {
         import Am.Lang
         import Am.Tests
@@ -6,6 +8,24 @@ namespace Tests {
         static fun number(): Int? { return 9 }
         static fun word(): String? { return "word" }
         static fun array<T>(): T?[] { return new T?[1] }
+
+        static fun missingPoint(): FallbackPoint? { return null }
+
+        test structLiteralFallbackUsesUnderlyingValueType() {
+            var missing: FallbackPoint? = null
+            var local = missing ?? { x: 21 }
+            var call = StoredNonNullResultTests.missingPoint() ?? { x: 32 }
+            var present: FallbackPoint? = { x: 35 }
+            var kept = present ?? { x: 36 }
+            Assert.assertEquals(21, local.x)
+            Assert.assertEquals(32, call.x)
+            Assert.assertEquals(35, kept.x)
+            var f = () => {
+                var captured = missing ?? { x: 34 }
+                Assert.assertEquals(34, captured.x)
+            }
+            f()
+        }
 
         test storedNullablePrimitiveOperatorsProduceNonNullLocals() {
             var missing: Int? = null
