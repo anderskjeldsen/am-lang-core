@@ -55,7 +55,7 @@ namespace Probe {
             var count: Int? = null       // nullable: any type takes `?`, objects included
             var label = count ?? 0       // fallback when null
             count = 7
-            var forced = count!!         // asserts non-null; throws NullAssertionError when null
+            var forced = count!!         // asserts non-null; on null throws an Exception (see below)
 
             "${name} ${age} ${MAX_SIZE}".println()
             label.toString().println()   // 0
@@ -398,18 +398,26 @@ namespace Probe {
 ```
 
 Core exception classes live in `Am.Lang`: `Exception(var message: String)`,
-`ArithmeticException`, `NullReferenceException`, `IndexOutOfBoundsException`,
-`KeyNotFoundException`, `NullAssertionError`.
+`ArithmeticException(message: String)`, `NullReferenceException()`,
+`IndexOutOfBoundsException(index: Int, length: UInt)`,
+`KeyNotFoundException(key: String)` and `OutOfMemoryException()`. There is no
+`NullAssertionError` class: a failed `!!` throws a plain `Exception` whose
+message starts with `NullAssertionError:` — catch `Exception`, not a class
+named `NullAssertionError` (a `catch (e: NullAssertionError)` does not
+compile).
 
 ## Null safety and numeric comparisons
 
 - Any type takes `?`: `Int?`, `String?`, `Person?`, `Point?` (struct). Use
   `?.` (safe call), `??` (fallback), `!!` (assert, throws on null).
-- Comparing different numeric types is a **compile error** (#1174):
-  `var i: Int = 5; var l: Long = 5L; i == l` fails with "Can't compare Int
-  with Long: convert one side". Write `i == (l as Int)` or `(i as Long) == l`.
-- Signed vs unsigned comparison wraps as in C and warns; convert one side
-  with `as`.
+- Comparing two values of different numeric types is a **compile error**
+  (#1174), signed with unsigned included. With `var i: Int = 5` and
+  `var l: Long = 5L` (each statement on its own line), `i == l` fails with
+  "Can't compare Int with Long: convert one side" — write `i == (l as Int)`
+  or `(i as Long) == l`. An `Int` compared with a `UInt` fails the same way
+  ("Can't compare Int with UInt: convert one side, e.g. i as UInt"); there
+  is no C-style wrap or warning. A fitting integer literal takes the other
+  operand's type, so `u < 10` with `u: UInt` compares as UInt.
 
 ## Structs (value types)
 
@@ -581,8 +589,13 @@ namespace Probe {
 ```
 
 The implementation is a hand-written C file at
-`src/native-c/<platform>/<Namespace/Path>/<Class>.c` (for a class in namespace
-`Probe`: `src/native-c/linux-x64/Probe/Greeter.c`). Function names are
+`src/native-c/<platform>/<Namespace/Path>/<Class>.c`. Which platform folder
+counts comes from the package's platform chain (see `package.yml` below):
+with no `#implementationPlatforms` directive on the class, the file is sought
+at the chain's **base platform** — the oldest ancestor, `libc` in the example
+below — so for a class in namespace `Probe` it is
+`src/native-c/libc/Probe/Greeter.c`. Write it once there and every platform
+extending `libc` uses it. Function names are
 `<Namespace>_<Class>_<function>_0`, with the runtime's `function_result` ABI:
 
 ```c
@@ -630,14 +643,19 @@ are fine when there is nothing to initialize, release or mark.
   `<Class>.h` into `src/native-c/<platform>/...` (it never overwrites an
   existing file). Fill in a copy named `<Class>.c` — that is the file that
   counts as the implementation; the `.generated.c` stub is only a fallback.
-- Which platform's file is used is decided from the target platform's
-  `extends` chain plus the class's `#implementationPlatforms "linux-x64",
-  "child"` directive: the nearest platform at or above the selected one with
-  a hand-written `<Class>.c` wins.
+- **v1** chooses the platform's file like this: the search starts at the
+  deepest platform listed in the class's `#implementationPlatforms
+  "linux-x64", "child"` directive that lies in the target's `extends`
+  chain — or at the chain's base platform when there is no directive — and
+  walks from there toward the base; the nearest platform with a hand-written
+  `<Class>.c` wins, and when none has one the starting platform's own file
+  (or generated stub) is used. **V2** uses exactly one platform — the deepest
+  listed in the directive, else the base — with no ancestor walk: the file
+  must be in that folder or the link fails.
 - A `<Class>.c` left behind by an amlc older than 0.19 that is still an
-  untouched generated skeleton is **not** treated as an implementation: the
-  compiler warns and uses the ancestor's real file instead (#1327). Delete
-  the old stub or fill it in.
+  untouched generated skeleton is **not** treated as an implementation by
+  **v1**: the compiler warns and uses the ancestor's real file instead
+  (#1327). Delete the old stub or fill it in.
 
 ## Project layout and package.yml
 
@@ -652,7 +670,7 @@ my-project/
 ├── tests/
 │   └── AppTest.aml
 └── src/native-c/
-    └── linux-x64/
+    └── libc/
         └── MyProject/
             └── Greeter.c
 ```
@@ -707,16 +725,19 @@ command shape but differ in details:
 | Command | v1 | V2 |
 |---|---|---|
 | new project | `amlc new <dir>` — **interactive**, prompts for name and namespace | `app new <dir> [-name id] [-dep id]` — non-interactive |
-| build | `amlc build . -bt <target>` → `builds/<target>/` | `app build . -bt <target>` → `builds-v2/<target>/` |
+| build | `amlc build . -bt <target>` → `builds/<target>/bin/app` | `app build . -bt <target>` → `builds-v2/bin/<platform>/app` |
 | run | `amlc run . -bt <target>` | `app run . -bt <target>` |
 | test | `amlc test . -bt <target>` → `test-builds/<target>/` | `app test . -bt <target>` |
 | clean | `amlc clean . -bt <target>` | `app clean .` (removes `builds-v2/`) |
 
 Common flags: `-bt <target>` (build target from package.yml), `-lpp <dir>`
 (local package override), `-debug` (source-level debugging, `-g -O0`),
-`-ftree-shake` (dead-code elimination). **Read the result lines, not the exit
-code**: older jars exit 0 on failure. Look for `Build complete`,
-`Final Results - Passed: N, Failed: 0` or `Tests passed: N, Tests failed: 0`.
+`-ftree-shake` (dead-code elimination). Output folders are named by the
+**target id** in v1 and by the **platform id** in V2 — they differ when a
+build target's id is not its platform's id. **Read the result lines, not the
+exit code**: older jars exit 0 on failure. Look for `Build complete` (v1) or
+`Done.` (V2) after a build, and `Final Results - Passed: N, Failed: 0` (v1)
+or `Tests passed: N, Tests failed: 0` (V2) after a test run.
 
 ## Common gotchas
 
@@ -728,8 +749,9 @@ code**: older jars exit 0 on failure. Look for `Build complete`,
    `getOrNull` first.
 4. `0x1B` is 27 — hex literals take no suffix and `B` is a digit.
 5. `"a" + i` (String + Int) is a compile error; use a template or `toString()`.
-6. Comparing `Int` with `Long` (or any two different numeric types) is a
-   compile error; convert one side with `as`.
+6. Comparing two different numeric types — `Int` with `Long`, `Int` with
+   `UInt` — is a compile error; convert one side with `as`. A fitting
+   literal takes the other operand's type.
 7. `;` is not a statement separator; one statement per line.
 8. There is no `Char` type — character literals are `UShort`.
 9. `const`, not `const val` / `const var` (the latter two are deprecated
