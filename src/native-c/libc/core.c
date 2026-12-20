@@ -291,7 +291,10 @@ sweep_result __sweep_object(aobject * const obj) {
 //            obj->marked = false;
 //            printf("Don't sweep marked object %s, m: %d, rc: %d\n", obj->class_ptr->name, obj->marked, obj->reference_count);
         } else {
-            if (obj->reference_count == 0 && !obj->pending_deallocation) {
+            // release_queued: stacked on the #1448 work list by a cascade
+            // in progress — a GC inside a release hook must not free one
+            // out from under that list; the drain frees it.
+            if (obj->reference_count == 0 && !obj->pending_deallocation && !obj->release_queued) {
                 #ifdef DEBUG
                 #ifdef CONDLOG 
                 if (__conditional_logging_on) {
@@ -993,10 +996,46 @@ void __deallocate_detached_object(aobject * const __obj) {
     __amlc_free_object(__obj);
 }
 
-void __deallocate_object(aobject * const __obj) {
+// #1448: the bounded-stack cascade machinery, defined after
+// __deallocate_object, which drives it. noinline keeps them out of
+// __deallocate_object: inlined, they bloat its frame and push the plain
+// death path onto more cache lines, and the plain path must stay as cheap
+// as it was.
+static void __amlc_release_push(aisolate * const __iso, aobject * const __obj) __attribute__((noinline));
+static void __amlc_release_drain(aisolate * const __iso) __attribute__((noinline));
+// The non-plain teardown, called after the pending check. Returns the
+// isolate for the caller's tail (one TLS read here; the push check above
+// scoped its own). The death cascade used to recurse — __deallocate_object
+// → __detach_object → __amlc_drop_edges → __decrease_property_reference_count
+// → __deallocate_object — one C frame set per graph level, so releasing a
+// chain deeper than roughly 25-50k objects overflowed the C stack (exit
+// 139) under v1 and V2 alike, mid-run and at exit. A death triggered while
+// a cascade drains stacks on the isolate's work list instead (the push
+// check in __deallocate_object), and the outermost death drains the list
+// in a loop here (the mark_stack pattern, #447), bounding the C stack
+// whatever the graph depth.
+static aisolate * __amlc_cascade_finish(aobject * const __obj) __attribute__((noinline));
+
+__attribute__((aligned(64))) void __deallocate_object(aobject * const __obj) {
     __amlc_watch_probe("deallocate",
         (__obj != NULL && __obj->class_ptr != NULL) ? __obj->class_ptr->name : NULL,
         __builtin_return_address(0));
+
+    // #1448 push check, BEFORE the counters below: a non-plain death
+    // triggered while a cascade drains stacks on the isolate's work list
+    // and returns here touching no counter — the drain's own call re-enters
+    // and runs them exactly once (they used to run at the top, so a stacked
+    // death decremented `instances(Class)` twice). The isolate stays
+    // block-scoped so the plain path below keeps its baseline registers.
+    aclass * const __cls = __obj->class_ptr;
+    bool const __plain = __cls->release == NULL && __cls->object_property_count == 0 && __cls->statics->type == class;
+    if (!__plain && !__obj->pending_deallocation) {
+        aisolate * const __ciso = __amlc_isolate();
+        if (__ciso->release_draining && __obj != __ciso->release_draining_obj) {
+            __amlc_release_push(__ciso, __obj);
+            return;   // stacked; the drain finishes it
+        }
+    }
 
     #ifdef TRACKOBJECTS
     // Balance the increment in __allocate_object_with_extra_size so the
@@ -1035,11 +1074,15 @@ void __deallocate_object(aobject * const __obj) {
 
     // A plain class with no release hook and no object-typed slot has
     // nothing to detach: skip the call (and its class-metadata loads).
-    aclass * const __cls = __obj->class_ptr;
-    if (__cls->release == NULL && __cls->object_property_count == 0 && __cls->statics->type == class) {
+    // Plain deaths never join the #1448 work list either — their teardown
+    // drops no edge and runs no hook, so they cannot recurse — and they
+    // pay nothing for the cascade machinery beyond the check above.
+    aisolate * __iso;
+    if (__plain) {
         __obj->pending_deallocation = true;
+        __iso = __amlc_isolate();
     } else {
-        __detach_object(__obj);
+        __iso = __amlc_cascade_finish(__obj);
     }
 
     #ifdef DEBUG
@@ -1052,7 +1095,6 @@ void __deallocate_object(aobject * const __obj) {
     #endif
     #endif
 
-    aisolate * const __iso = __amlc_isolate();
     __iso->allocation_count--;
 
     #if defined(DEBUG) || defined(TRACKOBJECTS)
@@ -1079,6 +1121,93 @@ void __deallocate_object(aobject * const __obj) {
     #endif
     #endif
 
+}
+
+// #1448: the non-plain teardown, out of line so __deallocate_object stays
+// compact (see the forward declaration). Reached only after the push check
+// and the pending check, so a drain in progress here means this object is
+// the drain's current one (release_draining_obj) — anything else stacked
+// and returned already.
+static aisolate * __amlc_cascade_finish(aobject * const __obj) {
+    aisolate * const __iso = __amlc_isolate();
+    if (__iso->release_draining) {
+        // The drain loop is tearing down this very object.
+        __detach_object(__obj);
+        return __iso;
+    }
+    // The outermost death of a cascade: mark the drain, tear this object
+    // down (every death its detach triggers stacks), then drain the work
+    // list in a loop before the caller's tail.
+    __iso->release_draining = true;
+    __detach_object(__obj);
+    __amlc_release_drain(__iso);
+    __iso->release_draining = false;
+    return __iso;
+}
+
+// #1448: stack a death triggered while a cascade drains, instead of
+// recursing into it. Mirrors __mark_object's mark_stack growth. Only
+// non-plain objects are ever stacked (plain deaths never reach the cascade
+// branch of __deallocate_object), so the drain runs their full teardown
+// through __deallocate_object itself.
+static void __amlc_release_push(aisolate * const __iso, aobject * const __obj) {
+    if (__obj->release_queued) return;   // already stacked; the drain re-checks its counts
+    if (__iso->release_count == __iso->release_capacity) {
+        unsigned int const ncap = __iso->release_capacity == 0 ? 256 : __iso->release_capacity * 2;
+        aobject ** const nstack = (aobject **) realloc(__iso->release_stack, sizeof(aobject *) * ncap);
+        if (nstack == NULL) {
+            // No memory to grow the work list: run this death now through
+            // the drain's own entry rather than recursing deeper. Under
+            // sustained allocation failure this degrades towards the old
+            // recursion only as far as realloc keeps failing.
+            aobject * const __saved = __iso->release_draining_obj;
+            __iso->release_draining_obj = __obj;
+            __deallocate_object(__obj);
+            __iso->release_draining_obj = __saved;
+            return;
+        }
+        __iso->release_stack = nstack;
+        __iso->release_capacity = ncap;
+    }
+    __obj->release_queued = true;
+    __iso->release_stack[__iso->release_count++] = __obj;
+}
+
+// #1448: the death cascade used to recurse — __deallocate_object →
+// __detach_object → __amlc_drop_edges → __decrease_property_reference_count
+// → __deallocate_object — one C frame set per graph level, so releasing a
+// chain deeper than roughly 25-50k objects overflowed the C stack (exit
+// 139) under v1 and V2 alike, mid-run and at exit. A death triggered while
+// a cascade drains is now stacked on the isolate's explicit work list (the
+// same pattern as __mark_object's mark_stack, #447) instead of recursing,
+// and the outermost death drains the list in a loop, so the C stack use is
+// bounded at a constant depth whatever the graph depth.
+//
+// Popped objects get the full teardown through __deallocate_object itself,
+// entered as the drain's current object (release_draining_obj): the entry
+// check lets that one through while every death its own detach triggers
+// stacks. An object whose counts reached zero is unreachable from every
+// slot, local and static, so nothing can revive it between the push and
+// the pop; the pop re-checks the counts anyway and skips — leaks rather
+// than frees — anything that changed, the safe direction. release_queued
+// keeps the same object from being stacked twice, and __sweep_object skips
+// stacked objects so a GC inside a release hook cannot free one out from
+// under the list. The exit-time release (__amlc_release_heap,
+// releasing_heap) keeps its own queue (#447), unchanged. A cascade that an
+// out-of-memory jump cuts short is cleared in __amlc_jump so no later
+// drain pops a stale pointer.
+static void __amlc_release_drain(aisolate * const __iso) {
+    while (__iso->release_count > 0) {
+        aobject * const __obj = __iso->release_stack[--__iso->release_count];
+        __obj->release_queued = false;
+        if (__obj->pending_deallocation || __obj->reference_count != 0 || __obj->property_reference_count != 0) {
+            continue;   // changed while stacked: leave it allocated
+        }
+        aobject * const __saved = __iso->release_draining_obj;
+        __iso->release_draining_obj = __obj;
+        __deallocate_object(__obj);
+        __iso->release_draining_obj = __saved;
+    }
 }
 
 void __decrease_property_reference_count(aobject * const __obj) {
@@ -3013,6 +3142,7 @@ static void __amlc_isolate_free(aisolate * const iso) {
     free(iso->statics);
     free(iso->name);
     free(iso->native);
+    free(iso->release_stack);   // #1448 work list
     aisolate * parent = iso->parent;
     free(iso);
     if (parent != NULL) {
@@ -3170,6 +3300,14 @@ bool __amlc_should_stop(void) {
 static void __amlc_jump(aisolate * const iso, int const value) {
     jmp_buf * const j = (jmp_buf *) iso->oom_jump;
     if (iso != __amlc_main_isolate) iso->oom_jump = NULL;
+    // #1448: a jump out of a release cascade leaves the work list stale —
+    // the shutdown that follows may free the stacked objects — so clear it
+    // before the longjmp; no later drain may pop a dead pointer.
+    while (iso->release_count > 0) {
+        iso->release_stack[--iso->release_count]->release_queued = false;
+    }
+    iso->release_draining = false;
+    iso->release_draining_obj = NULL;
     // The skipped frames' scratch/fast blocks and no-jump sections are over.
     iso->fast_depth = 0;
     iso->oom_no_jump = 0;
