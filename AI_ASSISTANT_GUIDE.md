@@ -649,13 +649,14 @@ are fine when there is nothing to initialize, release or mark.
   chain — or at the chain's base platform when there is no directive — and
   walks from there toward the base; the nearest platform with a hand-written
   `<Class>.c` wins, and when none has one the starting platform's own file
-  (or generated stub) is used. **V2** uses exactly one platform — the deepest
-  listed in the directive, else the base — with no ancestor walk: the file
-  must be in that folder or the link fails.
+  (or generated stub) is used. **V2** makes the same walk (#1418): from the
+  deepest listed platform, else the base, toward the base, and the nearest
+  platform with a hand-written `<Class>.c` wins; when none has one the link
+  fails with undefined references (V2 never compiles a `.generated.c` stub).
 - A `<Class>.c` left behind by an amlc older than 0.19 that is still an
   untouched generated skeleton is **not** treated as an implementation by
-  **v1**: the compiler warns and uses the ancestor's real file instead
-  (#1327). Delete the old stub or fill it in.
+  **v1** or **V2**: the compiler warns and uses the ancestor's real file
+  instead (#1327, #1418). Delete the old stub or fill it in.
 
 ## Project layout and package.yml
 
