@@ -10,6 +10,7 @@ namespace Tests {
 
     class NHolder {
         var opt: String? = null
+        var count: Int = 3
         var a: NAnimal? = null
         fun get(): String? { return null }
         fun getAnimal(): NAnimal? { return null }
@@ -48,6 +49,13 @@ namespace Tests {
             var y: String? = "abc"
             Assert.assertTrue(y?.trim() is String)
             if (y?.trim() is String) { Assert.assertTrue(true) } else { Assert.fail("non-null receiver: else taken") }
+        }
+
+        test safeCallTypeTestInATemplateAlwaysPrintsABool() {
+            var absent: NHolder? = null
+            var present: NHolder? = new NHolder()
+            Assert.assertEquals("false/true/false", "${absent?.count is Int}/${present?.count is Int}/${(absent?.count) is Int}")
+            Assert.assertEquals("false/false", "${absent?.get() is String}/${present?.get() is String}")
         }
 
         test nullableArraySlotStaysRuntime() {
