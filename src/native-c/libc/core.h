@@ -864,6 +864,7 @@ bool __any_equals(const nullable_value a, const nullable_value b);
 bool __any_null(const nullable_value a);
 //bool __object_equals(aobject * const a, aobject * const b);
 aobject * __create_string_constant(char const * const str, aclass * const string_class);
+aobject * __create_sized_string_constant(char const * const str, size_t len, aclass * const string_class);
 aobject * __create_string(char const * const str, aclass * const string_class);
 aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype);
 aobject * __create_exception(aobject * const message);

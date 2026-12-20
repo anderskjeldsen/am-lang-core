@@ -1777,7 +1777,10 @@ bool __any_equals(const nullable_value a, const nullable_value b) {
 
 /* From constant */
 aobject * __create_string_constant(char const * const str, aclass * const string_class) {
-    size_t len = strlen(str);
+    return __create_sized_string_constant(str, strlen(str), string_class);
+}
+
+aobject * __create_sized_string_constant(char const * const str, size_t len, aclass * const string_class) {
     aobject * str_obj = __allocate_object_with_extra_size(string_class, sizeof(string_holder));
     // Propagate the OOM cleanly. Callers that have a `function_result *`
     // in scope should check the return and route through

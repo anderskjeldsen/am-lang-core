@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Preserve embedded NUL bytes in generated string constants** (2026-12-20, Redmine #503). Both compilers can provide the constant length to the runtime. StringConstantTest checks the emitted bytes of a literal with two NUL characters.
+
 - **Exercise concrete nullable primitive arrays** (2026-12-20, Redmine #1421). Runtime coverage checks zero and false, null initialization and reassignment, and passing nullable elements through a typed array parameter.
 
 - **Cover stored null-operator results in string templates** (2026-12-20, Redmine #1419). Runtime tests exercise nullable primitive and reference operands, indexed operands and nullable fallbacks.
