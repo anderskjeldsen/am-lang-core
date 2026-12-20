@@ -1,0 +1,25 @@
+namespace Tests {
+    class NullErrorParityTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullAssertionsReportTheirSourceLine() {
+            var number: Int? = null
+            var text: String? = null
+            var numberMessage = ""
+            var textMessage = ""
+            try {
+                var value = number!!
+            } catch (e: Exception) {
+                numberMessage = e.message
+            }
+            try {
+                var value = text!!
+            } catch (e: Exception) {
+                textMessage = e.message
+            }
+            Assert.assertEquals("NullAssertionError: value at line 12 is null during non-null conversion", numberMessage)
+            Assert.assertEquals("NullAssertionError: value at line 17 is null during non-null conversion", textMessage)
+        }
+    }
+}
