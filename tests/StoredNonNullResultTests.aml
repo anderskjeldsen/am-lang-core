@@ -1,0 +1,37 @@
+namespace Tests {
+    class StoredNonNullResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun number(): Int? { return 9 }
+        static fun word(): String? { return "word" }
+        static fun array<T>(): T?[] { return new T?[1] }
+
+        test storedNullablePrimitiveOperatorsProduceNonNullLocals() {
+            var missing: Int? = null
+            var present = StoredNonNullResultTests.number()
+            var fallback = missing ?? 7
+            var asserted = present!!
+            var callResult = StoredNonNullResultTests.number()!!
+            var values: Array<Int?> = StoredNonNullResultTests.array<Int>()
+            values[0] = 6
+            var indexed = values[0]!!
+            var indexedFallback = values[0] ?? 8
+            Assert.assertEquals("7 9 9 6 6", "${fallback} ${asserted} ${callResult} ${indexed} ${indexedFallback}")
+            Assert.assertTrue(present != null)
+        }
+
+        test storedNullableReferenceOperatorsProduceNonNullLocals() {
+            var present = StoredNonNullResultTests.word()
+            var missing: String? = null
+            var asserted = present!!
+            var fallback = missing ?? "fallback"
+            var stillNullable = missing ?? present
+            Assert.assertEquals("word fallback", "${asserted} ${fallback}")
+            Assert.assertEquals("word", stillNullable ?? "missing")
+            var absent: String? = null
+            var stillNull = missing ?? absent
+            Assert.assertTrue(stillNull == null)
+        }
+    }
+}
