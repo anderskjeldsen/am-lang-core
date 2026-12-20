@@ -8,6 +8,8 @@ namespace Tests {
         blue = 3
     }
 
+    struct AlPoint { var x: Int }
+
     class AlBox(var v: Int) {
         import Am.Lang
     }
@@ -31,6 +33,7 @@ namespace Tests {
         var base: Int = 10
         var fields: String[] = ["f" + "1", "f2"]
         var boxes: AlBox[] = [new AlBox(1), new AlBox(2)]
+        var points: AlPoint[] = [{ x: 6 }]
     }
 
     // Redmine #193: array literals with non-constant elements (locals, parameters,
@@ -162,6 +165,25 @@ namespace Tests {
             Assert.assertEquals("one/one/3", "${names[0]}/${nested[0][0]}/${ints[0]}")
             Assert.assertEquals("two", optional[0] ?? "missing")
             Assert.assertEquals("missing", optional[1] ?? "missing")
+        }
+
+        private static fun points(): AlPoint[] {
+            return [{ x: 3 }, { x: 5 }]
+        }
+
+        private static fun firstPointX(points: AlPoint[]): Int {
+            return points[0].x
+        }
+
+        test contextualStructElements() {
+            var points: AlPoint[] = [{ x: 2 }, { x: 4 }]
+            Assert.assertEquals(2, points[0].x)
+            Assert.assertEquals(4, points[1].x)
+            var returned = ArrayLiteralTests.points()
+            Assert.assertEquals(5, returned[1].x)
+            var holder = new AlHolder()
+            Assert.assertEquals(6, holder.points[0].x)
+            Assert.assertEquals(7, ArrayLiteralTests.firstPointX([{ x: 7 }]))
         }
 
         test nullableElements() {
