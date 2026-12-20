@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise safe calls rooted at `new`** (2026-12-20, Redmine #1447). The runtime tests cover a safe call whose receiver chain roots at a `new` expression through a property access — null and non-null receivers, call-link, group, call and call-result roots, `this`, safe property reads, chained safe calls, lambda, nested-lambda and statement placements, and generic properties — under both compilers (14 tests).
+
 - **Exercise shift assignments on indexed and nullable storage.** (2026-12-20, Redmine #1181 and #555). The runtime test covers both directions, a right-hand expression, and single evaluation of each index.
 
 - **Exercise exact extension overload selection.** (2026-12-20, Redmine #1329). The runtime test checks an exact argument and explicit casts on both the receiver and an argument.
