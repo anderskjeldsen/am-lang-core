@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise grouped storage through calls and indices** (2026-12-20, Redmine #1414). The Linux x64 tests cover a grouped local, a property on a returned object, an indexed receiver, a nested group and a compound array update.
+
 - **Check generic method shadowing in calls and closures** (2026-12-20, Redmine #1412). The Linux x64 tests exercise this, field, parameter, local and call-result receivers, plus a callback receiver in a nested lambda.
 
 - **Exercise standalone assertions and next-line when bodies** (2026-12-20, Redmine #1416). The Linux x64 tests check the exception from a standalone assertion and the selected statement and value branches.

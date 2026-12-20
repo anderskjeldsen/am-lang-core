@@ -89,6 +89,22 @@ namespace Tests {
             Assert.assertEquals(1, index)
         }
 
+        test groupedStorageCanFollowCallsAndIndices() {
+            var holder = new PssHolder()
+            var holders = [holder]
+            var i = 0
+            ((i))++
+            Assert.assertEquals(1, i)
+            (make<Int>(holder).n)++
+            (holders[0].n) += 2
+            var old = ((holder.n))--
+            Assert.assertEquals(3, old)
+            Assert.assertEquals(2, holder.n)
+            var values = [5, 7]
+            ((values[i])) *= 3
+            Assert.assertEquals(21, values[1])
+        }
+
         // A chain of steps sharing one line.
         test stepChainSharesOneLine() {
             var i = 1
