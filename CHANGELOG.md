@@ -133,6 +133,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Exercise literal adaptation and wider arithmetic result types** (2026-12-20, Redmine #602). Shared tests check overload selection and Any boxing for arithmetic chains.
+
 - **Exercise parent dispatch through a captured receiver** (2026-12-20, Redmine #1229). Shared regression tests cover nested lambda calls, generic arguments and a parent method used as a statement.
 
 - **Cover declared array read types and both allocation forms** (2026-12-20, Redmine #1438). The shared tests exercise reference and nested array reads, and the shutdown fixture injects allocation failures into both array creation forms.
