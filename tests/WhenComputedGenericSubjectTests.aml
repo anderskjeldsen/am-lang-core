@@ -1,0 +1,90 @@
+namespace Tests.WhenComputedSubject {
+    enum Color { red = 1  blue = 2 }
+
+    class SubjectBox<U>(var item: U) {
+        fun matches(candidate: U): Bool {
+            var matched = when (this.item) {
+                (candidate) -> true
+                else -> false
+            }
+            return matched == (this.item == candidate)
+        }
+
+        fun capturedMatches(candidate: U): Bool {
+            var compare = (expected: U) => {
+                var matched = when (this.item) {
+                    (expected) -> true
+                    else -> false
+                }
+                return matched == (this.item == expected)
+            }
+            return compare(candidate)
+        }
+    }
+
+    class WhenComputedGenericSubjectTests {
+        import Am.Tests
+
+        test computedSubjectsUseTheActiveSpecialization() {
+            Assert.assertTrue((new SubjectBox<Int?>(null)).matches(null))
+            var box1 = new SubjectBox<Int>(7)
+            Assert.assertTrue(box1.matches(7))
+            Assert.assertTrue(box1.matches(8))
+            Assert.assertTrue(box1.capturedMatches(7))
+            Assert.assertTrue(box1.capturedMatches(8))
+            var box2 = new SubjectBox<Long>(4294967301L)
+            Assert.assertTrue(box2.matches(4294967301L))
+            Assert.assertTrue(box2.matches(5L))
+            Assert.assertTrue(box2.capturedMatches(4294967301L))
+            Assert.assertTrue(box2.capturedMatches(5L))
+            var box3 = new SubjectBox<ULong>(4294967301UL)
+            Assert.assertTrue(box3.matches(4294967301UL))
+            Assert.assertTrue(box3.matches(5UL))
+            Assert.assertTrue(box3.capturedMatches(4294967301UL))
+            Assert.assertTrue(box3.capturedMatches(5UL))
+            var box4 = new SubjectBox<Double>(7.5)
+            Assert.assertTrue(box4.matches(7.5))
+            Assert.assertTrue(box4.matches(8.5))
+            Assert.assertTrue(box4.capturedMatches(7.5))
+            Assert.assertTrue(box4.capturedMatches(8.5))
+            var box5 = new SubjectBox<String>("a")
+            Assert.assertTrue(box5.matches("a"))
+            Assert.assertTrue(box5.matches("b"))
+            Assert.assertTrue(box5.capturedMatches("a"))
+            Assert.assertTrue(box5.capturedMatches("b"))
+            var box6 = new SubjectBox<Color>(Color.red)
+            Assert.assertTrue(box6.matches(Color.red))
+            Assert.assertTrue(box6.matches(Color.blue))
+            Assert.assertTrue(box6.capturedMatches(Color.red))
+            Assert.assertTrue(box6.capturedMatches(Color.blue))
+            var box7 = new SubjectBox<Double?>(7.5)
+            Assert.assertTrue(box7.matches(7.5))
+            Assert.assertTrue(box7.matches(null))
+            Assert.assertTrue(box7.capturedMatches(7.5))
+            Assert.assertTrue(box7.capturedMatches(null))
+            var box8 = new SubjectBox<String?>("x")
+            Assert.assertTrue(box8.matches("x"))
+            Assert.assertTrue(box8.matches(null))
+            Assert.assertTrue(box8.capturedMatches("x"))
+            Assert.assertTrue(box8.capturedMatches(null))
+            var box9 = new SubjectBox<Color?>(Color.red)
+            Assert.assertTrue(box9.matches(Color.red))
+            Assert.assertTrue(box9.matches(null))
+            Assert.assertTrue(box9.capturedMatches(Color.red))
+            Assert.assertTrue(box9.capturedMatches(null))
+        }
+
+        test concreteComputedSubjectsUseTheSameEquality() {
+            var sample = new SubjectBox<Long>(4294967301L)
+            var matched = when (sample.item) {
+                (5L) -> true
+                else -> false
+            }
+            Assert.assertFalse(matched)
+            Assert.assertTrue(when (sample.item) {
+                (4294967301L) -> true
+                else -> false
+            })
+        }
+    }
+}

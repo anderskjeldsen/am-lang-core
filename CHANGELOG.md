@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Compare computed `when` subjects with ordinary equality.** (2026-12-21, Redmine #839). The shared matrix covers equal and unequal primitive, enum, object and nullable values with direct and captured generic receivers.
+
 - **Cover mock restoration on scope exits.** (2026-12-21, Redmine #399). Shared tests exercise nested scopes, loop exits, caught exceptions and return through finally. Both compilers passed four tests on Linux x64.
 
 - **Cover qualified nominal generic arguments named `T`.** (2026-12-21, Redmine #521). The shared test reads a nominal value from `Box<Tests.NominalGenericArgument.T>`, where the formal parameter is also named `T`. It passes under v1 and V2.
