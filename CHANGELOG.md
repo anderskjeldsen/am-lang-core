@@ -199,7 +199,7 @@ Changes since v0.18.0.
 
 ### Fixed
 
-- **Accept raw interface implementations in native dispatch.** (2026-12-21, Redmine #1100). Select Runnable dispatch for a worker copied from an interface array, and normalize implementation pointers when allocating interface wrappers. The 23 focused dispatch and thread tests pass under v1 and V2 on Linux.
+- **Accept raw interface implementations in native dispatch.** (2026-12-21, Redmine #1100). Select Runnable dispatch for a worker copied from an interface array, and normalize implementation pointers when allocating interface wrappers. The table descriptor stays const. The 23 focused dispatch and thread tests pass under v1 and V2 on Linux.
 
 - **Cover interface boxing through erased slots.** (2026-12-21, Redmine #1499). Check Any type tests, casts, hash, text, equality, map and set keys, and suspension, with a matrix of generic receiver variants. The five focused tests pass under v1 and V2.
 

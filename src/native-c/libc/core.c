@@ -386,7 +386,7 @@ static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_impl
 // for a different interface needs the table of its implementation class.
 __anonymous_function * __get_iface_functions(aclass *iface, aobject *object) {
     if (object != NULL && object->class_ptr == iface) {
-        iface_implementation *impl = object->object_properties.iface_reference.iface_implementation;
+        const iface_implementation *impl = object->object_properties.iface_reference.iface_implementation;
         if (impl != NULL) return impl->functions;
     }
     aobject *raw = __interface_implementation_object(object);
