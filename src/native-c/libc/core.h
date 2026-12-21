@@ -631,6 +631,9 @@ void __amlc_arenas_free_all(aisolate * const iso);
 // into AmLang that may println. Nests.
 void __amlc_stdout_hold(void);
 void __amlc_stdout_release(void);
+#ifdef TRACKOBJECTS
+bool __amlc_test_stdout_matches(const unsigned char *expected, size_t length);
+#endif
 int  __amlc_stdout_is_held(void);
 int  __amlc_stdout_held_write(const char *text, size_t n);
 void __amlc_global_lock(void);

@@ -137,6 +137,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Check print and println bytes in the core suite** (2026-12-21, Redmine #1456). The test compares the nine held UTF-8 bytes, including the embedded NULs and trailing newline. It fails with the original strlen implementation and passes with counted writes.
+
 - **Preserve embedded NULs in print and println** (2026-12-20, Redmine #1456). The shared String native writes the stored number of UTF-8 bytes through the existing stdout path. The Linux x64 probe verifies the suffix and newline under v1 and V2.
 
 - **Apply the same-width signedness rule to arithmetic and bitwise compound assignments** (2026-12-20, Redmine #602). A fitting literal adapts to the destination. Shift counts can have either signedness, including in <<= and >>=. Covered by mixed-operand diagnostics and the shared shift update test.

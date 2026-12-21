@@ -10,6 +10,18 @@ namespace Tests {
             bytes[2UI] = tail
             return String.fromBytes(bytes,"UTF-8")
         }
+        test printAndPrintlnWriteAllUtf8Bytes() {
+            PrintCapture.begin()
+            var matches = false
+            try {
+                "é\0å".print()
+                "a\0b".println()
+            } finally {
+                matches = PrintCapture.matchesAndRelease()
+            }
+            Assert.assertTrue(matches)
+        }
+
         test countedBytesPreserveNulAndFollowingBytes() {
             var text = StringNulTests.value(98UB)
             Assert.assertTrue(text.length() == 3UI)

@@ -2422,6 +2422,15 @@ int __amlc_stdout_held_write(const char *text, size_t n) {
     return 1;
 }
 
+#ifdef TRACKOBJECTS
+// Compare and consume the captured test output before release flushes it.
+bool __amlc_test_stdout_matches(const unsigned char *expected, size_t length) {
+    bool matches = __amlc_hold_len == length && memcmp(__amlc_hold_buf, expected, length) == 0;
+    __amlc_hold_len = 0;
+    return matches;
+}
+#endif
+
 void __amlc_stdout_release(void) {
     if (__amlc_hold_depth <= 0) return;
     if (--__amlc_hold_depth > 0) return;
