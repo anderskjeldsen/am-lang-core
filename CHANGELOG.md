@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover Any arguments to generic lambdas.** (2026-12-21). Function-value calls through an Any specialization preserve the whole argument box.
+
 - **Compare computed `when` subjects with ordinary equality.** (2026-12-21, Redmine #839). The shared matrix covers equal and unequal primitive, enum, object and nullable values with direct and captured generic receivers.
 
 - **Cover mock restoration on scope exits.** (2026-12-21, Redmine #399). Shared tests exercise nested scopes, loop exits, caught exceptions and return through finally. Both compilers passed four tests on Linux x64.
