@@ -199,6 +199,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Test interface-to-Any casts across reassignment (#1100).** (2026-12-21, Redmine #1100). Check interpolation, explicit toString and hash for both implementations. The isolated tests pass under both compilers.
+
 - **Cover coupled class and method type arguments (#569).** (2026-12-21, Redmine #569). The shared regression checks Int and String returns through direct calls and a forwarding method. Unused cross-pairs would require invalid C conversions.
 
 - **Cover interface interpolation after reassignment (#1100).** (2026-12-21, Redmine #1100). The regression checks the original capture and the reassigned receiver through parameters, returns, array elements, iteration and a hash map.
