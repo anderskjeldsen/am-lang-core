@@ -3795,8 +3795,12 @@ void __amlc_exit_stop_workers(void) {
 // stopped in the meantime still gets the ordinary exit, and one started
 // late by a release hook is covered too. The Amiga family removes a task
 // that did not stop (__amlc_remove_stuck_workers), so no task holds a lock
-// there and plain exit() runs; AROS keeps its old behavior as well (no
-// ftrylockfile guarantee) — both need a run on real targets.
+// there and plain exit() runs. AROS cannot use the ftrylockfile path (its
+// crt/posixc does not export ftrylockfile — commented out in deadwood2/AROS
+// compiler/crt/crt.conf and posixc.conf), but it does not need it: AROS's
+// flockfile is an empty stub (compiler/crt/posixc/flockfile.c), so its stdio
+// takes no FILE locks and the hang mechanism cannot occur there either —
+// plain exit() is sound by reading. All three need a run on real targets.
 void __amlc_exit_end(int const exit_code) {
 #if defined(AMLC_AMIGA_FAMILY) || defined(__AROS__)
     exit(exit_code);
