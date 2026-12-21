@@ -1,0 +1,54 @@
+namespace Tests.InheritedStaticProperty {
+    class Base(var value: Int) { import Am.Lang }
+    class Derived : Base(8) {
+        import Am.Lang
+        static var value: Int = 2
+        fun read(): Int { return value }
+        fun captured(): Int {
+            var f = () => value
+            return f()
+        }
+    }
+
+    class WithDefault(var a: Int = 8) { import Am.Lang }
+    class Initialized : WithDefault() {
+        import Am.Lang
+        static var a: Int = 2
+        static var staticRead: Int = a
+        var direct: Int = a
+        var inferred = a
+        var fromBlock: Int = 0
+        init { this.fromBlock = a }
+        var read: () => Int = () => a
+        var nested: () => () => Int = () => () => a
+    }
+
+    class InheritedStaticPropertyTests {
+        import Am.Lang
+        import Am.Tests
+
+        test implicitReceiverInInitializers() {
+            var leaf = new Initialized()
+            Assert.assertEquals(8, leaf.direct)
+            Assert.assertEquals(8, leaf.inferred)
+            Assert.assertEquals(8, leaf.fromBlock)
+            Assert.assertEquals(8, leaf.read())
+            var inner = leaf.nested()
+            Assert.assertEquals(8, inner())
+            Assert.assertEquals("8", leaf.nested()().toString())
+            Assert.assertEquals(2, Initialized.staticRead)
+        }
+
+        test staticAndInstanceStorageAreIndependent() {
+            var derived = new Derived()
+            var instance: Base = derived
+            Assert.assertEquals(2, Derived.value)
+            Assert.assertEquals(8, instance.value)
+            Assert.assertEquals(8, derived.read())
+            Assert.assertEquals(8, derived.captured())
+            instance.value = 9
+            Assert.assertEquals(9, derived.value)
+            Assert.assertEquals(2, Derived.value)
+        }
+    }
+}

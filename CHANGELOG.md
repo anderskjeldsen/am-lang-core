@@ -12,6 +12,41 @@ Changes since v0.18.0.
 ### Added
 
 - **Pin `when` subject comparisons with another type's branch value.** (2026-12-21, Redmine #839, checked and not a bug). `when (x)` with x: Int and a `("a")` or object branch value is legal Any equality, exactly as plain `x == "a"` is; the else branch wins. The primitive-mismatch side stays an error in both compilers (#1174, pinned by the compilers' own suites). WhenSubjectComparisonTests passes 2/2 under v1 and V2.
+- **Preserve callback signatures returned by function properties.** (2026-12-21, Redmine #1462). The initializer regression checks both a local callback and a chained call. Rebuilding the callback by its carrier name lost the result type and caused invalid C. The V2 core run passed all 2,531 tests.
+
+- **Pass null object receivers to nullable extensions.** (2026-12-21, Redmine #1467). Check the selected extension parameter before dereferencing a receiver. The shared test covers local, parameter, field, call and nested capture forms, a present value and a null ordinary method call.
+
+- **Read inherited instance slots in property initializers.** (2026-12-21, Redmine #1462). An instance initializer has a boxed this even without an enclosing function. The shared test compares explicit and inferred properties, an init block, closures, a constructor default and a static control.
+
+- **Apply base constructor defaults for an explicit empty argument list.** (2026-12-21). Preserve the written call separately from its tokens. Validation and generation can now expand omitted arguments, including named, partial and generic calls through four levels.
+
+- **Report the user’s each line in suspend array loops.** (2026-12-21, Redmine #1463). The suspend frame already saves the indexed loop counter and bound. Use the same lowering as synchronous arrays. The resume probe processed the written item and caught the next slot at line 8.
+
+- **Keep nullable primitive receivers boxed for extensions.** (2026-12-21, Redmine #1467). Substituting Int into T? still requires the null flag. Shared coverage includes a null local, field and capture, a present Int and a null Long.
+
+- **Select mixed overloads before supplying a bare call receiver.** (2026-12-21, Redmine #1466). Use the lexical class and variant to resolve arguments before choosing this or the static owner. The shared reverse-overload and named/default argument tests exercise both directions.
+
+- **Use declared lambda parameter types when ordering overloads.** (2026-12-21, Redmine #1461). Equal arity left the inherited static first despite an incompatible Int callback. The bare and explicit String callback probes both returned 2.
+
+- **Use coroutine dispatch for bare suspend statements.** (2026-12-21). A single suspend overload also requires the qualified call path. The shared test starts a static coroutine with a String array and checks its effect.
+
+- **Distinguish skipped stores from unwritten rows.** (2026-12-21, Redmine #1464). Record whether a safe chain reached the indexed receiver. The regression checks null and present boxes, final-index effects and a written row.
+
+- **Resolve bare instance reads before static shadows.** (2026-12-21, Redmine #1462). Binding qualifies a hidden field through the lexical receiver. Shared tests read the inherited 8 directly and in a closure while the static remains 2.
+
+- **Forward base arguments through zero-argument constructors.** (2026-12-21). An empty intermediate call used to drop the constructor that supplies an ancestor property. The shared regression checks implicit, explicit-empty and deeper links.
+
+- **Exercise nested store ordering and written primitive rows.** (2026-12-21, Redmine #1464). The tests count index and value evaluations when the outer slot is unwritten, then exercise a plain and compound store on a written Array<Int> row.
+
+- **Exercise independent static and inherited instance storage.** (2026-12-21, Redmine #1462). The regression reads and updates the instance field through a base-typed receiver and verifies that the static retains its own value.
+
+- **Exercise mixed static and instance overloads through inheritance.** (2026-12-21, Redmine #1461). The tests cover direct calls and lambdas through three class levels. The reverse-order probe resolved to the inherited instance overload in v1.
+
+- **Exercise Any results from specialized extensions.** (2026-12-21, Redmine #1460). The regression checks a fallback String, a present Int and a grouped receiver calling the extension in a nested lambda.
+
+- **Exercise unwritten array slots used as store receivers.** (2026-12-21, Redmine #1464). The regression covers array and field stores, compound updates and a generic function that receives the row it writes.
+
+- **Exercise unwritten slots in array iteration.** (2026-12-21, Redmine #1463). The regression checks the exact message and source line before executing the loop body. It covers nested arrays and preserves iteration of nullable struct elements.
 
 - **Exercise callback precedence in both inheritance orders.** (2026-12-21, Redmine #854). The tests check explicit static calls and captured callback calls. Both compilers returned 11 and counted two invocations in the nested lambda probe.
 

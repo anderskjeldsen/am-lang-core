@@ -92,5 +92,139 @@ namespace Tests {
             } catch (e: Exception) { caught = e.message }
             Assert.assertEquals("NullAssignmentError: value at line 91 is null during non-null conversion", caught)
         }
+
+        test unwrittenEachThrowsBeforeEnteringBody() {
+            var a = new String[2]
+            a[0] = "written"
+            var visits = 0
+            var caught = ""
+            try {
+                each (item in a) { visits++ }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 102 is null during non-null conversion", caught)
+            Assert.assertEquals(1, visits)
+        }
+
+        test unwrittenNestedEachThrowsBeforeEnteringBody() {
+            var a = new Array<String>[1]
+            var caught = ""
+            try {
+                each (row in a) { caught = "entered" }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 112 is null during non-null conversion", caught)
+        }
+
+        test unwrittenArrayUsedAsIterableThrows() {
+            var a = new Array<String>[1]
+            var caught = ""
+            try {
+                each (item in a[0]) { caught = "entered" }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 121 is null during non-null conversion", caught)
+        }
+
+        static fun count<T>(items: T[]): Int {
+            var visits = 0
+            each (item in items) { visits++ }
+            return visits
+        }
+
+        test unwrittenNullableStructIsAValidEachItem() {
+            var items = new UnwrittenSlotPoint?[1]
+            Assert.assertEquals(1, UnwrittenSlotTests.count<UnwrittenSlotPoint?>(items))
+        }
+
+        static fun store<T>(row: T[], value: T) { row[0] = value }
+
+        test unwrittenStoreReceiversThrow() {
+            var objects = new UnwrittenSlotTests[1]
+            var strings: Array<Array<String>> = new Array<String>[1]
+            var ints: Array<Array<Int>> = new Array<Int>[1]
+            var counters = new UnwrittenSlotCounter[1]
+            var caught = ""
+            try {
+                strings[0][0] = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                objects[0].field = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                counters[0].value += 1
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                ints[0][0] += 1
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                UnwrittenSlotTests.store<String>(strings[0], "x")
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullArgumentError: value at line 166 is null during non-null conversion", caught)
+        }
+        var indexCalls: Int = 0
+        var rhsCalls: Int = 0
+
+        fun index(): Int {
+            this.indexCalls++
+            return 0
+        }
+
+        fun replacement(): String {
+            this.rhsCalls++
+            return "value"
+        }
+
+        test indexedStoreChecksTheReceiverAfterTheIndexAndBeforeTheValue() {
+            var rows: Array<Array<String>> = new Array<String>[1]
+            var caught = ""
+            try {
+                rows[0][this.index()] = this.replacement()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            Assert.assertEquals(1, this.indexCalls)
+            Assert.assertEquals(0, this.rhsCalls)
+        }
+
+        test writtenRowKeepsItsPrimitiveElementType() {
+            var rows: Array<Array<Int>> = new Array<Int>[1]
+            rows[0] = [40]
+            rows[0][0] += 2
+            Assert.assertEquals(42, rows[0][0])
+            rows[0][0] = 43
+            Assert.assertEquals(43, rows[0][0])
+        }
+
+
+        test safePrefixOnlySkipsAnUnreachedRow() {
+            var box: SlotRows? = null
+            var i = 0
+            box?.rows[0][i++] = "skip"
+            Assert.assertEquals(0, i)
+            box = new SlotRows(new Array<String>[1])
+            var caught = ""
+            try {
+                box?.rows[0][i++] = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            Assert.assertEquals(1, i)
+            box.rows[0] = ["old"]
+            box?.rows[0][0] = "new"
+            Assert.assertEquals("new", box.rows[0][0])
+        }
     }
+
+    class SlotRows(var rows: Array<Array<String>>) { import Am.Lang }
+
+    struct UnwrittenSlotPoint {
+        import Am.Lang
+        var value: Int
+    }
+
+    class UnwrittenSlotCounter(var value: Int) { import Am.Lang }
 }
