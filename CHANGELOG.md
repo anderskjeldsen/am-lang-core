@@ -199,6 +199,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Cover interface interpolation after reassignment (#1100).** (2026-12-21, Redmine #1100). The regression checks the original capture and the reassigned receiver through parameters, returns, array elements, iteration and a hash map.
+
 - **Pin nullable interface interpolation through a lambda capture.** (2026-12-21, Redmine #1137). The regression passes a concrete implementation through a nullable interface parameter and checks the rendered value and the null assertion. All 2,574 core tests passed under v1 and V2.
 
 - **Ignore the generated PrintCapture scaffold header.** (2026-12-21, Redmine #1456). The core test build recreates it from the AmLang declaration. The hand-written C implementation uses the runtime header directly. Verified that the generated header is ignored after a Linux x64 core test build.

@@ -1,0 +1,41 @@
+namespace Tests {
+    interface TextNamed { fun value(): Int }
+
+    class TextFirst : TextNamed {
+        override fun value(): Int { return 1 }
+        override fun toString(): String { return "first" }
+    }
+
+    class TextSecond : TextNamed {
+        override fun value(): Int { return 2 }
+        override fun toString(): String { return "second" }
+    }
+
+    class InterfaceInterpolationTests {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+
+        static fun describe(item: TextNamed): String { return "${item}:${item.value()}" }
+        static fun same(item: TextNamed): TextNamed { return item }
+
+        test interpolationUsesCurrentImplementation() {
+            var item: TextNamed = new TextFirst()
+            var read: () => String = () => { return "${item}:${item.value()}" }
+            Assert.assertEquals("first:1", read())
+            Assert.assertEquals("first", "${item}")
+            item = new TextSecond()
+            Assert.assertEquals("second:2", "${item}:${item.value()}")
+            Assert.assertEquals("first:1", read())
+            Assert.assertEquals("second:2", InterfaceInterpolationTests.describe(item))
+            Assert.assertEquals("second", "${InterfaceInterpolationTests.same(item)}")
+            var items = new TextNamed[1]
+            items[0] = item
+            Assert.assertEquals("second", "${items[0]}")
+            each (element in items) { Assert.assertEquals("second", "${element}") }
+            var keys = new HashMap<TextNamed, Int>()
+            keys.set(item, 42)
+            Assert.assertEquals(42, keys.get(InterfaceInterpolationTests.same(item)))
+        }
+    }
+}
