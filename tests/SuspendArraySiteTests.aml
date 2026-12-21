@@ -2,6 +2,7 @@ namespace Tests {
     class SuspendArraySiteTests {
         import Am.Lang
         import Am.Tests
+        import Am.Async
 
         static var result: String = ""
         static suspend fun examine(items: String[]) {
@@ -13,6 +14,29 @@ namespace Tests {
             var items: String[] = ["started"]
             examine(items)
             Assert.assertEquals("started", SuspendArraySiteTests.result)
+        }
+
+        var pending: Continuation? = null
+        var caught: String = ""
+
+        suspend fun readRows(items: String[]) {
+            try {
+                each (item in items) {
+                    this.caught = item
+                    suspend(cont) { this.pending = cont }
+                }
+            } catch (e: Exception) { this.caught = e.message }
+        }
+
+        test resumedEachReportsTheUserLine() {
+            var items = new String[2]
+            items[0] = "written"
+            this.readRows(items)
+            Assert.assertEquals("written", this.caught)
+            var cont = this.pending
+            this.pending = null
+            cont!!.resume()
+            Assert.assertEquals("NullAssignmentError: value at line 24 is null during non-null conversion", this.caught)
         }
     }
 }
