@@ -200,7 +200,26 @@ namespace Tests {
             Assert.assertEquals(43, rows[0][0])
         }
 
+
+        test safePrefixOnlySkipsAnUnreachedRow() {
+            var box: SlotRows? = null
+            var i = 0
+            box?.rows[0][i++] = "skip"
+            Assert.assertEquals(0, i)
+            box = new SlotRows(new Array<String>[1])
+            var caught = ""
+            try {
+                box?.rows[0][i++] = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            Assert.assertEquals(1, i)
+            box.rows[0] = ["old"]
+            box?.rows[0][0] = "new"
+            Assert.assertEquals("new", box.rows[0][0])
+        }
     }
+
+    class SlotRows(var rows: Array<Array<String>>) { import Am.Lang }
 
     struct UnwrittenSlotPoint {
         import Am.Lang

@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Distinguish skipped stores from unwritten rows.** (2026-12-21, Redmine #1464). Record whether a safe chain reached the indexed receiver. The regression checks null and present boxes, final-index effects and a written row.
+
 - **Resolve bare instance reads before static shadows.** (2026-12-21, Redmine #1462). Binding qualifies a hidden field through the lexical receiver. Shared tests read the inherited 8 directly and in a closure while the static remains 2.
 
 - **Forward base arguments through zero-argument constructors.** (2026-12-21). An empty intermediate call used to drop the constructor that supplies an ancestor property. The shared regression checks implicit, explicit-empty and deeper links.
