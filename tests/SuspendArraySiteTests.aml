@@ -1,0 +1,18 @@
+namespace Tests {
+    class SuspendArraySiteTests {
+        import Am.Lang
+        import Am.Tests
+
+        static var result: String = ""
+        static suspend fun examine(items: String[]) {
+            each (item in items) { SuspendArraySiteTests.result = item }
+        }
+
+        test bareStaticSuspendCallStartsCoroutine() {
+            SuspendArraySiteTests.result = ""
+            var items: String[] = ["started"]
+            examine(items)
+            Assert.assertEquals("started", SuspendArraySiteTests.result)
+        }
+    }
+}

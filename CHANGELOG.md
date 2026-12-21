@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Use coroutine dispatch for bare suspend statements.** (2026-12-21). A single suspend overload also requires the qualified call path. The shared test starts a static coroutine with a String array and checks its effect.
+
 - **Distinguish skipped stores from unwritten rows.** (2026-12-21, Redmine #1464). Record whether a safe chain reached the indexed receiver. The regression checks null and present boxes, final-index effects and a written row.
 
 - **Resolve bare instance reads before static shadows.** (2026-12-21, Redmine #1462). Binding qualifies a hidden field through the lexical receiver. Shared tests read the inherited 8 directly and in a closure while the static remains 2.
