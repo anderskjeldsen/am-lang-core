@@ -199,6 +199,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Specialize virtual slots for open generic methods (#569).** (2026-12-21, Redmine #569). Keep the base and override specializations in matching slots. The regression dispatches String and Int calls through the same base receiver and checks a following ordinary method.
+
 - **Test interface interpolation alongside Object overloads (#1100).** (2026-12-21, Redmine #1100). Check default and overridden overloads after reassignment, with concrete and interface receivers. Both compilers pass the isolated tests.
 
 - **Test interface-to-Any casts across reassignment (#1100).** (2026-12-21, Redmine #1100). Check interpolation, explicit toString and hash for both implementations. The isolated tests pass under both compilers.
