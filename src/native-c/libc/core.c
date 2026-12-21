@@ -770,9 +770,16 @@ void __amlc_watch_check(const char * where, const char * cls, void * site) {
     __amlc_watch_reported = 0;
 }
 
-static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls);
+static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls, void * site_class, unsigned int line_kind);
 
-aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size) {
+// #448: the implementation both public entry points share (the wrappers are
+// static inline in core.h, so every call site compiles to a direct call
+// here — no extra call on the allocation path). The plain
+// __allocate_object_with_extra_size passes no site; the _site twin passes
+// the generated site's class and packed line so the out-of-memory message
+// can name them. The jump on failure still happens in here, inside the
+// allocator, so generated sites without a NULL check stay safe.
+aobject * __allocate_object_with_extra_size_impl(aclass * const __class, size_t extra_size, void * const site_class, unsigned int const line_kind) {
     __amlc_watch_probe("allocate", __class != NULL ? __class->name : NULL, __builtin_return_address(0));
     // One thread-local lookup per allocation: on macOS __thread access is a
     // call (_tlv_get_addr), and this path is the hottest in the runtime.
@@ -781,7 +788,7 @@ aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra
     if (__builtin_expect(__iso->fail_alloc_after >= 0, 0)) {
         if (__iso->fail_alloc_after == 0) {
             if (!__iso->fail_alloc_sticky) __iso->fail_alloc_after = -1;
-            __amlc_allocation_failed(__iso, __class);
+            __amlc_allocation_failed(__iso, __class, site_class, line_kind);
             return NULL;
         }
         __iso->fail_alloc_after--;
@@ -906,7 +913,7 @@ aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra
         #ifdef TRACKOBJECTS
         if (__class != NULL) __class->instance_count--;
         #endif
-        __amlc_allocation_failed(__iso, __class);   // jumps when the isolate has a target
+        __amlc_allocation_failed(__iso, __class, site_class, line_kind);   // jumps when the isolate has a target
     }
 
     return __obj;
@@ -2048,7 +2055,7 @@ aobject * __create_string(char const * const str, aclass * const string_class) {
 _Static_assert(object_type == 0, "any_type arrays rely on object_type==0 for zero-init slots to read as absent");
 _Static_assert((PRIMITIVE & 0xFC) != 0, "every PRIMITIVE_X tag must have a non-zero high bit so flags=0 reads as object_type");
 
-aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype) {
+aobject * __create_array_impl(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype, void * const site_class, unsigned int const line_kind) {
     // Overflow-safe size computation. Before this: `size * item_size`
     // did the multiply in `unsigned int * unsigned int` (item_size
     // promotes) which wraps modulo 2^32 on ANY host. Then `size_t
@@ -2072,7 +2079,7 @@ aobject * __create_array(unsigned int const size, unsigned char const item_size,
         return NULL;
     }
     size_t extra_size = sizeof(array_holder) + (size_z * item_size_z);
-    aobject * array_obj = __allocate_object_with_extra_size(array_class, extra_size);
+    aobject * array_obj = __allocate_object_with_extra_size_impl(array_class, extra_size, site_class, line_kind);
     if (array_obj == NULL) {
         return NULL;
     }
@@ -3365,6 +3372,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
 
 static bool __amlc_should_stop_iso(aisolate * const iso) {
     if (!__amlc_shutdown_requested || iso == NULL || iso->oom_jump == NULL) return false;
+    // #1484: a stop request never cuts a Thread finalizer short — the
+    // finalizer phase arms oom_jump only so an out of memory can still jump.
+    if (iso->in_finalizer_phase) return false;
     if (iso == __amlc_main_isolate) return __amlc_shutdown_phase == 0;
     return iso->stop_requested;
 }
@@ -3469,13 +3479,16 @@ static bool __amlc_in_critical_section(aisolate * const iso) {
 static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line_kind, const char * const text, aclass * const alloc_class);
 
 // Every failed object allocation comes here (generated code and natives
-// alike, so a native that would not check NULL never sees one).
-static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls) {
+// alike, so a native that would not check NULL never sees one). #448:
+// site_class/line_kind are the generated site's packed class and line when
+// the call came through a _site entry point, NULL/0 otherwise — the message
+// names the site as well as the allocated class then.
+static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls, void * const site_class, unsigned int const line_kind) {
     if (iso == NULL) return;
     if (iso->oom_no_jump > 0) { iso->oom_suppressed = true; return; }
     if (__amlc_in_critical_section(iso)) return;
     if (iso->oom_jump == NULL && !__amlc_oom_fatal_mode) return;
-    __amlc_oom_fatal_at(NULL, 0, NULL, cls);
+    __amlc_oom_fatal_at(site_class, line_kind, NULL, cls);
 }
 
 void __amlc_oom_fatal(void * const site_class, unsigned int const line_kind, const char * const text) {
@@ -3502,7 +3515,11 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     __amlc_global_unlock();
     free(reserve);
     fflush(stdout);
-    if (site_class != NULL) {
+    if (site_class != NULL && alloc_class != NULL) {
+        // #448: a generated allocation site that carries its line — name
+        // both the allocated class and the site.
+        fprintf(AMLC_OOM_OUT, "Out of memory allocating %s at %s line %u", alloc_class->name != NULL ? alloc_class->name : "an object", ((aclass *) site_class)->name, line_kind >> 3);
+    } else if (site_class != NULL) {
         fprintf(AMLC_OOM_OUT, "Out of memory at %s line %u", ((aclass *) site_class)->name, line_kind >> 3);
     } else if (alloc_class != NULL) {
         fprintf(AMLC_OOM_OUT, "Out of memory allocating %s", alloc_class->name != NULL ? alloc_class->name : "an object");
@@ -3564,6 +3581,47 @@ void __amlc_worker_run(aisolate * const iso, void (* const body)(aisolate * cons
     // __amlc_stop_workers sets on the isolates that existed when it ran.
     if (__amlc_shutdown_requested) iso->stop_requested = true;
     if (!(iso->oom_jump != NULL && iso->stop_requested)) body(iso);
+    iso->oom_jump = NULL;
+#else
+    body(iso);
+#endif
+}
+
+// #1484: the worker's Thread finalizers run here, after __amlc_worker_run
+// has disarmed the run body's target. Today an out of memory in a finalizer
+// found oom_jump NULL and took __amlc_oom_fatal_at's exit_now path — a
+// direct exit(AMLC_EXIT_FAIL) from the worker thread while main was still
+// running, so main's later output and its #runOnExit hooks never happened.
+// This phase arms its OWN target instead, with two rules:
+//   (a) a stop request never cuts a finalizer short: in_finalizer_phase
+//       makes every stop point inert (exactly what oom_jump == NULL did
+//       before, so the stop behaviour is unchanged), and
+//   (b) an out of memory inside a finalizer ends THIS worker and reaches
+//       main through the normal out-of-memory shutdown: __amlc_oom_fatal_at
+//       posts the shutdown request and sets the exit-status override before
+//       it jumps, so landing here simply ends the worker — main wakes, runs
+//       its hooks and exits with AMLC_EXIT_FAIL.
+// The remaining finalizers are skipped after an out of memory, as the run
+// body is; the worker's teardown still releases its whole heap. Without
+// the out-of-memory shutdown support (no setjmp startup) this runs the body
+// directly, exactly as the old inline code did.
+void __amlc_worker_run_finalizers(aisolate * const iso, void (* const body)(aisolate * const)) {
+#ifdef AMLC_OOM_SHUTDOWN
+    jmp_buf jump;
+    if (setjmp(jump) != 0) {
+        // Landed from an out of memory inside a finalizer (a stop request
+        // cannot jump here — see __amlc_should_stop_iso). The shutdown
+        // request is already posted; end the worker.
+        iso->oom_jump = NULL;
+        iso->in_finalizer_phase = false;
+        return;
+    }
+    if (__amlc_oom_fatal_mode) {
+        iso->oom_jump = &jump;
+        iso->in_finalizer_phase = true;
+    }
+    body(iso);
+    iso->in_finalizer_phase = false;
     iso->oom_jump = NULL;
 #else
     body(iso);

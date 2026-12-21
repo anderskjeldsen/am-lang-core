@@ -533,6 +533,13 @@ struct _aisolate {
     // v2): out of memory then throws OutOfMemoryException as before.
     void * oom_jump;
     volatile bool stop_requested;   // set by main's out-of-memory shutdown
+    // #1484: set while the worker's Thread finalizers run (inside
+    // __amlc_worker_run_finalizers, which arms oom_jump for that phase
+    // only). A stop request must never cut a finalizer short, so every stop
+    // point reads this and stays inert; an out of memory still jumps (to
+    // the phase's own target), which ends the worker and reaches main
+    // through the normal out-of-memory shutdown.
+    bool in_finalizer_phase;
     bool removed;                   // Amiga family: its task was removed after the join timeout (never done)
     aisolate * live_next;           // every isolate not yet freed (global lock)
     int oom_no_jump;                // > 0: runtime code that must see NULL (deep copy)
@@ -759,6 +766,14 @@ void __amlc_stop_point_slow(void);
 bool __amlc_should_stop(void);                 // the calling isolate has been told to stop
 bool __amlc_join_give_up(void);                // a stop point for join loops; true = stop waiting
 void __amlc_worker_run(aisolate * const iso, void (* const body)(aisolate * const));
+// #1484: the worker's Thread finalizers, run with their own jump target.
+// A stop request never cuts a finalizer short (in_finalizer_phase makes
+// every stop point inert); an out of memory inside a finalizer jumps here,
+// ends the worker, and reaches main through the normal out-of-memory
+// shutdown — __amlc_oom_fatal_at posts the shutdown request before it
+// jumps, so main's hooks run and the exit status fails. Without the
+// out-of-memory shutdown support this runs the body directly, as before.
+void __amlc_worker_run_finalizers(aisolate * const iso, void (* const body)(aisolate * const));
 void __amlc_oom_fatal(void * const site_class, unsigned int const line_kind, const char * const text);
 void __amlc_fail_allocations_after(int const count, bool const sticky); // test hook (Arc.failAllocationsAfter)
 bool __amlc_join_wait_done(aisolate * const target); // join: true once target is done, false when giving up
@@ -900,7 +915,30 @@ void __missing_iface_dispatch(aclass *iface);
 // Returns NULL when the concrete object has no table for the interface.
 aobject * __try_allocate_iface_object(aclass *iface, aobject *object);
 //aobject * __allocate_object(aclass * const __class);
-aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size);
+// #448: the allocation entry points come in two forms. The plain one keeps
+// the class-only out-of-memory message (natives, and generated sites that
+// carry no line); the _site twin takes the generated site's class and
+// packed line (line * 8 + kind) and the failure message names them too.
+// Both are always-inline wrappers over one implementation in core.c, so
+// every call site compiles to a direct call — the wrappers add no cost to
+// the allocation path, not even at -O0. The jump on failure still happens
+// inside the allocator, so generated sites without a NULL check stay safe.
+// Defined when the core has them: AMLC_OOM_SITE.
+#define AMLC_OOM_SITE 1
+#ifndef __AMLC_ALWAYS_INLINE
+#if defined(__GNUC__) || defined(__clang__)
+#define __AMLC_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#define __AMLC_ALWAYS_INLINE static inline
+#endif
+#endif
+aobject * __allocate_object_with_extra_size_impl(aclass * __class, size_t extra_size, void * site_class, unsigned int line_kind);
+__AMLC_ALWAYS_INLINE aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size) {
+    return __allocate_object_with_extra_size_impl(__class, extra_size, NULL, 0);
+}
+__AMLC_ALWAYS_INLINE aobject * __allocate_object_with_extra_size_site(aclass * const __class, size_t extra_size, void * const site_class, unsigned int const line_kind) {
+    return __allocate_object_with_extra_size_impl(__class, extra_size, site_class, line_kind);
+}
 //void * __allocate_object_data(aobject * const __obj, int __size);
 // function_result const __return_int(int const value);
 // function_result const __return_long(long long const value);
@@ -961,7 +999,13 @@ bool __any_null(const nullable_value a);
 aobject * __create_string_constant(char const * const str, aclass * const string_class);
 aobject * __create_sized_string_constant(char const * const str, size_t len, aclass * const string_class);
 aobject * __create_string(char const * const str, aclass * const string_class);
-aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype);
+aobject * __create_array_impl(unsigned int size, unsigned char item_size, aclass * array_class, ctype ctype, void * site_class, unsigned int line_kind);
+__AMLC_ALWAYS_INLINE aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype) {
+    return __create_array_impl(size, item_size, array_class, ctype, NULL, 0);
+}
+__AMLC_ALWAYS_INLINE aobject * __create_array_site(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype, void * const site_class, unsigned int const line_kind) {
+    return __create_array_impl(size, item_size, array_class, ctype, site_class, line_kind);
+}
 aobject * __create_exception(aobject * const message);
 void clear_allocated_objects();
 void print_allocated_objects();

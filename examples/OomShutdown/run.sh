@@ -39,14 +39,21 @@ check() {   # mode rc expected-rc first(yes/no) second(yes/no) dir out [must-con
 }
 
 # mode expected-first expected-second must-contain must-not-contain
+# The must-contain patterns for the generated allocation sites pin the #448
+# message shape — "Out of memory allocating <class> at <site class> line <N>"
+# — with patterns that hold under both compilers (anonymous-class names
+# differ between v1 and V2, so those patterns match the shared prefix).
+# `main` fails inside a native (the string template concat), which keeps the
+# class-only message by design; `send` fails in Thread.send's deep copy.
 CASES=(
     "normal yes yes|normal run|Out of memory"
     "main yes yes|Out of memory allocating|main: not reached"
     "main-sticky no no|Out of memory during shutdown|main: not reached"
     "shutdown yes no|Out of memory during shutdown: skipping|not reached"
-    "array-literal yes yes|Out of memory allocating|not reached"
-    "array-new yes yes|Out of memory allocating|not reached"
-    "worker yes yes|on thread 'oomer'|not reached"
+    "array-literal yes yes|Out of memory allocating Am.Lang.Array_ta_Am.Lang.Int at OomShutdown.Program line|not reached"
+    "array-new yes yes|Out of memory allocating Am.Lang.Array_ta_Am.Lang.Int at OomShutdown.Program line|not reached"
+    "worker yes yes|at OomShutdown.Oomer line [0-9][0-9]* on thread 'oomer'|not reached"
+    "finalizer-oom yes yes|at OomShutdown.FinalizerOomer.*line [0-9][0-9]* on thread 'finalizer-oomer'|not reached"   # #1484: the worker's Thread finalizer runs out; main's hooks must still run
     "worker-main-receive yes yes|on thread 'oomer'|not reached"
     "worker-main-busy yes yes|on thread 'oomer'|not reached"
     "send yes yes|Out of memory|not reached"
@@ -161,7 +168,9 @@ else
         # everything a skipped frame held without a use-after-free or a leak:
         # "Allocated objects 2" is what is left, the immortal out-of-memory
         # exception and its message. The emergency modes skip the statics'
-        # dereference, so what the statics hold stays. Without it
+        # dereference, so what the statics hold stays; busy leaves a worker
+        # running, so main skips its heap release entirely (#1485, see the
+        # case below). Without it
         # (linux-x64-asan-off, the default off the Amiga family), what skipped
         # frames held stays allocated until the process exits (a higher count,
         # leak checking off); only the absence of a sanitizer report is checked.
@@ -183,6 +192,21 @@ else
                 if (( leaks )); then
                     case "$m" in
                         main-sticky|shutdown|main-sticky-file) ;;
+                        busy)
+                            # #1485: the busy worker never reaches a stop
+                            # point, so at exit __amlc_exit_teardown_pending()
+                            # is true and main SKIPS its heap release (#1446:
+                            # freeing what a live worker may still read would
+                            # be a use-after-free; the OS reclaims it at
+                            # process exit, and TRACKOBJECTS' global registry
+                            # keeps every object reachable, so leak checking
+                            # stays quiet). The count is therefore main's
+                            # live objects, not 2 — the old expectation
+                            # predates the exit fallback. What must hold
+                            # instead: the stuck worker was seen and given
+                            # up on.
+                            grep -q "did not stop within" "$RUN/out-$m.log" || { echo "  the stuck worker was not given up on"; ok=0; }
+                            ;;
                         *) grep -q "^Allocated objects 2$" "$RUN/out-$m.log" || { echo "  not every object was released"; ok=0; } ;;
                     esac
                 fi

@@ -15,6 +15,12 @@ namespace OomShutdown {
     //   worker-main-busy     ... while main allocates in a loop
     //   busy                 ... while another worker spins without a stop
     //                        point: main gives up on it after the join timeout
+    //   finalizer-oom        a worker's Thread finalizer runs out after its
+    //                        runnable returned: the worker ends and main
+    //                        reaches the normal out-of-memory shutdown (its
+    //                        hooks run, the exit status fails) instead of the
+    //                        process dying from the worker thread mid-main
+    //                        (#1484)
     //   send                 main runs out in the middle of Thread.send's
     //                        deep copy (the copy must put main's object list
     //                        back before the shutdown sweeps it)
@@ -220,6 +226,25 @@ namespace OomShutdown {
         }
     }
 
+    // #1484: the runnable returns, then the Thread finalizer runs out. Before
+    // the fix the jump target was already disarmed, so the out-of-memory took
+    // the runtime's exit-now path and killed the process from the worker
+    // thread while main was still sleeping — main's hooks never ran.
+    class FinalizerOomer : Runnable {
+        import Am.Lang
+        import Am.Threading
+        import Am.Lang.Diagnostics
+        override fun run() {
+            Thread.getCurrent().addFinalizer(() => {
+                Arc.failAllocationsAfter(0, false)
+                var b = new Box(5)
+                "finalizer: not reached ${b.n}".println()
+                return true
+            })
+            "finalizer-oomer: runnable done".println()
+        }
+    }
+
     class Program {
         import Am.Lang
         import Am.Threading
@@ -264,6 +289,10 @@ namespace OomShutdown {
                 Program.start(new Oomer(false), "oomer")
                 "main: joining the receiver".println()
                 receiver.join()
+                "main: not reached".println()
+            } else if (mode == "finalizer-oom") {
+                Program.start(new FinalizerOomer(), "finalizer-oomer")
+                Thread.sleep(1000L)
                 "main: not reached".println()
             } else if (mode == "worker-main-receive") {
                 var sleeper = Program.start(new Sleeper(), "sleeper")
