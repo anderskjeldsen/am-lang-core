@@ -1,5 +1,11 @@
 namespace Tests {
-    interface TextNamed { fun value(): Int }
+    interface TextNamed {
+        fun value(): Int
+        fun toString(prefix: String): String { return prefix + "default" }
+        fun hash(n: Int): UInt { return 44UI }
+        fun hashCode(n: Int): Int { return n }
+        fun equals(): Bool { return false }
+    }
 
     class TextFirst : TextNamed {
         override fun value(): Int { return 1 }
@@ -9,6 +15,13 @@ namespace Tests {
     class TextSecond : TextNamed {
         override fun value(): Int { return 2 }
         override fun toString(): String { return "second" }
+        override fun hash(): UInt { return 22UI }
+        override fun equals(other: Object): Bool { return other is TextSecond }
+        // These come last deliberately. A name-only override match used
+        // to replace the inherited Object slots with these signatures.
+        override fun toString(prefix: String): String { return prefix + "custom" }
+        override fun hash(n: Int): UInt { return 45UI }
+        override fun equals(): Bool { return false }
     }
 
     class InterfaceInterpolationTests {
@@ -18,6 +31,23 @@ namespace Tests {
 
         static fun describe(item: TextNamed): String { return "${item}:${item.value()}" }
         static fun same(item: TextNamed): TextNamed { return item }
+
+        test unrelatedOverloadsKeepTheirOwnSlots() {
+            var x: TextNamed = new TextFirst()
+            Assert.assertEquals("first:prefix-default", "${x}:${x.toString("prefix-")}")
+            x = new TextSecond()
+            Assert.assertEquals("second:prefix-custom", "${x}:${x.toString("prefix-")}")
+            Assert.assertEquals(45UI, x.hash(1))
+            var concrete = new TextSecond()
+            Assert.assertEquals("second:prefix-custom", "${concrete}:${concrete.toString("prefix-")}")
+            Assert.assertEquals(22UI, concrete.hash())
+            Assert.assertEquals(45UI, concrete.hash(1))
+            Assert.assertTrue(concrete.equals(concrete as Object))
+            Assert.assertTrue(!concrete.equals())
+            Assert.assertEquals(3, x.hashCode(3))
+            Assert.assertTrue(!x.equals())
+            Assert.assertTrue(x == x)
+        }
 
         test interpolationUsesCurrentImplementation() {
             var item: TextNamed = new TextFirst()
