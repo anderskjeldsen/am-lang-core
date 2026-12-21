@@ -39,4 +39,67 @@ namespace Tests {
             Assert.assertEquals(9, BareLambdaStaticHost.fromShadowingLocal())
         }
     }
+
+    class StaticPickBase {
+        import Am.Lang
+        static fun pick(): Int { return 7 }
+    }
+
+    class CallbackPickChild : StaticPickBase {
+        import Am.Lang
+        var pick: () => Int = () => 11
+        var bias: Int = 0
+
+        fun invoke(): Int {
+            var f: () => Int = () => {
+                var captured = this.bias
+                var result = pick()
+                return result + captured
+            }
+            return f()
+        }
+    }
+
+    class CallbackPickBase {
+        import Am.Lang
+        var pick: () => Int = () => 11
+    }
+
+    class StaticPickChild : CallbackPickBase {
+        import Am.Lang
+        static fun pick(): Int { return 7 }
+
+        var calls: Int = 0
+
+        fun invoke(): Int {
+            this.pick = () => {
+                this.calls++
+                return 11
+            }
+            var outer: () => Int = () => {
+                var inner: () => Int = () => {
+                    pick()
+                    return pick()
+                }
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class CallbackPickTests {
+        import Am.Tests
+
+        test capturedCallbackBeatsInheritedStaticMethod() {
+            Assert.assertEquals(11, new CallbackPickChild().invoke())
+            Assert.assertEquals(7, StaticPickBase.pick())
+        }
+
+        test inheritedCallbackBeatsOwnStaticMethod() {
+            var child = new StaticPickChild()
+            Assert.assertEquals(11, child.invoke())
+            Assert.assertEquals(2, child.calls)
+            Assert.assertEquals(7, StaticPickChild.pick())
+        }
+    }
 }
