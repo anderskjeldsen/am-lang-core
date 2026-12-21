@@ -9,6 +9,31 @@ namespace Tests {
 
         var field: Int? = null
 
+        var textField: String? = null
+        fun textResult(): String? { return this.textField }
+
+        fun checkParameter(s: String?) {
+            Assert.assertEquals("parameter", s.pick<String>("parameter"))
+            var outer = () => () => s.pick<String>("nested")
+            var inner = outer()
+            Assert.assertEquals("nested", inner())
+        }
+
+        test nullableObjectReceiverReachesExtension() {
+            var s: String? = null
+            Assert.assertEquals("fb", s.pick<String>("fb"))
+            Assert.assertEquals("field", this.textField.pick<String>("field"))
+            Assert.assertEquals("call", this.textResult().pick<String>("call"))
+            this.checkParameter(s)
+            var caught = ""
+            try {
+                s.println()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: s", caught)
+            s = "present"
+            Assert.assertEquals("present", s.pick<String>("fb"))
+        }
+
         test nullablePrimitiveReceiverKeepsNullFlag() {
             var x: Int? = null
             Assert.assertEquals(42, x.pick<Int>(42))

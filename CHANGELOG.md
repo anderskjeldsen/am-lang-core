@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Pass null object receivers to nullable extensions.** (2026-12-21, Redmine #1467). Check the selected extension parameter before dereferencing a receiver. The shared test covers local, parameter, field, call and nested capture forms, a present value and a null ordinary method call.
+
 - **Read inherited instance slots in property initializers.** (2026-12-21, Redmine #1462). An instance initializer has a boxed this even without an enclosing function. The shared test compares explicit and inferred properties, an init block, closures, a constructor default and a static control.
 
 - **Apply base constructor defaults for an explicit empty argument list.** (2026-12-21). Preserve the written call separately from its tokens. Validation and generation can now expand omitted arguments, including named, partial and generic calls through four levels.
