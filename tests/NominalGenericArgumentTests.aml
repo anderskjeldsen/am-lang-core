@@ -1,0 +1,16 @@
+namespace Tests.NominalGenericArgument {
+    class T(var value: Int) {}
+
+    class Box<T>(var item: T) {
+        fun get(): T { return this.item }
+    }
+
+    class NominalGenericArgumentTests {
+        import Am.Tests
+
+        test qualifiedNominalTypeWithTheSameNameAsTheTypeParameter() {
+            var box = new Box<Tests.NominalGenericArgument.T>(new T(42))
+            Assert.assertEquals(42, box.get().value)
+        }
+    }
+}
