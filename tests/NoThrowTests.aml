@@ -1,0 +1,69 @@
+namespace Tests {
+    interface NoThrowValue {
+        #noThrow
+        fun value(): Int
+    }
+
+    class NoThrowImplementation : NoThrowValue {
+        fun value(): Int { return 42 }
+    }
+
+    class NoThrowTests {
+        import Am.Tests
+
+        private static fun fail(): Int {
+            throw new Exception("caught")
+        }
+
+        #noThrow
+        private static fun caught(): Int {
+            var result = 0
+            try {
+                result = NoThrowTests.fail()
+            } catch (e: Exception) {
+                result = 42
+            }
+            return result
+        }
+
+        #noThrow
+        private static fun throughInterface(value: NoThrowValue): Int {
+            return value.value()
+        }
+
+        #noThrow
+        private static fun deferredLambda(): Int {
+            var callback: () => Int = () => { throw new Exception("deferred") }
+            return 42
+        }
+
+        #noThrow
+        private static fun throughNative(): UInt {
+            return UInt.parse("42")
+        }
+
+        #noThrow
+        private static fun divide(x: Int): Int {
+            return 84 / x
+        }
+
+        test acceptedContractsReturnNormally() {
+            var value = new NoThrowImplementation()
+            Assert.assertEquals(42, NoThrowTests.caught())
+            Assert.assertEquals(42, NoThrowTests.throughInterface(value))
+            Assert.assertEquals(42, NoThrowTests.deferredLambda())
+            Assert.assertEquals(42UI, NoThrowTests.throughNative())
+            Assert.assertEquals(42, NoThrowTests.divide(2))
+        }
+
+        test checkedDivisionCanEscapeAnAnnotatedBody() {
+            var caught = false
+            try {
+                NoThrowTests.divide(0)
+            } catch (e: Exception) {
+                caught = true
+            }
+            Assert.assertTrue(caught)
+        }
+    }
+}

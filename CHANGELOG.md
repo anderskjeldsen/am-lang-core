@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise accepted #noThrow contracts under both compilers.** (2026-12-21, Redmine #445). Check a catch-all, interface dispatch, a deferred lambda, a trusted native, and exception propagation in checked division. Both core suites passed 2,572 tests.
+
 - **Check computed and named shift boundaries.** (2026-12-21, Redmine #1454). Cover arithmetic, local and static constants, negative counts and compound assignments. Both compilers pass with warnings at the same seven sites.
 
 - **Exercise suspend mock exits in test helpers.** (2026-12-21, Redmine #399). Check a nested mock across a real suspension, explicit return, break, continue and a caught throw under both compilers.
