@@ -24,6 +24,24 @@ namespace Tests {
         var anyField: Any = "set"
         var count: Int? = null
 
+        static fun throwingCallback(): () => Int {
+            return () => { throw new Exception("returned callback") }
+        }
+
+        static fun invokeReturnedCallback(): Int {
+            return NothrowInferenceTests.throwingCallback()()
+        }
+
+        test returnedCallbackExceptionReachesCaller() {
+            var caught = false
+            try {
+                NothrowInferenceTests.invokeReturnedCallback()
+            } catch (e: Exception) {
+                caught = true
+            }
+            Assert.assertTrue(caught)
+        }
+
         fun anyFieldMember(): String {
             return this.anyField.toString()
         }

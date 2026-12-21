@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check exception propagation from a returned callback.** (2026-12-21, Redmine #445). The caller must catch the exception from `throwingCallback()()`. The companion v1 run-mode probe also exercises the optimized calling convention.
+
 - **Exercise accepted #noThrow contracts under both compilers.** (2026-12-21, Redmine #445). Check a catch-all, interface dispatch, a deferred lambda, a trusted native, and exception propagation in checked division. Both core suites passed 2,572 tests.
 
 - **Check computed and named shift boundaries.** (2026-12-21, Redmine #1454). Cover arithmetic, local and static constants, negative counts and compound assignments. Both compilers pass with warnings at the same seven sites.
