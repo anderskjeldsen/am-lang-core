@@ -175,6 +175,21 @@ namespace Tests {
             return points[0].x
         }
 
+        private static fun pickPoint<T>(points: T[]): T { return points[0] }
+
+        test arrayStructLiteralContexts() {
+            var selected = ArrayLiteralTests.pickPoint<AlPoint>([{ x: 11 }])
+            Assert.assertEquals(11, selected.x)
+            var first: (AlPoint[]) => Int = (points) => points[0].x
+            Assert.assertEquals(12, first([{ x: 12 }]))
+            Assert.assertEquals(13, ArrayLiteralTests.firstPointX(points = [{ x: 13 }]))
+            var holder = new AlHolder()
+            holder.points = [{ x: 14 }]
+            Assert.assertEquals(14, holder.points[0].x)
+            var rows: AlPoint[][] = [[{ x: 15 }]]
+            Assert.assertEquals(15, rows[0][0].x)
+        }
+
         test contextualStructElements() {
             var points: AlPoint[] = [{ x: 2 }, { x: 4 }]
             Assert.assertEquals(2, points[0].x)
