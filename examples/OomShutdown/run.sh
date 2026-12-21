@@ -161,7 +161,9 @@ else
         # everything a skipped frame held without a use-after-free or a leak:
         # "Allocated objects 2" is what is left, the immortal out-of-memory
         # exception and its message. The emergency modes skip the statics'
-        # dereference, so what the statics hold stays. Without it
+        # dereference, so what the statics hold stays; busy leaves a worker
+        # running, so main skips its heap release entirely (#1485, see the
+        # case below). Without it
         # (linux-x64-asan-off, the default off the Amiga family), what skipped
         # frames held stays allocated until the process exits (a higher count,
         # leak checking off); only the absence of a sanitizer report is checked.
@@ -183,6 +185,21 @@ else
                 if (( leaks )); then
                     case "$m" in
                         main-sticky|shutdown|main-sticky-file) ;;
+                        busy)
+                            # #1485: the busy worker never reaches a stop
+                            # point, so at exit __amlc_exit_teardown_pending()
+                            # is true and main SKIPS its heap release (#1446:
+                            # freeing what a live worker may still read would
+                            # be a use-after-free; the OS reclaims it at
+                            # process exit, and TRACKOBJECTS' global registry
+                            # keeps every object reachable, so leak checking
+                            # stays quiet). The count is therefore main's
+                            # live objects, not 2 — the old expectation
+                            # predates the exit fallback. What must hold
+                            # instead: the stuck worker was seen and given
+                            # up on.
+                            grep -q "did not stop within" "$RUN/out-$m.log" || { echo "  the stuck worker was not given up on"; ok=0; }
+                            ;;
                         *) grep -q "^Allocated objects 2$" "$RUN/out-$m.log" || { echo "  not every object was released"; ok=0; } ;;
                     esac
                 fi
