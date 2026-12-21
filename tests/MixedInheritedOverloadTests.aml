@@ -1,0 +1,34 @@
+namespace Tests.MixedInheritedOverload {
+    class Base {
+        import Am.Lang
+        static fun pick(f: (Int) => Int): Int { return f(1) }
+        static fun choose(tag: String): Int { return 7 }
+        fun reverse(tag: String): Int { return 8 }
+    }
+    class Middle : Base {}
+    class Derived : Middle {
+        import Am.Lang
+        import Am.Tests
+
+        fun pick(f: (String) => Int): Int { return f("ok") }
+
+        test declaredCallbackParameterSelectsInstance() {
+            Assert.assertEquals(2, pick((x: String) => x.byteLength()))
+            Assert.assertEquals(2, this.pick((x: String) => x.byteLength()))
+        }
+
+        fun choose(tag: Int): Int { return tag + 10 }
+        static fun reverse(tag: Int): Int { return tag + 20 }
+
+        test inheritedStaticAndOwnInstanceOverloads() {
+            Assert.assertEquals(11, choose(1))
+            var callback = () => () => choose(1)
+            var inner = callback()
+            Assert.assertEquals(11, inner())
+            Assert.assertEquals(7, Base.choose("tag"))
+            Assert.assertEquals(21, Derived.reverse(1))
+            var ancestor: Base = this
+            Assert.assertEquals(8, ancestor.reverse("tag"))
+        }
+    }
+}

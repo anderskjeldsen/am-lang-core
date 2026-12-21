@@ -1,0 +1,44 @@
+namespace Tests.ConstructorChain {
+    class Base(var value: Int) { import Am.Lang }
+    class Middle : Base(8) {}
+    class Leaf : Middle {}
+    class Explicit : Middle() {}
+    class Deep : Leaf {}
+
+    class Defaults<T>(var count: Int = 5, var text: String = "d") { import Am.Lang }
+    class DefaultMid : Defaults<String>() {}
+    class DefaultLeaf : DefaultMid {}
+    class DefaultDeep : DefaultLeaf() {}
+    class NamedMid(var n: Int = 7) : Defaults<Int>(count = n) { import Am.Lang }
+    class NamedLeaf : NamedMid() {}
+    class NamedDeep : NamedLeaf() {}
+    class Partial : Defaults<Int>(12) {}
+    class Named : Defaults<Int>(text = "named") {}
+
+    class ConstructorChainTests {
+        import Am.Lang
+        import Am.Tests
+
+        test emptyBaseListsApplyDefaultsThroughEveryLink() {
+            Assert.assertEquals(5, (new DefaultMid()).count)
+            Assert.assertEquals("d", (new DefaultMid()).text)
+            Assert.assertEquals(5, (new DefaultLeaf()).count)
+            Assert.assertEquals("d", (new DefaultDeep()).text)
+            var deep = new NamedDeep()
+            Assert.assertEquals(7, deep.n)
+            Assert.assertEquals(7, deep.count)
+            Assert.assertEquals("d", deep.text)
+            Assert.assertEquals(12, (new Partial()).count)
+            Assert.assertEquals("d", (new Partial()).text)
+            Assert.assertEquals(5, (new Named()).count)
+            Assert.assertEquals("named", (new Named()).text)
+        }
+
+        test zeroArgumentLinksForwardBaseInitialization() {
+            Assert.assertEquals(8, (new Middle()).value)
+            Assert.assertEquals(8, (new Leaf()).value)
+            Assert.assertEquals(8, (new Explicit()).value)
+            Assert.assertEquals(8, (new Deep()).value)
+        }
+    }
+}

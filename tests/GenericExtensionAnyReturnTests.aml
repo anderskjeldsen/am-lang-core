@@ -1,0 +1,63 @@
+namespace Tests {
+    class GenericExtensionAnyReturnTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun pick<T>(x: T?, fallback: T): T { return x ?? fallback }
+
+        static fun number(): Int { return 42 }
+
+        var field: Int? = null
+
+        var textField: String? = null
+        fun textResult(): String? { return this.textField }
+
+        fun checkParameter(s: String?) {
+            Assert.assertEquals("parameter", s.pick<String>("parameter"))
+            var outer = () => () => s.pick<String>("nested")
+            var inner = outer()
+            Assert.assertEquals("nested", inner())
+        }
+
+        test nullableObjectReceiverReachesExtension() {
+            var s: String? = null
+            Assert.assertEquals("fb", s.pick<String>("fb"))
+            Assert.assertEquals("field", this.textField.pick<String>("field"))
+            Assert.assertEquals("call", this.textResult().pick<String>("call"))
+            this.checkParameter(s)
+            var caught = ""
+            try {
+                s.println()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: s", caught)
+            s = "present"
+            Assert.assertEquals("present", s.pick<String>("fb"))
+        }
+
+        test nullablePrimitiveReceiverKeepsNullFlag() {
+            var x: Int? = null
+            Assert.assertEquals(42, x.pick<Int>(42))
+            Assert.assertEquals(43, this.field.pick<Int>(43))
+            var captured = () => x.pick<Int>(44)
+            Assert.assertEquals(44, captured())
+            x = 7
+            Assert.assertEquals(7, x.pick<Int>(42))
+            var y: Long? = null
+            Assert.assertEquals(45L, y.pick<Long>(45L))
+        }
+
+        test anyReturnKeepsItsValueAndFlags() {
+            var missing: Any = null
+            var text: Any = "fallback"
+            var number: Any = 42
+            var value: Any = missing.pick<Any>(text)
+            Assert.assertEquals("fallback", value as String)
+            value = number.pick<Any>(text)
+            Assert.assertEquals(42, value as Int)
+            var make = () => () => (GenericExtensionAnyReturnTests.number() as Any).pick<Any>(text)
+            var callback = make()
+            value = callback()
+            Assert.assertEquals(42, value as Int)
+        }
+    }
+}
