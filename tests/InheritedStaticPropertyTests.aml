@@ -10,9 +10,33 @@ namespace Tests.InheritedStaticProperty {
         }
     }
 
+    class WithDefault(var a: Int = 8) { import Am.Lang }
+    class Initialized : WithDefault() {
+        import Am.Lang
+        static var a: Int = 2
+        static var staticRead: Int = a
+        var direct: Int = a
+        var inferred = a
+        var fromBlock: Int = 0
+        init { this.fromBlock = a }
+        var read: () => Int = () => a
+        var nested: () => () => Int = () => () => a
+    }
+
     class InheritedStaticPropertyTests {
         import Am.Lang
         import Am.Tests
+
+        test implicitReceiverInInitializers() {
+            var leaf = new Initialized()
+            Assert.assertEquals(8, leaf.direct)
+            Assert.assertEquals(8, leaf.inferred)
+            Assert.assertEquals(8, leaf.fromBlock)
+            Assert.assertEquals(8, leaf.read())
+            var inner = leaf.nested()
+            Assert.assertEquals(8, inner())
+            Assert.assertEquals(2, Initialized.staticRead)
+        }
 
         test staticAndInstanceStorageAreIndependent() {
             var derived = new Derived()
