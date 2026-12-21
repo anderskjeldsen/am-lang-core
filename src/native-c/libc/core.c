@@ -1403,6 +1403,8 @@ static bool __amlc_releasable_root(aobject * const o) {
 static void __amlc_release_heap_body(aisolate * const iso);
 
 // See core.h: heap_ending spans the whole release, mark and sweep included.
+static void __amlc_suspend_states_free_all(aisolate * iso);   // #1468 review 1, defined with the suspend tracking below
+
 void __amlc_release_heap(void) {
     // #1446 (review 1): main exiting while workers may still run skips the
     // release — they may still be reading what it frees. A worker's own
@@ -1411,6 +1413,11 @@ void __amlc_release_heap(void) {
     aisolate * const iso = __amlc_isolate();
     iso->heap_ending = true;
     __amlc_release_heap_body(iso);
+    // #1468 review 1: free the suspend states the unwinds left behind
+    // (see __amlc_suspend_track). After the heap pass no continuation can
+    // drive a chain any more: their orphan cancellation is suppressed
+    // while the heap ends, and no user code runs on this thread after.
+    __amlc_suspend_states_free_all(iso);
     iso->heap_ending = false;
 }
 
@@ -1795,6 +1802,55 @@ int __suspend_root_rendezvous(suspend_state *st) {
     // A continuation chain runs entirely inside one isolate, so the
     // rendezvous is a plain counter.
     return st->root_handoff++;
+}
+
+// ---- live suspend-state tracking (#1468 review 1) -------------------------
+// A suspend_state and its state_objects are raw mallocs owned by the C
+// frames of the suspend call chain. A stop or out-of-memory unwind
+// (__amlc_jump) skips those frames, so their frees never run and the heap
+// release — which only walks heap objects — never saw them: they leaked.
+// Generated code therefore tracks every live state on its isolate
+// (__amlc_suspend_track at the call site, __amlc_suspend_untrack before
+// the owner's free), and __amlc_release_heap frees whatever is still
+// listed when the isolate ends. Parked chains stay listed until their
+// continuation resumes them (the resume drives the chain, whose normal
+// exits untrack and free), so a chain is never freed while a continuation
+// can still re-enter it: continuations are released during the heap
+// release itself, where their orphan cancellation is suppressed
+// (releasing_heap), and afterwards no code runs on the isolate's thread.
+
+void __amlc_suspend_track(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    st->track_next = iso->suspend_states;
+    iso->suspend_states = st;
+}
+
+void __amlc_suspend_untrack(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    for (suspend_state ** p = &iso->suspend_states; *p != NULL; p = &(*p)->track_next) {
+        if (*p == st) {
+            *p = st->track_next;
+            st->track_next = NULL;
+            return;
+        }
+    }
+}
+
+// Free every suspend state still tracked on iso. Runs at the end of
+// __amlc_release_heap, on iso's own thread, after the heap pass.
+static void __amlc_suspend_states_free_all(aisolate * const iso) {
+    suspend_state * st = iso->suspend_states;
+    iso->suspend_states = NULL;
+    while (st != NULL) {
+        suspend_state * const next = st->track_next;
+        free(st->state_objects);
+        free(st);
+        st = next;
+    }
 }
 
 bool __any_null(const nullable_value a) {
@@ -3256,6 +3312,24 @@ static bool __amlc_oom_fatal_mode = false;
 #define AMLC_OOM_JOIN_TIMEOUT_MS 3000
 #endif
 #endif
+// How long main's NORMAL exit waits for the other threads to stop (#1468)
+// before falling back to the #1446 skip. One place for the constant, next
+// to the out-of-memory one. A worker that is woken (receive, join) or
+// reaches an allocation stops within one 10 ms poll and a sleeping one
+// within one slice (50 ms; 100 ms on the Amiga family), so the bound is
+// only felt by a worker that never reaches a stop point — where today's
+// behavior is an immediate exit. 500 ms keeps that fallback near-prompt
+// while leaving ample time for a stopping worker's unwind (its finalizers,
+// its heap). The Amiga family waits longer, as in the out-of-memory path:
+// its tasks are slower to unwind, and what follows the wait there is
+// drastic (a stuck task is removed, see __amlc_remove_stuck_workers).
+#ifndef AMLC_EXIT_JOIN_TIMEOUT_MS
+#ifdef AMLC_AMIGA_FAMILY
+#define AMLC_EXIT_JOIN_TIMEOUT_MS 3000
+#else
+#define AMLC_EXIT_JOIN_TIMEOUT_MS 500
+#endif
+#endif
 
 // The console the emergency messages go to: stdout on the Amiga family (the
 // OS 3 Shell cannot redirect stderr), stderr elsewhere.
@@ -3470,6 +3544,14 @@ void __amlc_worker_run(aisolate * const iso, void (* const body)(aisolate * cons
     }
     if (__amlc_oom_fatal_mode) iso->oom_jump = &jump;
     // Told to stop before it got going (main is already shutting down).
+    // #1468: a shutdown requested after this isolate was created but before
+    // it started counts too — a worker started late (by an exit hook or by
+    // a finalizer during the teardown) must not run user code while main
+    // frees the program's state. This hole existed in the out-of-memory
+    // path as well: such a worker never saw a stop request, because
+    // __amlc_should_stop_iso reads the per-isolate flag, which only
+    // __amlc_stop_workers sets on the isolates that existed when it ran.
+    if (__amlc_shutdown_requested) iso->stop_requested = true;
     if (!(iso->oom_jump != NULL && iso->stop_requested)) body(iso);
     iso->oom_jump = NULL;
 #else
@@ -3522,7 +3604,14 @@ static struct Task * __amlc_find_isolate_task(aisolate * const iso) {
 //     locked until reboot).
 // Its mailbox is closed and unbound, so no Signal() goes to the removed task;
 // a join on it gives up (main has stopped waiting) and it is never `done`.
-static void __amlc_remove_stuck_workers(void) {
+// `timeout_ms` is the wait that preceded the removal, for the message: the
+// out-of-memory path and the normal exit (#1468) wait different bounds.
+// `out` is the console the notice goes to: the out-of-memory path keeps
+// AMLC_OOM_OUT (stdout on the Amiga family, where the OS 3 Shell cannot
+// redirect stderr), but at a NORMAL exit the notice must not pollute the
+// program's stdout — Anders decided 2026-12-21 (review 1 MEDIUM-2) that it
+// goes to stderr there.
+static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) {
     for (;;) {
         aisolate * stuck = NULL;
         bool removed = false;
@@ -3548,9 +3637,9 @@ static void __amlc_remove_stuck_workers(void) {
         Permit();
         if (stuck == NULL) break;
         // The task is gone, so its name (freed only with the isolate) is safe to read.
-        fprintf(AMLC_OOM_OUT, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
-            stuck->name != NULL ? stuck->name : "thread", AMLC_OOM_JOIN_TIMEOUT_MS / 1000);
-        fflush(AMLC_OOM_OUT);
+        fprintf(out, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
+            stuck->name != NULL ? stuck->name : "thread", timeout_ms / 1000);
+        fflush(out);
     }
 }
 #endif
@@ -3592,13 +3681,93 @@ static void __amlc_stop_workers(void) {
     }
     if (n > 0) {
 #ifdef AMLC_AMIGA_FAMILY
-        __amlc_remove_stuck_workers();
+        __amlc_remove_stuck_workers(AMLC_OOM_JOIN_TIMEOUT_MS, AMLC_OOM_OUT);
 #else
         fprintf(AMLC_OOM_OUT, "%d thread(s) did not stop within %d ms; exiting without them\n", n, AMLC_OOM_JOIN_TIMEOUT_MS);
         fflush(AMLC_OOM_OUT);
 #endif
     }
     __amlc_workers_stopped = true;
+}
+
+// #1468: main returning tells the other threads to stop — the same request
+// the out-of-memory shutdown makes (__amlc_stop_workers) — and waits a
+// bounded time for them. The generated startup calls this after the
+// #runOnExit hooks and before the exit teardown guards. A worker that stops
+// lowers __amlc_isolate_count as its last runtime action, so when this
+// returns with the count back at 1 the guards let the FULL teardown run; a
+// worker still running keeps the count above 1 and the #1446 skip applies,
+// exactly as today. The wait is bounded (AMLC_EXIT_JOIN_TIMEOUT_MS), so the
+// exit never hangs. Unlike the out-of-memory path this is a normal exit:
+// main's exit code is kept and nothing is printed on POSIX; on the Amiga
+// family a task that never stopped is removed, as there (a task left
+// running in the unloaded code is a guru). Without the stop machinery
+// (AMLC_NO_OOM_SHUTDOWN) workers cannot see a stop request at all, so this
+// is a no-op and the #1446 guard alone decides.
+void __amlc_exit_stop_workers(void) {
+#ifdef AMLC_OOM_SHUTDOWN
+    __amlc_global_lock();
+    bool const any = __amlc_isolate_count > 1;
+    // Phase 1 already (the shutdown label ran __amlc_shutdown_begin before
+    // the hooks), but main must never see its own stop request. Written
+    // under the lock like the surrounding accesses (review 1 LOW-2); the
+    // write still happens only when a worker is alive, as before.
+    if (any && __amlc_shutdown_phase == 0) __amlc_shutdown_phase = 1;
+    __amlc_global_unlock();
+    if (!any) return;   // no worker alive: nothing to stop, nothing to wait for
+    __amlc_global_lock();
+    for (aisolate * i = __amlc_live_isolates; i != NULL; i = i->live_next) {
+        if (i == __amlc_main_isolate) continue;
+        i->stop_requested = true;
+        __amlc_mailbox_wake(i->mailbox);
+    }
+    __amlc_shutdown_requested = 1;
+    __amlc_global_broadcast();
+    __amlc_global_unlock();
+    // Wait on the same predicate the exit teardown guard reads
+    // (__amlc_isolate_count), so a completed wait means the full teardown
+    // runs and a timed-out one means the #1446 skip — no window between
+    // the two.
+    int waited = 0;
+#ifdef AMLC_AMIGA_FAMILY
+    // Wall-clock time, not a count of Delay(1)s, as in __amlc_stop_workers.
+    struct DateStamp start;
+    DateStamp(&start);
+#endif
+    for (;;) {
+        __amlc_global_lock();
+        int const n = __amlc_isolate_count;
+        __amlc_global_unlock();
+        if (n <= 1 || waited >= AMLC_EXIT_JOIN_TIMEOUT_MS) break;
+#ifdef AMLC_AMIGA_FAMILY
+        Delay(1);   // one tick, 20 ms
+        struct DateStamp now;
+        DateStamp(&now);
+        long ticks = ((now.ds_Days - start.ds_Days) * 1440L + (now.ds_Minute - start.ds_Minute)) * 60L * TICKS_PER_SECOND
+            + (now.ds_Tick - start.ds_Tick);
+        waited = (int) (ticks * (1000 / TICKS_PER_SECOND));
+#else
+        struct timespec ts = { 0, 10 * 1000000L };
+        nanosleep(&ts, NULL);
+        waited += 10;
+#endif
+    }
+    __amlc_global_lock();
+    bool const left = __amlc_isolate_count > 1;
+    __amlc_global_unlock();
+    if (left) {
+#ifdef AMLC_AMIGA_FAMILY
+        // Normal exit: the removal stays (decision 2026-12-21), but the
+        // notice goes to stderr, not the program's stdout (review 1
+        // MEDIUM-2). The OOM path above keeps AMLC_OOM_OUT.
+        __amlc_remove_stuck_workers(AMLC_EXIT_JOIN_TIMEOUT_MS, stderr);
+#endif
+        // POSIX: silent. A normal exit keeps main's code and prints
+        // nothing; the #1446 skip (no frees under a live thread) applies
+        // and the process exit reclaims the memory.
+    }
+    __amlc_workers_stopped = true;
+#endif
 }
 
 int __amlc_shutdown_begin(void) {

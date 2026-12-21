@@ -22,6 +22,17 @@ namespace Am.Threading {
      * A Thread object is a handle: copies of it (including the one a message carries) name the same
      * underlying thread, so a worker can hand its parent a handle to itself, or reply through
      * getParent().
+     *
+     * When main returns, the runtime tells every other thread to stop and waits a bounded time for
+     * them (#1468). A worker stops at its next stop point (an allocation, a sleep, a receive, a
+     * join) and unwinds the way an out-of-memory shutdown does: the unwind is a C longjmp, so it
+     * SKIPS the worker's C frames — a `finally` block does NOT run, and a `catch` cannot intercept
+     * the stop. Code that must run when a thread is stopped at exit belongs in a finalizer
+     * registered with addFinalizer() on Thread.getCurrent(), not in a `finally`; the same applies
+     * to releasing a Mutex or a file the worker holds when it is stopped. A worker that never
+     * reaches a stop point (a tight non-allocating loop, a blocking OS call) is not waited out
+     * past the bound: the exit falls back to skipping the teardown and still ends with main's
+     * exit code.
      */
     native class Thread(var runnable: Runnable) {
         import Am.Lang
