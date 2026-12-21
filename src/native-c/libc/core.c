@@ -3606,7 +3606,12 @@ static struct Task * __amlc_find_isolate_task(aisolate * const iso) {
 // a join on it gives up (main has stopped waiting) and it is never `done`.
 // `timeout_ms` is the wait that preceded the removal, for the message: the
 // out-of-memory path and the normal exit (#1468) wait different bounds.
-static void __amlc_remove_stuck_workers(int const timeout_ms) {
+// `out` is the console the notice goes to: the out-of-memory path keeps
+// AMLC_OOM_OUT (stdout on the Amiga family, where the OS 3 Shell cannot
+// redirect stderr), but at a NORMAL exit the notice must not pollute the
+// program's stdout — Anders decided 2026-12-21 (review 1 MEDIUM-2) that it
+// goes to stderr there.
+static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) {
     for (;;) {
         aisolate * stuck = NULL;
         bool removed = false;
@@ -3632,9 +3637,9 @@ static void __amlc_remove_stuck_workers(int const timeout_ms) {
         Permit();
         if (stuck == NULL) break;
         // The task is gone, so its name (freed only with the isolate) is safe to read.
-        fprintf(AMLC_OOM_OUT, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
+        fprintf(out, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
             stuck->name != NULL ? stuck->name : "thread", timeout_ms / 1000);
-        fflush(AMLC_OOM_OUT);
+        fflush(out);
     }
 }
 #endif
@@ -3676,7 +3681,7 @@ static void __amlc_stop_workers(void) {
     }
     if (n > 0) {
 #ifdef AMLC_AMIGA_FAMILY
-        __amlc_remove_stuck_workers(AMLC_OOM_JOIN_TIMEOUT_MS);
+        __amlc_remove_stuck_workers(AMLC_OOM_JOIN_TIMEOUT_MS, AMLC_OOM_OUT);
 #else
         fprintf(AMLC_OOM_OUT, "%d thread(s) did not stop within %d ms; exiting without them\n", n, AMLC_OOM_JOIN_TIMEOUT_MS);
         fflush(AMLC_OOM_OUT);
@@ -3750,7 +3755,10 @@ void __amlc_exit_stop_workers(void) {
     __amlc_global_unlock();
     if (left) {
 #ifdef AMLC_AMIGA_FAMILY
-        __amlc_remove_stuck_workers(AMLC_EXIT_JOIN_TIMEOUT_MS);
+        // Normal exit: the removal stays (decision 2026-12-21), but the
+        // notice goes to stderr, not the program's stdout (review 1
+        // MEDIUM-2). The OOM path above keeps AMLC_OOM_OUT.
+        __amlc_remove_stuck_workers(AMLC_EXIT_JOIN_TIMEOUT_MS, stderr);
 #endif
         // POSIX: silent. A normal exit keeps main's code and prints
         // nothing; the #1446 skip (no frees under a live thread) applies
