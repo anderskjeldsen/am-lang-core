@@ -3708,11 +3708,13 @@ void __amlc_exit_stop_workers(void) {
 #ifdef AMLC_OOM_SHUTDOWN
     __amlc_global_lock();
     bool const any = __amlc_isolate_count > 1;
+    // Phase 1 already (the shutdown label ran __amlc_shutdown_begin before
+    // the hooks), but main must never see its own stop request. Written
+    // under the lock like the surrounding accesses (review 1 LOW-2); the
+    // write still happens only when a worker is alive, as before.
+    if (any && __amlc_shutdown_phase == 0) __amlc_shutdown_phase = 1;
     __amlc_global_unlock();
     if (!any) return;   // no worker alive: nothing to stop, nothing to wait for
-    // Phase 1 already (the shutdown label ran __amlc_shutdown_begin before
-    // the hooks), but main must never see its own stop request.
-    if (__amlc_shutdown_phase == 0) __amlc_shutdown_phase = 1;
     __amlc_global_lock();
     for (aisolate * i = __amlc_live_isolates; i != NULL; i = i->live_next) {
         if (i == __amlc_main_isolate) continue;
