@@ -1402,12 +1402,12 @@ static bool __amlc_releasable_root(aobject * const o) {
 
 static void __amlc_release_heap_body(aisolate * const iso);
 
-// #1446: defined below, with the isolate registry it reads.
-static void __amlc_join_workers_at_exit(void);
-
 // See core.h: heap_ending spans the whole release, mark and sweep included.
 void __amlc_release_heap(void) {
-    __amlc_join_workers_at_exit();   // #1446: no worker may still read process-global state
+    // #1446 (review 1): main exiting while workers may still run skips the
+    // release — they may still be reading what it frees. A worker's own
+    // teardown never skips (the predicate is main-only).
+    if (__amlc_exit_teardown_pending()) return;
     aisolate * const iso = __amlc_isolate();
     iso->heap_ending = true;
     __amlc_release_heap_body(iso);
@@ -1549,7 +1549,11 @@ static void __amlc_release_heap_body(aisolate * const iso) {
 }
 
 void __dereference_static_properties() {
-    __amlc_join_workers_at_exit();   // #1446: both startups call this at exit, before the cleanup
+    // #1446 (review 1): main exiting while workers may still run skips the
+    // dereference — it releases static properties a live worker may still be
+    // reading. A worker's own teardown never skips (the predicate is
+    // main-only); the generated startup also guards its call site.
+    if (__amlc_exit_teardown_pending()) return;
     // Releases the CALLING isolate's roots: its cached Thread handle to
     // itself (getCurrent) and its copy of every static property.
     aisolate * const iso = __amlc_isolate();
@@ -2664,59 +2668,40 @@ int __amlc_isolate_count = 1;
 void __amlc_isolate_count_inc(void) { __amlc_global_lock(); __amlc_isolate_count++; __amlc_global_unlock(); }
 void __amlc_isolate_count_dec(void) { __amlc_global_lock(); __amlc_isolate_count--; __amlc_global_broadcast(); __amlc_global_unlock(); }
 
-// #1446: a raw Thread still running when main returns used to crash the
-// exit — the cleanup behind __dereference_static_properties and
-// __amlc_release_heap releases the PROCESS-GLOBAL string constants (and the
-// class annotation and reflection teardown frees its objects) while the
-// worker is still reading them (ASan: heap-use-after-free in the worker's
-// String.length, freed by main's __deallocate_object). TaskScheduler's
-// runners are joined by its #runOnExit stopAll hook; raw threads had no
-// such join. Both compilers' startups call __dereference_static_properties
-// at exit, after the #runOnExit hooks and before the sweep, the class
-// shutdowns and the constant cleanup, so waiting here — and in
-// __amlc_release_heap, which v1's out-of-memory emergency path reaches
-// after jumping over the dereference — closes the window.
+// #1446 (review 1): a raw Thread still running when main returns used to
+// crash the exit — the teardown after the #runOnExit hooks releases the
+// PROCESS-GLOBAL string constants, the class annotation and reflection
+// objects and the static properties while the worker is still reading them
+// (ASan: heap-use-after-free in the worker's String.length, freed by main's
+// __deallocate_object; plain builds: SEGV on the NULLed constant).
+// TaskScheduler's runners are joined by its #runOnExit stopAll hook; raw
+// threads had no such join. The first fix waited here for every worker's
+// last runtime action — which hung the exit forever when a worker never
+// returns (review 1: an ordinary background loop must not hold the process).
+// The decision now: main ends promptly with its own exit code whether or
+// not workers are still running; when they are, the teardown that frees or
+// NULLs process-global state is SKIPPED (the OS reclaims it at process
+// exit) and only the flush and the exit run. When no worker is alive the
+// full teardown runs as before, so the #1442 leak-free exit stays.
 //
-// The wait is on __amlc_isolate_count, not on the live-isolate list: the
-// count is raised before a worker thread is created and lowered by the
-// worker's last runtime action (and by a failed create), so count == 1
-// means no thread will touch program state again, with no race against a
-// worker that was created but has not entered yet. A worker that never
-// returns holds the exit — the same price TaskScheduler.stopAll already
-// pays for a task that never returns; exiting while it runs is not safe,
-// because the cleanup frees state it reads.
+// The check is on __amlc_isolate_count, not on the live-isolate list: the
+// count is raised under the global lock before a worker thread is created
+// and lowered under the same lock by the worker's last runtime action (and
+// by a failed create), so reading it under that lock cannot race a worker
+// ending or starting — count > 1 means a worker may still run (skip), and
+// count == 1 means no thread will touch program state again (full teardown
+// is safe). A worker isolate's own teardown never skips: the caller is not
+// the main isolate. Residual, pre-existing on compiler-next too: a release
+// hook that starts a raw thread during the teardown itself can still race
+// the frees that follow it; the generated guards before the constant
+// cleanup narrow that window but do not close it.
 static aisolate * __amlc_main_isolate;   // defined with the isolate registry below
-static void __amlc_join_workers_at_exit(void) {
-    if (__amlc_isolate() != __amlc_main_isolate) return;   // a worker's own teardown never joins
-#ifndef AMLC_AMIGA_FAMILY
-    if (__amlc_global_cond_ready) {
-        __amlc_global_lock();
-        while (__amlc_isolate_count > 1) {
-            __amlc_global_held = false;
-            pthread_cond_wait(&__amlc_global_cond, &__amlc_global_mutex);
-            __amlc_global_mark_held();
-        }
-        __amlc_global_unlock();
-    } else {
-        // No condition yet (no boot): poll, as the Amiga family does.
-        for (;;) {
-            __amlc_global_lock();
-            int const n = __amlc_isolate_count;
-            __amlc_global_unlock();
-            if (n <= 1) break;
-            struct timespec ts = { 0, 10000000L };
-            nanosleep(&ts, NULL);
-        }
-    }
-#else
-    for (;;) {
-        Forbid();
-        int const n = __amlc_isolate_count;
-        Permit();
-        if (n <= 1) break;
-        Delay(1);
-    }
-#endif
+bool __amlc_exit_teardown_pending(void) {
+    if (__amlc_isolate() != __amlc_main_isolate) return false;   // a worker's own teardown never skips
+    __amlc_global_lock();
+    int const n = __amlc_isolate_count;
+    __amlc_global_unlock();
+    return n > 1;
 }
 
 // ---- mailbox --------------------------------------------------------------

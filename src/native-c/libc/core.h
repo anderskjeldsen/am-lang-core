@@ -606,6 +606,24 @@ void __amlc_require_stack(unsigned long required);
 void __amlc_isolate_count_inc(void);   // before creating a worker thread
 void __amlc_isolate_count_dec(void);   // the worker's last runtime action
 
+// Defined when the core has __amlc_exit_teardown_pending (#1446 review 1).
+// The compilers guard their emitted calls with #ifdef AMLC_EXIT_TEARDOWN_SKIP
+// so a newer compiler still builds against an older core (the
+// AMLC_OOM_SHUTDOWN pattern); an older core then keeps its own exit behavior.
+#define AMLC_EXIT_TEARDOWN_SKIP 1
+
+// #1446 (review 1): true when the CALLING isolate is the main one exiting
+// while worker threads may still be running. The exit teardown that frees or
+// NULLs process-global state — static properties, class metadata, string
+// constants — is skipped then, because a live worker may still be reading it
+// and the OS reclaims the memory at process exit; the generated startup
+// jumps past that teardown to the flush and exit. A worker isolate's own
+// teardown never skips: the caller is not the main isolate. The count is
+// read under the global lock, the same lock the inc (before a worker thread
+// is created) and the dec (the worker's last runtime action) take, so the
+// check cannot race a worker ending or starting.
+bool __amlc_exit_teardown_pending(void);
+
 // Static property `i` of the class whose class_static is `cs`, in the
 // calling isolate. Yields the `property` slot (an lvalue).
 #define __static_slot(cs, i) (__amlc_isolate()->statics[(cs)->slot_base + (i)])
