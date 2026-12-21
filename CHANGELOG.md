@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover integer shift boundaries at all eight widths.** (2026-12-21, Redmine #1454). Shared tests compare literal and variable counts, negative counts, compound shifts and signed right-shift fill.
+
 - **Cover Any arguments to generic lambdas.** (2026-12-21). Function-value calls through an Any specialization preserve the whole argument box.
 
 - **Compare computed `when` subjects with ordinary equality.** (2026-12-21, Redmine #839). The shared matrix covers equal and unequal primitive, enum, object and nullable values with direct and captured generic receivers.
