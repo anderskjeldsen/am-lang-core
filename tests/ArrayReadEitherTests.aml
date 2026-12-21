@@ -3,6 +3,18 @@ namespace Tests {
         import Am.Lang
         import Am.Tests
 
+        test eitherCopiesStructFromSelectedBranch() {
+            var item: AlPoint = { x: 7 }
+            var points: AlPoint[] = [item]
+            var fallback: AlPoint = { x: 9 }
+            var first = either(points[0], fallback)
+            var second = either(points[1], fallback)
+            points[0].x = 1
+            fallback.x = 2
+            Assert.assertEquals(7, first.x)
+            Assert.assertEquals(9, second.x)
+        }
+
         test eitherUsesArrayReadChainResult() {
             var strings: String[] = ["abc"]
             var result = either(strings[0].getLength().toString(), "missing")
