@@ -75,14 +75,114 @@ namespace Tests.WhenComputedSubject {
         }
 
         test concreteComputedSubjectsUseTheSameEquality() {
-            var sample = new SubjectBox<Long>(4294967301L)
-            var matched = when (sample.item) {
-                (5L) -> true
+            var sample0 = new SubjectBox<Int>(7)
+            var equal0: Int = 7
+            var different0: Int = 8
+            Assert.assertTrue(when (sample0.item) {
+                (equal0) -> true
                 else -> false
-            }
-            Assert.assertFalse(matched)
-            Assert.assertTrue(when (sample.item) {
-                (4294967301L) -> true
+            })
+            Assert.assertFalse(when (sample0.item) {
+                (different0) -> true
+                else -> false
+            })
+            var sample1 = new SubjectBox<Long>(4294967301L)
+            var equal1: Long = 4294967301L
+            var different1: Long = 5L
+            Assert.assertTrue(when (sample1.item) {
+                (equal1) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample1.item) {
+                (different1) -> true
+                else -> false
+            })
+            var sample2 = new SubjectBox<ULong>(4294967301UL)
+            var equal2: ULong = 4294967301UL
+            var different2: ULong = 5UL
+            Assert.assertTrue(when (sample2.item) {
+                (equal2) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample2.item) {
+                (different2) -> true
+                else -> false
+            })
+            var sample3 = new SubjectBox<Double>(7.5)
+            var equal3: Double = 7.5
+            var different3: Double = 8.5
+            Assert.assertTrue(when (sample3.item) {
+                (equal3) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample3.item) {
+                (different3) -> true
+                else -> false
+            })
+            var sample4 = new SubjectBox<String>("a")
+            var equal4: String = "a"
+            var different4: String = "b"
+            Assert.assertTrue(when (sample4.item) {
+                (equal4) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample4.item) {
+                (different4) -> true
+                else -> false
+            })
+            var sample5 = new SubjectBox<Color>(Color.red)
+            var equal5: Color = Color.red
+            var different5: Color = Color.blue
+            Assert.assertTrue(when (sample5.item) {
+                (equal5) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample5.item) {
+                (different5) -> true
+                else -> false
+            })
+            var sample6 = new SubjectBox<Int?>(null)
+            var equal6: Int? = null
+            var different6: Int? = 7
+            Assert.assertTrue(when (sample6.item) {
+                (equal6) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample6.item) {
+                (different6) -> true
+                else -> false
+            })
+            var sample7 = new SubjectBox<Double?>(7.5)
+            var equal7: Double? = 7.5
+            var different7: Double? = null
+            Assert.assertTrue(when (sample7.item) {
+                (equal7) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample7.item) {
+                (different7) -> true
+                else -> false
+            })
+            var sample8 = new SubjectBox<String?>("x")
+            var equal8: String? = "x"
+            var different8: String? = null
+            Assert.assertTrue(when (sample8.item) {
+                (equal8) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample8.item) {
+                (different8) -> true
+                else -> false
+            })
+            var sample9 = new SubjectBox<Color?>(Color.red)
+            var equal9: Color? = Color.red
+            var different9: Color? = null
+            Assert.assertTrue(when (sample9.item) {
+                (equal9) -> true
+                else -> false
+            })
+            Assert.assertFalse(when (sample9.item) {
+                (different9) -> true
                 else -> false
             })
         }
