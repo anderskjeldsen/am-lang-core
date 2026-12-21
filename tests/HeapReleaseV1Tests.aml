@@ -1,9 +1,11 @@
 namespace TestsV1 {
 
-    // Redmine #447: the GC.collect count assertion from tests/HeapReleaseTests.
-    // Under v2's test runner GC.collect reclaims fewer than 2 objects here
-    // (a standalone v2-built program reclaims the cycle), so it lives in the
-    // v1-only suite until that is fixed.
+    // Redmine #447 and #456: the GC.collect count assertion from
+    // tests/HeapReleaseTests. #456 reported that under v2's test runner
+    // GC.collect reclaimed fewer than 2 objects here while a standalone
+    // v2-built program reclaimed the cycle; on current compiler-next the
+    // test passes under v2's test runner as well (batch s42 re-checked it),
+    // so it lives in the shared suite, run under both compilers.
 
     class HrV1Node(var n: Int, var other: HrV1Node?) {
         import Am.Lang
