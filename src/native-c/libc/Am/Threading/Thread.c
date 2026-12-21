@@ -175,15 +175,13 @@ static void Am_Threading_Thread__run_body(aisolate * const iso)
     }
 }
 
-// Worker entry: become the isolate, initialise its statics, open the copied
-// Runnable, run it, run the finalizers registered on this thread's own
-// handle, tear the heap down, and drop the running thread's handle.
-static void * Am_Threading_Thread__pthread_entry(void *arg)
+// The finalizers registered on this thread's own handle. Run inside
+// __amlc_worker_run_finalizers (#1484): a stop request never cuts them
+// short, and an out of memory in one ends this worker and reaches main
+// through the normal out-of-memory shutdown instead of exiting the
+// process from this thread.
+static void Am_Threading_Thread__run_finalizers(aisolate * const iso)
 {
-    aisolate * const iso = (aisolate *) arg;
-    __amlc_isolate_enter(iso);
-    __amlc_worker_run(iso, Am_Threading_Thread__run_body);
-
     if (iso->self_handle != NULL) {
 #ifdef Am_Threading_Thread_f_runFinalizers_0__DIRECT_NOTHROW_ABI
         Am_Threading_Thread_f_runFinalizers_0__direct(iso->self_handle);
@@ -192,6 +190,17 @@ static void * Am_Threading_Thread__pthread_entry(void *arg)
         if (fr.exception != NULL) __decrease_reference_count(fr.exception);
 #endif
     }
+}
+
+// Worker entry: become the isolate, initialise its statics, open the copied
+// Runnable, run it, run the finalizers registered on this thread's own
+// handle, tear the heap down, and drop the running thread's handle.
+static void * Am_Threading_Thread__pthread_entry(void *arg)
+{
+    aisolate * const iso = (aisolate *) arg;
+    __amlc_isolate_enter(iso);
+    __amlc_worker_run(iso, Am_Threading_Thread__run_body);
+    __amlc_worker_run_finalizers(iso, Am_Threading_Thread__run_finalizers);
 
     __amlc_isolate_teardown(iso);
 

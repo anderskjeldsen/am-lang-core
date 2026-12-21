@@ -3365,6 +3365,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
 
 static bool __amlc_should_stop_iso(aisolate * const iso) {
     if (!__amlc_shutdown_requested || iso == NULL || iso->oom_jump == NULL) return false;
+    // #1484: a stop request never cuts a Thread finalizer short — the
+    // finalizer phase arms oom_jump only so an out of memory can still jump.
+    if (iso->in_finalizer_phase) return false;
     if (iso == __amlc_main_isolate) return __amlc_shutdown_phase == 0;
     return iso->stop_requested;
 }
@@ -3564,6 +3567,47 @@ void __amlc_worker_run(aisolate * const iso, void (* const body)(aisolate * cons
     // __amlc_stop_workers sets on the isolates that existed when it ran.
     if (__amlc_shutdown_requested) iso->stop_requested = true;
     if (!(iso->oom_jump != NULL && iso->stop_requested)) body(iso);
+    iso->oom_jump = NULL;
+#else
+    body(iso);
+#endif
+}
+
+// #1484: the worker's Thread finalizers run here, after __amlc_worker_run
+// has disarmed the run body's target. Today an out of memory in a finalizer
+// found oom_jump NULL and took __amlc_oom_fatal_at's exit_now path — a
+// direct exit(AMLC_EXIT_FAIL) from the worker thread while main was still
+// running, so main's later output and its #runOnExit hooks never happened.
+// This phase arms its OWN target instead, with two rules:
+//   (a) a stop request never cuts a finalizer short: in_finalizer_phase
+//       makes every stop point inert (exactly what oom_jump == NULL did
+//       before, so the stop behaviour is unchanged), and
+//   (b) an out of memory inside a finalizer ends THIS worker and reaches
+//       main through the normal out-of-memory shutdown: __amlc_oom_fatal_at
+//       posts the shutdown request and sets the exit-status override before
+//       it jumps, so landing here simply ends the worker — main wakes, runs
+//       its hooks and exits with AMLC_EXIT_FAIL.
+// The remaining finalizers are skipped after an out of memory, as the run
+// body is; the worker's teardown still releases its whole heap. Without
+// the out-of-memory shutdown support (no setjmp startup) this runs the body
+// directly, exactly as the old inline code did.
+void __amlc_worker_run_finalizers(aisolate * const iso, void (* const body)(aisolate * const)) {
+#ifdef AMLC_OOM_SHUTDOWN
+    jmp_buf jump;
+    if (setjmp(jump) != 0) {
+        // Landed from an out of memory inside a finalizer (a stop request
+        // cannot jump here — see __amlc_should_stop_iso). The shutdown
+        // request is already posted; end the worker.
+        iso->oom_jump = NULL;
+        iso->in_finalizer_phase = false;
+        return;
+    }
+    if (__amlc_oom_fatal_mode) {
+        iso->oom_jump = &jump;
+        iso->in_finalizer_phase = true;
+    }
+    body(iso);
+    iso->in_finalizer_phase = false;
     iso->oom_jump = NULL;
 #else
     body(iso);

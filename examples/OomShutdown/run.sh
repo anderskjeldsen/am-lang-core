@@ -47,6 +47,7 @@ CASES=(
     "array-literal yes yes|Out of memory allocating|not reached"
     "array-new yes yes|Out of memory allocating|not reached"
     "worker yes yes|on thread 'oomer'|not reached"
+    "finalizer-oom yes yes|on thread 'finalizer-oomer'|not reached"   # #1484: the worker's Thread finalizer runs out; main's hooks must still run
     "worker-main-receive yes yes|on thread 'oomer'|not reached"
     "worker-main-busy yes yes|on thread 'oomer'|not reached"
     "send yes yes|Out of memory|not reached"

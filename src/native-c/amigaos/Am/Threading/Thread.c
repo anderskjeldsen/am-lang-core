@@ -204,6 +204,24 @@ static void Am_Threading_Thread__run_body(aisolate * const iso)
 	}
 }
 
+// Finalizers registered on this task's own handle — the per-task
+// bsdsocket / amissl CloseLibrary case — run on this task, inside
+// __amlc_worker_run_finalizers (#1484): a stop request never cuts them
+// short, and an out of memory in one ends this task and reaches main
+// through the normal out-of-memory shutdown instead of exiting the
+// process from this task.
+static void Am_Threading_Thread__run_finalizers(aisolate * const iso)
+{
+	if (iso->self_handle != NULL) {
+#ifdef Am_Threading_Thread_f_runFinalizers_0__DIRECT_NOTHROW_ABI
+		Am_Threading_Thread_f_runFinalizers_0__direct(iso->self_handle);
+#else
+		function_result fr = Am_Threading_Thread_f_runFinalizers_0(iso->self_handle);
+		if (fr.exception != NULL) __decrease_reference_count(fr.exception);
+#endif
+	}
+}
+
 // Worker process entry. The creator stores the aisolate in our tc_UserData
 // right after CreateNewProc returns; we may be scheduled before that, so
 // poll one tick at a time until it is there.
@@ -221,17 +239,7 @@ void Am_Threading_Thread__InitTask()
 
 	__amlc_isolate_enter(iso);
 	__amlc_worker_run(iso, Am_Threading_Thread__run_body);
-
-	// Finalizers registered on this task's own handle — the per-task
-	// bsdsocket / amissl CloseLibrary case — run on this task.
-	if (iso->self_handle != NULL) {
-#ifdef Am_Threading_Thread_f_runFinalizers_0__DIRECT_NOTHROW_ABI
-		Am_Threading_Thread_f_runFinalizers_0__direct(iso->self_handle);
-#else
-		function_result fr = Am_Threading_Thread_f_runFinalizers_0(iso->self_handle);
-		if (fr.exception != NULL) __decrease_reference_count(fr.exception);
-#endif
-	}
+	__amlc_worker_run_finalizers(iso, Am_Threading_Thread__run_finalizers);
 
 	__amlc_isolate_teardown(iso);
 	// Last: drops the running task's own handle and sets iso->done (what
