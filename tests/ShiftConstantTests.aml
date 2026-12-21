@@ -1,0 +1,26 @@
+namespace Tests {
+    class ShiftConstants {
+        static const N: Int = 32
+        static const computed: Int = 8 * 4
+    }
+
+    class ShiftConstantTests {
+        import Am.Tests
+
+        test computedCounts() {
+            const local = 16 + 16
+            var x = 1
+            Assert.assertEquals(0, x << (16 + 16))
+            Assert.assertEquals(0, x << ShiftConstants.N)
+            Assert.assertEquals(0, x << ShiftConstants.computed)
+            Assert.assertEquals(0, x << local)
+            x <<= (2 * 16)
+            Assert.assertEquals(0, x)
+            x = -8
+            x >>= ShiftConstants.N
+            Assert.assertEquals(-1, x)
+            Assert.assertEquals(0, 1 << (1 - 2))
+            Assert.assertEquals(4, 1 << (1 + 1))
+        }
+    }
+}

@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Check computed and named shift boundaries.** (2026-12-21, Redmine #1454). Cover arithmetic, local and static constants, negative counts and compound assignments. Both compilers pass with warnings at the same seven sites.
+
 - **Exercise suspend mock exits in test helpers.** (2026-12-21, Redmine #399). Check a nested mock across a real suspension, explicit return, break, continue and a caught throw under both compilers.
 
 - **Cover integer shift boundaries at all eight widths.** (2026-12-21, Redmine #1454). Shared tests compare literal and variable counts, negative counts, compound shifts and signed right-shift fill.
