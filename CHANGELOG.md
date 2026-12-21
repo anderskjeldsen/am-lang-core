@@ -199,6 +199,18 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Specialize virtual slots for open generic methods (#569).** (2026-12-21, Redmine #569). Keep the base and override specializations in matching slots. The regression dispatches String and Int calls through the same base receiver and checks a following ordinary method.
+
+- **Test interface interpolation alongside Object overloads (#1100).** (2026-12-21, Redmine #1100). Check default and overridden overloads after reassignment, with concrete and interface receivers. Both compilers pass the isolated tests.
+
+- **Test interface-to-Any casts across reassignment (#1100).** (2026-12-21, Redmine #1100). Check interpolation, explicit toString and hash for both implementations. The isolated tests pass under both compilers.
+
+- **Cover coupled class and method type arguments (#569).** (2026-12-21, Redmine #569). The shared regression checks Int and String returns through direct calls and a forwarding method. Unused cross-pairs would require invalid C conversions.
+
+- **Cover interface interpolation after reassignment (#1100).** (2026-12-21, Redmine #1100). The regression checks the original capture and the reassigned receiver through parameters, returns, array elements, iteration and a hash map.
+
+- **Pin nullable interface interpolation through a lambda capture.** (2026-12-21, Redmine #1137). The regression passes a concrete implementation through a nullable interface parameter and checks the rendered value and the null assertion. All 2,574 core tests passed under v1 and V2.
+
 - **Ignore the generated PrintCapture scaffold header.** (2026-12-21, Redmine #1456). The core test build recreates it from the AmLang declaration. The hand-written C implementation uses the runtime header directly. Verified that the generated header is ignored after a Linux x64 core test build.
 - **Record why AROS keeps plain `exit()` at the process end** (2026-12-21, review 1 of #1469, reading only). `__amlc_exit_end`'s comment now states the evidence: AROS's crt/posixc does not export `ftrylockfile` (commented out in deadwood2/AROS `compiler/crt/crt.conf` and `posixc.conf`, the repo the AROS SDK builds from), but its `flockfile` is an empty stub (`compiler/crt/posixc/flockfile.c`), so AROS stdio takes no FILE locks and the #1469 hang mechanism — `exit()`'s flush waiting for a lock a blocked worker holds — cannot occur there. Plain `exit()` is sound on AROS by reading, as on the Amiga family; comment-only change, no behavior change, still needs a run on a real target.
 
