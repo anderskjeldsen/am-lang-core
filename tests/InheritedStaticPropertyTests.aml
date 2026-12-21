@@ -3,6 +3,11 @@ namespace Tests.InheritedStaticProperty {
     class Derived : Base(8) {
         import Am.Lang
         static var value: Int = 2
+        fun read(): Int { return value }
+        fun captured(): Int {
+            var f = () => value
+            return f()
+        }
     }
 
     class InheritedStaticPropertyTests {
@@ -14,6 +19,8 @@ namespace Tests.InheritedStaticProperty {
             var instance: Base = derived
             Assert.assertEquals(2, Derived.value)
             Assert.assertEquals(8, instance.value)
+            Assert.assertEquals(8, derived.read())
+            Assert.assertEquals(8, derived.captured())
             instance.value = 9
             Assert.assertEquals(9, derived.value)
             Assert.assertEquals(2, Derived.value)

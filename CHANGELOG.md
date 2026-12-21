@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Resolve bare instance reads before static shadows.** (2026-12-21, Redmine #1462). Binding qualifies a hidden field through the lexical receiver. Shared tests read the inherited 8 directly and in a closure while the static remains 2.
+
 - **Forward base arguments through zero-argument constructors.** (2026-12-21). An empty intermediate call used to drop the constructor that supplies an ancestor property. The shared regression checks implicit, explicit-empty and deeper links.
 
 - **Exercise nested store ordering and written primitive rows.** (2026-12-21, Redmine #1464). The tests count index and value evaluations when the outer slot is unwritten, then exercise a plain and compound store on a written Array<Int> row.
