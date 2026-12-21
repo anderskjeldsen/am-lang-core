@@ -39,15 +39,21 @@ check() {   # mode rc expected-rc first(yes/no) second(yes/no) dir out [must-con
 }
 
 # mode expected-first expected-second must-contain must-not-contain
+# The must-contain patterns for the generated allocation sites pin the #448
+# message shape — "Out of memory allocating <class> at <site class> line <N>"
+# — with patterns that hold under both compilers (anonymous-class names
+# differ between v1 and V2, so those patterns match the shared prefix).
+# `main` fails inside a native (the string template concat), which keeps the
+# class-only message by design; `send` fails in Thread.send's deep copy.
 CASES=(
     "normal yes yes|normal run|Out of memory"
     "main yes yes|Out of memory allocating|main: not reached"
     "main-sticky no no|Out of memory during shutdown|main: not reached"
     "shutdown yes no|Out of memory during shutdown: skipping|not reached"
-    "array-literal yes yes|Out of memory allocating|not reached"
-    "array-new yes yes|Out of memory allocating|not reached"
-    "worker yes yes|on thread 'oomer'|not reached"
-    "finalizer-oom yes yes|on thread 'finalizer-oomer'|not reached"   # #1484: the worker's Thread finalizer runs out; main's hooks must still run
+    "array-literal yes yes|Out of memory allocating Am.Lang.Array_ta_Am.Lang.Int at OomShutdown.Program line|not reached"
+    "array-new yes yes|Out of memory allocating Am.Lang.Array_ta_Am.Lang.Int at OomShutdown.Program line|not reached"
+    "worker yes yes|at OomShutdown.Oomer line [0-9][0-9]* on thread 'oomer'|not reached"
+    "finalizer-oom yes yes|at OomShutdown.FinalizerOomer.*line [0-9][0-9]* on thread 'finalizer-oomer'|not reached"   # #1484: the worker's Thread finalizer runs out; main's hooks must still run
     "worker-main-receive yes yes|on thread 'oomer'|not reached"
     "worker-main-busy yes yes|on thread 'oomer'|not reached"
     "send yes yes|Out of memory|not reached"

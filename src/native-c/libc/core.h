@@ -915,7 +915,30 @@ void __missing_iface_dispatch(aclass *iface);
 // Returns NULL when the concrete object has no table for the interface.
 aobject * __try_allocate_iface_object(aclass *iface, aobject *object);
 //aobject * __allocate_object(aclass * const __class);
-aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size);
+// #448: the allocation entry points come in two forms. The plain one keeps
+// the class-only out-of-memory message (natives, and generated sites that
+// carry no line); the _site twin takes the generated site's class and
+// packed line (line * 8 + kind) and the failure message names them too.
+// Both are always-inline wrappers over one implementation in core.c, so
+// every call site compiles to a direct call — the wrappers add no cost to
+// the allocation path, not even at -O0. The jump on failure still happens
+// inside the allocator, so generated sites without a NULL check stay safe.
+// Defined when the core has them: AMLC_OOM_SITE.
+#define AMLC_OOM_SITE 1
+#ifndef __AMLC_ALWAYS_INLINE
+#if defined(__GNUC__) || defined(__clang__)
+#define __AMLC_ALWAYS_INLINE static inline __attribute__((always_inline))
+#else
+#define __AMLC_ALWAYS_INLINE static inline
+#endif
+#endif
+aobject * __allocate_object_with_extra_size_impl(aclass * __class, size_t extra_size, void * site_class, unsigned int line_kind);
+__AMLC_ALWAYS_INLINE aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size) {
+    return __allocate_object_with_extra_size_impl(__class, extra_size, NULL, 0);
+}
+__AMLC_ALWAYS_INLINE aobject * __allocate_object_with_extra_size_site(aclass * const __class, size_t extra_size, void * const site_class, unsigned int const line_kind) {
+    return __allocate_object_with_extra_size_impl(__class, extra_size, site_class, line_kind);
+}
 //void * __allocate_object_data(aobject * const __obj, int __size);
 // function_result const __return_int(int const value);
 // function_result const __return_long(long long const value);
@@ -976,7 +999,13 @@ bool __any_null(const nullable_value a);
 aobject * __create_string_constant(char const * const str, aclass * const string_class);
 aobject * __create_sized_string_constant(char const * const str, size_t len, aclass * const string_class);
 aobject * __create_string(char const * const str, aclass * const string_class);
-aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype);
+aobject * __create_array_impl(unsigned int size, unsigned char item_size, aclass * array_class, ctype ctype, void * site_class, unsigned int line_kind);
+__AMLC_ALWAYS_INLINE aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype) {
+    return __create_array_impl(size, item_size, array_class, ctype, NULL, 0);
+}
+__AMLC_ALWAYS_INLINE aobject * __create_array_site(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype, void * const site_class, unsigned int const line_kind) {
+    return __create_array_impl(size, item_size, array_class, ctype, site_class, line_kind);
+}
 aobject * __create_exception(aobject * const message);
 void clear_allocated_objects();
 void print_allocated_objects();
