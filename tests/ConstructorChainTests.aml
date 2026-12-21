@@ -1,0 +1,19 @@
+namespace Tests.ConstructorChain {
+    class Base(var value: Int) { import Am.Lang }
+    class Middle : Base(8) {}
+    class Leaf : Middle {}
+    class Explicit : Middle() {}
+    class Deep : Leaf {}
+
+    class ConstructorChainTests {
+        import Am.Lang
+        import Am.Tests
+
+        test zeroArgumentLinksForwardBaseInitialization() {
+            Assert.assertEquals(8, (new Middle()).value)
+            Assert.assertEquals(8, (new Leaf()).value)
+            Assert.assertEquals(8, (new Explicit()).value)
+            Assert.assertEquals(8, (new Deep()).value)
+        }
+    }
+}

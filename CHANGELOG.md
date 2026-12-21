@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Forward base arguments through zero-argument constructors.** (2026-12-21). An empty intermediate call used to drop the constructor that supplies an ancestor property. The shared regression checks implicit, explicit-empty and deeper links.
+
 - **Exercise nested store ordering and written primitive rows.** (2026-12-21, Redmine #1464). The tests count index and value evaluations when the outer slot is unwritten, then exercise a plain and compound store on a written Array<Int> row.
 
 - **Exercise independent static and inherited instance storage.** (2026-12-21, Redmine #1462). The regression reads and updates the instance field through a base-typed receiver and verifies that the static retains its own value.
