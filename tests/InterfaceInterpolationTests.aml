@@ -24,6 +24,16 @@ namespace Tests {
         override fun equals(): Bool { return false }
     }
 
+    class TextBoxSuspend {
+        var value: Any = null
+
+        suspend fun box(item: TextNamed): Any { return item as Any }
+
+        suspend fun run(item: TextNamed) {
+            this.value = this.box(item)
+        }
+    }
+
     class InterfaceInterpolationTests {
         import Am.Lang
         import Am.Tests
@@ -31,6 +41,52 @@ namespace Tests {
 
         static fun describe(item: TextNamed): String { return "${item}:${item.value()}" }
         static fun same(item: TextNamed): TextNamed { return item }
+
+        static fun box(item: TextNamed): Any { return item as Any }
+
+        static fun checkBox(value: Any) {
+            Assert.assertTrue(value is TextNamed)
+            Assert.assertTrue(value is TextSecond)
+            Assert.assertFalse(value is TextFirst)
+            Assert.assertEquals(2, (value as TextNamed).value())
+            Assert.assertEquals(22UI, value.hash())
+            Assert.assertEquals("second", "${value}")
+            Assert.assertEquals("second", value.toString())
+        }
+
+        test boxingInterfaceValuesKeepsTheImplementation() {
+            var local: TextNamed = new TextFirst()
+            local = new TextSecond()
+            var direct = local as Any
+            InterfaceInterpolationTests.checkBox(direct)
+            InterfaceInterpolationTests.checkBox(InterfaceInterpolationTests.box(local))
+            InterfaceInterpolationTests.checkBox(InterfaceInterpolationTests.same(local) as Any)
+            var optional: TextNamed? = null
+            InterfaceInterpolationTests.checkBox((optional ?? local) as Any)
+            var values = new List<Any>()
+            values.add(local as Any)
+            InterfaceInterpolationTests.checkBox(values.get(0))
+            var assigned: Any = null
+            assigned = local as Any
+            InterfaceInterpolationTests.checkBox(assigned)
+            var capture = () => () => { return local as Any }
+            InterfaceInterpolationTests.checkBox(capture()())
+            var keys = new HashMap<Any, Int>()
+            keys.set(direct, 42)
+            var another: TextNamed = new TextSecond()
+            var anotherBox = InterfaceInterpolationTests.box(another)
+            Assert.assertTrue(direct == anotherBox)
+            Assert.assertEquals(42, keys.get(anotherBox))
+            var set = new HashSet<Any>()
+            set.add(direct)
+            Assert.assertTrue(set.contains(anotherBox))
+        }
+
+        test interfaceBoxSurvivesSuspendReturn() {
+            var probe = new TextBoxSuspend()
+            probe.run(new TextSecond() as TextNamed)
+            InterfaceInterpolationTests.checkBox(probe.value)
+        }
 
         test unrelatedOverloadsKeepTheirOwnSlots() {
             var x: TextNamed = new TextFirst()

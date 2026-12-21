@@ -199,6 +199,8 @@ Changes since v0.18.0.
 
 ### Fixed
 
+- **Cover interface boxing through erased slots.** (2026-12-21, Redmine #1499). Check Any type tests, casts, hash, text, equality, map and set keys, and suspension, with a matrix of generic receiver variants. The five focused tests pass under v1 and V2.
+
 - **Specialize virtual slots for open generic methods (#569).** (2026-12-21, Redmine #569). Keep the base and override specializations in matching slots. The regression dispatches String and Int calls through the same base receiver and checks a following ordinary method.
 
 - **Test interface interpolation alongside Object overloads (#1100).** (2026-12-21, Redmine #1100). Check default and overridden overloads after reassignment, with concrete and interface receivers. Both compilers pass the isolated tests.

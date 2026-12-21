@@ -1,0 +1,51 @@
+namespace Tests {
+    class InterfaceBoxItem {}
+    struct InterfaceBoxPoint { var n: Int }
+    enum InterfaceBoxColor { red = 0 }
+    interface InterfaceBoxToken<T> { fun score(): Int }
+    class InterfaceBoxRed<T> : InterfaceBoxToken<T> {
+        override fun score(): Int { return 12 }
+        override fun toString(): String { return "red" }
+        override fun hash(): UInt { return 11UI }
+    }
+    class InterfaceBoxSibling<T>(var value: InterfaceBoxToken<T>) {
+        fun boxed(): Any { return this.value as Any }
+    }
+    class InterfaceBoxHolder<T>(var value: InterfaceBoxToken<T>) {
+        import Am.Tests
+        fun make(): InterfaceBoxToken<T> { return this.value }
+        fun inspect(x: Any) {
+            Assert.assertTrue(x is InterfaceBoxToken<T>)
+            Assert.assertTrue(x is InterfaceBoxRed<T>)
+            Assert.assertEquals("red", x.toString())
+            Assert.assertEquals(11UI, x.hash())
+        }
+        fun check(param: InterfaceBoxToken<T>) {
+            var local: InterfaceBoxToken<T> = new InterfaceBoxRed<T>()
+            var sibling = new InterfaceBoxSibling<T>(param)
+            this.inspect(this.value as Any)
+            this.inspect(param as Any)
+            this.inspect(local as Any)
+            this.inspect(this.make() as Any)
+            this.inspect(sibling.boxed())
+            var f = () => {
+                this.inspect(param as Any)
+                var g = () => { this.inspect(local as Any) }
+                g()
+            }
+            f()
+        }
+    }
+    class InterfaceBoxVariantTests {
+        test boxingUsesTheReceiverVariant() {
+            new InterfaceBoxHolder<InterfaceBoxItem>(new InterfaceBoxRed<InterfaceBoxItem>()).check(new InterfaceBoxRed<InterfaceBoxItem>())
+            new InterfaceBoxHolder<InterfaceBoxItem?>(new InterfaceBoxRed<InterfaceBoxItem?>()).check(new InterfaceBoxRed<InterfaceBoxItem?>())
+            new InterfaceBoxHolder<Int>(new InterfaceBoxRed<Int>()).check(new InterfaceBoxRed<Int>())
+            new InterfaceBoxHolder<Int?>(new InterfaceBoxRed<Int?>()).check(new InterfaceBoxRed<Int?>())
+            new InterfaceBoxHolder<InterfaceBoxPoint>(new InterfaceBoxRed<InterfaceBoxPoint>()).check(new InterfaceBoxRed<InterfaceBoxPoint>())
+            new InterfaceBoxHolder<InterfaceBoxPoint?>(new InterfaceBoxRed<InterfaceBoxPoint?>()).check(new InterfaceBoxRed<InterfaceBoxPoint?>())
+            new InterfaceBoxHolder<InterfaceBoxColor>(new InterfaceBoxRed<InterfaceBoxColor>()).check(new InterfaceBoxRed<InterfaceBoxColor>())
+            new InterfaceBoxHolder<InterfaceBoxColor?>(new InterfaceBoxRed<InterfaceBoxColor?>()).check(new InterfaceBoxRed<InterfaceBoxColor?>())
+        }
+    }
+}
