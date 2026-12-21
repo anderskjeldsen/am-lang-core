@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Pin `when` subject comparisons with another type's branch value.** (2026-12-21, Redmine #839, checked and not a bug). `when (x)` with x: Int and a `("a")` or object branch value is legal Any equality, exactly as plain `x == "a"` is; the else branch wins. The primitive-mismatch side stays an error in both compilers (#1174, pinned by the compilers' own suites). WhenSubjectComparisonTests passes 2/2 under v1 and V2.
+
 - **Exercise callback precedence in both inheritance orders.** (2026-12-21, Redmine #854). The tests check explicit static calls and captured callback calls. Both compilers returned 11 and counted two invocations in the nested lambda probe.
 
 - **Exercise constructor names shared with inactive base fields.** (2026-12-21, Redmine #875). The runtime test checks direct inheritance and a forwarded type argument through an intermediate class. Both compilers printed 2 in the inactive-field probe.
