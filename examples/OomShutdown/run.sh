@@ -50,7 +50,7 @@ CASES=(
     "worker-main-receive yes yes|on thread 'oomer'|not reached"
     "worker-main-busy yes yes|on thread 'oomer'|not reached"
     "send yes yes|Out of memory|not reached"
-    "late yes yes|slow: finished|not reached"
+    "late yes yes|slow: finished|not reached"   # exit AMLC_EXIT_FAIL (#449): the worker's out-of-memory during main's exit sequence overrides main's own success
     "main-file yes yes|Out of memory allocating|files: not reached"
     "main-sticky-file no no|Out of memory during shutdown|files: not reached"
     "worker-file yes yes|read back 2: cycle worker-file|not reached"
@@ -117,7 +117,7 @@ if [[ "${1:-}" == "--amiga" ]]; then
         spec=${c%%|*}; rest=${c#*|}; has=${rest%%|*}; hasnot=${rest#*|}
         read -r m first second <<< "$spec"
         rc=$(grep "^$m " "$RUN/rc.log" | head -1 | awk '{print $2}' | tr -d '\r')
-        want=20; [[ "$m" == normal || "$m" == late ]] && want=0
+        want=20; [[ "$m" == normal ]] && want=0
         check "$m" "${rc:-none}" "$want" "$first" "$second" "$RUN" "$RUN/out-$m.log" "$has" "$hasnot"
     done
     sed 's/^/  busy timing | /' "$RUN/busy-time.log" 2>/dev/null | tr -d '\r'
@@ -150,7 +150,7 @@ else
         spec=${c%%|*}; rest=${c#*|}; has=${rest%%|*}; hasnot=${rest#*|}
         read -r m first second <<< "$spec"
         ( cd "$RUN" && timeout 20 "$HERE/builds/linux-x64/bin/app" "$m" > "out-$m.log" 2>&1 ); rc=$?
-        want=1; [[ "$m" == normal || "$m" == late ]] && want=0
+        want=1; [[ "$m" == normal ]] && want=0
         check "$m" "$rc" "$want" "$first" "$second" "$RUN" "$RUN/out-$m.log" "$has" "$hasnot"
     done
     for m in $FILE_MODES; do check_files "$m" "$RUN"; done
@@ -175,7 +175,7 @@ else
                 spec=${c%%|*}
                 read -r m first second <<< "$spec"
                 ( cd "$RUN" && ASAN_OPTIONS=detect_leaks=$leaks timeout 60 "$HERE/builds/$target/bin/app" "$m" > "out-$m.log" 2>&1 ); rc=$?
-                want=1; [[ "$m" == normal || "$m" == late ]] && want=0
+                want=1; [[ "$m" == normal ]] && want=0
                 ok=1
                 [[ "$rc" == "$want" ]] || { echo "  exit code $rc, expected $want"; ok=0; }
                 if grep -q "Sanitizer" "$RUN/out-$m.log"; then echo "  AddressSanitizer report"; ok=0; fi
