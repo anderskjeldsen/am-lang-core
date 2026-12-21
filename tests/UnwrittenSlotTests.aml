@@ -92,5 +92,51 @@ namespace Tests {
             } catch (e: Exception) { caught = e.message }
             Assert.assertEquals("NullAssignmentError: value at line 91 is null during non-null conversion", caught)
         }
+
+        test unwrittenEachThrowsBeforeEnteringBody() {
+            var a = new String[2]
+            a[0] = "written"
+            var visits = 0
+            var caught = ""
+            try {
+                each (item in a) { visits++ }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 102 is null during non-null conversion", caught)
+            Assert.assertEquals(1, visits)
+        }
+
+        test unwrittenNestedEachThrowsBeforeEnteringBody() {
+            var a = new Array<String>[1]
+            var caught = ""
+            try {
+                each (row in a) { caught = "entered" }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 112 is null during non-null conversion", caught)
+        }
+
+        test unwrittenArrayUsedAsIterableThrows() {
+            var a = new Array<String>[1]
+            var caught = ""
+            try {
+                each (item in a[0]) { caught = "entered" }
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 121 is null during non-null conversion", caught)
+        }
+
+        static fun count<T>(items: T[]): Int {
+            var visits = 0
+            each (item in items) { visits++ }
+            return visits
+        }
+
+        test unwrittenNullableStructIsAValidEachItem() {
+            var items = new UnwrittenSlotPoint?[1]
+            Assert.assertEquals(1, UnwrittenSlotTests.count<UnwrittenSlotPoint?>(items))
+        }
+    }
+
+    struct UnwrittenSlotPoint {
+        import Am.Lang
+        var value: Int
     }
 }

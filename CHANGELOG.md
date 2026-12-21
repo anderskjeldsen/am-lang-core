@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise unwritten slots in array iteration.** (2026-12-21, Redmine #1463). The regression checks the exact message and source line before executing the loop body. It covers nested arrays and preserves iteration of nullable struct elements.
+
 - **Exercise callback precedence in both inheritance orders.** (2026-12-21, Redmine #854). The tests check explicit static calls and captured callback calls. Both compilers returned 11 and counted two invocations in the nested lambda probe.
 
 - **Exercise constructor names shared with inactive base fields.** (2026-12-21, Redmine #875). The runtime test checks direct inheritance and a forwarded type argument through an intermediate class. Both compilers printed 2 in the inactive-field probe.
