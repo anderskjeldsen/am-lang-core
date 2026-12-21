@@ -774,6 +774,16 @@ bool __amlc_join_wait_done(aisolate * const target); // join: true once target i
 #define AMLC_EXIT_STOP_WORKERS 1
 void __amlc_exit_stop_workers(void);           // startup.c, after the exit hooks
 
+// Defined when the core has __amlc_exit_end (#1469). The compilers guard
+// their emitted call with #ifdef AMLC_EXIT_END so a newer compiler still
+// builds against an older core (the AMLC_EXIT_TEARDOWN_SKIP pattern); an
+// older core then keeps its own exit behavior.
+#define AMLC_EXIT_END 1
+// startup.c's last step, in place of its exit(): the ordinary exit() when
+// no worker thread is left, otherwise a flush of the standard streams that
+// does not wait for a lock a blocked worker holds, then _exit (#1469).
+void __amlc_exit_end(int exit_code);
+
 // Isolate lifecycle.
 void __amlc_isolate_boot_main(void);              // first thing in main(), before any allocation
 void __amlc_isolate_statics_ready(void);          // after every __register_class: sizes the main isolate's statics

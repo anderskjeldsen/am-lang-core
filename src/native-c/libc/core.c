@@ -3781,6 +3781,41 @@ void __amlc_exit_stop_workers(void) {
 #endif
 }
 
+// #1469: the last step of the generated startup, in place of its exit().
+// Ordinary case — no worker thread left: exit() as before, flushing every
+// open stream, so output written before main returned is not lost. A worker
+// still running may be blocked inside a stdio call, holding its FILE lock
+// (reading an empty fifo, writing to a full pipe); exit()'s flush would
+// wait for that lock forever, past the bounded wait __amlc_exit_stop_workers
+// already did. In that case flush each standard stream only when its lock
+// is free right now (ftrylockfile) and end with _exit, without the blocking
+// flush; what cannot be flushed without the held lock is lost, which the
+// fallback accepts. The condition is the same one the #1446 teardown guard
+// reads (main exiting with the isolate count above 1), so a worker that
+// stopped in the meantime still gets the ordinary exit, and one started
+// late by a release hook is covered too. The Amiga family removes a task
+// that did not stop (__amlc_remove_stuck_workers), so no task holds a lock
+// there and plain exit() runs; AROS keeps its old behavior as well (no
+// ftrylockfile guarantee) — both need a run on real targets.
+void __amlc_exit_end(int const exit_code) {
+#if defined(AMLC_AMIGA_FAMILY) || defined(__AROS__)
+    exit(exit_code);
+#else
+    if (!__amlc_exit_teardown_pending()) {
+        exit(exit_code);
+        return;
+    }
+    FILE * const std[2] = { stdout, stderr };
+    for (int i = 0; i < 2; i++) {
+        if (ftrylockfile(std[i]) == 0) {
+            fflush(std[i]);
+            funlockfile(std[i]);
+        }
+    }
+    _exit(exit_code);
+#endif
+}
+
 int __amlc_shutdown_begin(void) {
     if (__amlc_shutdown_phase == 0) __amlc_shutdown_phase = 1;
     if (!__amlc_shutdown_requested) return 0;
