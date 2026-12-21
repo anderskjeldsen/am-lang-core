@@ -377,6 +377,9 @@ struct _aobject {
     // Allocated inside a fast-lane arena (see aisolate.fast_depth): freed by
     // dropping the arena's live count, never by free().
     bool chunked;
+    // On the isolate's release work list (#1448): a death deferred while a
+    // cascade drains iteratively, so the same object is never stacked twice.
+    bool release_queued;
     aobject *prev;
     aobject *next;
 };
@@ -520,6 +523,17 @@ struct _aisolate {
     bool releasing_heap;            // inside __amlc_release_heap's zeroed-count passes (#447)
     bool heap_ending;               // anywhere inside __amlc_release_heap, sweep included (#1034)
     aobject * release_queue;        // deaths deferred during them, so a long list is not a deep recursion
+    // #1448: the normal-path death cascade runs on this explicit work list
+    // (same pattern as mark_stack below) instead of the C stack, so a graph
+    // of any depth releases in bounded stack. Kept allocated between
+    // cascades; freed with the isolate. release_draining_obj is the object
+    // the drain loop is currently tearing down: __deallocate_object lets
+    // that one through while every other death stacks.
+    bool release_draining;
+    aobject * release_draining_obj;
+    aobject ** release_stack;
+    unsigned int release_count;
+    unsigned int release_capacity;
     // __mark_object's work stack (iterative marking, #447).
     bool marking;
     aobject ** mark_stack;
@@ -591,6 +605,24 @@ void __amlc_require_stack(unsigned long required);
 
 void __amlc_isolate_count_inc(void);   // before creating a worker thread
 void __amlc_isolate_count_dec(void);   // the worker's last runtime action
+
+// Defined when the core has __amlc_exit_teardown_pending (#1446 review 1).
+// The compilers guard their emitted calls with #ifdef AMLC_EXIT_TEARDOWN_SKIP
+// so a newer compiler still builds against an older core (the
+// AMLC_OOM_SHUTDOWN pattern); an older core then keeps its own exit behavior.
+#define AMLC_EXIT_TEARDOWN_SKIP 1
+
+// #1446 (review 1): true when the CALLING isolate is the main one exiting
+// while worker threads may still be running. The exit teardown that frees or
+// NULLs process-global state — static properties, class metadata, string
+// constants — is skipped then, because a live worker may still be reading it
+// and the OS reclaims the memory at process exit; the generated startup
+// jumps past that teardown to the flush and exit. A worker isolate's own
+// teardown never skips: the caller is not the main isolate. The count is
+// read under the global lock, the same lock the inc (before a worker thread
+// is created) and the dec (the worker's last runtime action) take, so the
+// check cannot race a worker ending or starting.
+bool __amlc_exit_teardown_pending(void);
 
 // Static property `i` of the class whose class_static is `cs`, in the
 // calling isolate. Yields the `property` slot (an lvalue).
@@ -770,6 +802,11 @@ void __decrease_property_reference_count(aobject * const __obj);
 static inline void __increase_property_reference_count(aobject * const __obj);
 static inline void __decrease_property_reference_count_nullable_value(nullable_value __value);
 static inline void __increase_property_reference_count_nullable_value(nullable_value __value);
+// #1448: the death entry every release path funnels into. A non-plain
+// death (release hook or object-typed slot) during a cascade stacks on the
+// isolate's work list instead of recursing; the outermost death drains the
+// list in a loop, so a graph of any depth releases in bounded C stack.
+// Plain deaths never stack and pay nothing for the machinery.
 void __deallocate_object(aobject * const __obj);
 
 // ── Slot watch (temporary debug aid) ──────────────────────────────────
