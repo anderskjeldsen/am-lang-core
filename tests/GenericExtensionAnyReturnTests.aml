@@ -7,6 +7,20 @@ namespace Tests {
 
         static fun number(): Int { return 42 }
 
+        var field: Int? = null
+
+        test nullablePrimitiveReceiverKeepsNullFlag() {
+            var x: Int? = null
+            Assert.assertEquals(42, x.pick<Int>(42))
+            Assert.assertEquals(43, this.field.pick<Int>(43))
+            var captured = () => x.pick<Int>(44)
+            Assert.assertEquals(44, captured())
+            x = 7
+            Assert.assertEquals(7, x.pick<Int>(42))
+            var y: Long? = null
+            Assert.assertEquals(45L, y.pick<Long>(45L))
+        }
+
         test anyReturnKeepsItsValueAndFlags() {
             var missing: Any = null
             var text: Any = "fallback"

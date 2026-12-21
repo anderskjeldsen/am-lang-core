@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Keep nullable primitive receivers boxed for extensions.** (2026-12-21, Redmine #1467). Substituting Int into T? still requires the null flag. Shared coverage includes a null local, field and capture, a present Int and a null Long.
+
 - **Select mixed overloads before supplying a bare call receiver.** (2026-12-21, Redmine #1466). Use the lexical class and variant to resolve arguments before choosing this or the static owner. The shared reverse-overload and named/default argument tests exercise both directions.
 
 - **Use declared lambda parameter types when ordering overloads.** (2026-12-21, Redmine #1461). Equal arity left the inherited static first despite an incompatible Int callback. The bare and explicit String callback probes both returned 2.
