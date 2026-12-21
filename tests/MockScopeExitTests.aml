@@ -1,0 +1,74 @@
+namespace Tests {
+    class MockScopeTarget {
+        open fun value(): Int { return 1 }
+    }
+
+    class MockScopeExitTests {
+        import Am.Tests
+
+        test jumpFromNestedScopesRestoresOuterMock() {
+            mock MockScopeTarget { fun value(): Int { return 11 } }
+            while (true) {
+                scope {
+                    mock MockScopeTarget { fun value(): Int { return 22 } }
+                    scope {
+                        mock MockScopeTarget { fun value(): Int { return 33 } }
+                        Assert.assertEquals(33, (new MockScopeTarget()).value())
+                        break
+                    }
+                }
+            }
+            Assert.assertEquals(11, (new MockScopeTarget()).value())
+
+            var i = 0
+            while (i < 2) {
+                Assert.assertEquals(11, (new MockScopeTarget()).value())
+                i++
+                scope {
+                    mock MockScopeTarget { fun value(): Int { return 44 } }
+                    Assert.assertEquals(44, (new MockScopeTarget()).value())
+                    continue
+                }
+            }
+            Assert.assertEquals(11, (new MockScopeTarget()).value())
+        }
+
+        test loopInsideScopeRestoresOnlyTheLoopMock() {
+            scope {
+                mock MockScopeTarget { fun value(): Int { return 22 } }
+                while (true) {
+                    mock MockScopeTarget { fun value(): Int { return 33 } }
+                    Assert.assertEquals(33, (new MockScopeTarget()).value())
+                    break
+                }
+                Assert.assertEquals(22, (new MockScopeTarget()).value())
+            }
+            Assert.assertEquals(1, (new MockScopeTarget()).value())
+        }
+
+        test exceptionRestoresBeforeCatch() {
+            mock MockScopeTarget { fun value(): Int { return 11 } }
+            try {
+                scope {
+                    mock MockScopeTarget { fun value(): Int { return 22 } }
+                    throw new Exception("scope exit")
+                }
+            } catch (e: Exception) {
+                Assert.assertEquals(11, (new MockScopeTarget()).value())
+            }
+            Assert.assertEquals(11, (new MockScopeTarget()).value())
+        }
+
+        test returnRestoresBeforeFinally() {
+            try {
+                scope {
+                    mock MockScopeTarget { fun value(): Int { return 22 } }
+                    Assert.assertEquals(22, (new MockScopeTarget()).value())
+                    return
+                }
+            } finally {
+                Assert.assertEquals(1, (new MockScopeTarget()).value())
+            }
+        }
+    }
+}

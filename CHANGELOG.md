@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover mock restoration on scope exits.** (2026-12-21, Redmine #399). Shared tests exercise nested scopes, loop exits, caught exceptions and return through finally. Both compilers passed four tests on Linux x64.
+
 - **Cover qualified nominal generic arguments named `T`.** (2026-12-21, Redmine #521). The shared test reads a nominal value from `Box<Tests.NominalGenericArgument.T>`, where the formal parameter is also named `T`. It passes under v1 and V2.
 
 - **Pin `when` subject comparisons with another type's branch value.** (2026-12-21, Redmine #839, checked and not a bug). `when (x)` with x: Int and a `("a")` or object branch value is legal Any equality, exactly as plain `x == "a"` is; the else branch wins. The primitive-mismatch side stays an error in both compilers (#1174, pinned by the compilers' own suites). WhenSubjectComparisonTests passes 2/2 under v1 and V2.
