@@ -133,10 +133,46 @@ namespace Tests {
             var items = new UnwrittenSlotPoint?[1]
             Assert.assertEquals(1, UnwrittenSlotTests.count<UnwrittenSlotPoint?>(items))
         }
+
+        static fun store<T>(row: T[], value: T) { row[0] = value }
+
+        test unwrittenStoreReceiversThrow() {
+            var objects = new UnwrittenSlotTests[1]
+            var strings: Array<Array<String>> = new Array<String>[1]
+            var ints: Array<Array<Int>> = new Array<Int>[1]
+            var counters = new UnwrittenSlotCounter[1]
+            var caught = ""
+            try {
+                strings[0][0] = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                objects[0].field = "x"
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                counters[0].value += 1
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                ints[0][0] += 1
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            caught = ""
+            try {
+                UnwrittenSlotTests.store<String>(strings[0], "x")
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullArgumentError: value at line 166 is null during non-null conversion", caught)
+        }
     }
 
     struct UnwrittenSlotPoint {
         import Am.Lang
         var value: Int
     }
+
+    class UnwrittenSlotCounter(var value: Int) { import Am.Lang }
 }

@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise unwritten array slots used as store receivers.** (2026-12-21, Redmine #1464). The regression covers array and field stores, compound updates and a generic function that receives the row it writes.
+
 - **Exercise unwritten slots in array iteration.** (2026-12-21, Redmine #1463). The regression checks the exact message and source line before executing the loop body. It covers nested arrays and preserves iteration of nullable struct elements.
 
 - **Exercise callback precedence in both inheritance orders.** (2026-12-21, Redmine #854). The tests check explicit static calls and captured callback calls. Both compilers returned 11 and counted two invocations in the nested lambda probe.
