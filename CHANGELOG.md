@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise independent static and inherited instance storage.** (2026-12-21, Redmine #1462). The regression reads and updates the instance field through a base-typed receiver and verifies that the static retains its own value.
+
 - **Exercise mixed static and instance overloads through inheritance.** (2026-12-21, Redmine #1461). The tests cover direct calls and lambdas through three class levels. The reverse-order probe resolved to the inherited instance overload in v1.
 
 - **Exercise Any results from specialized extensions.** (2026-12-21, Redmine #1460). The regression checks a fallback String, a present Int and a grouped receiver calling the extension in a nested lambda.
