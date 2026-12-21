@@ -11,6 +11,10 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise callback precedence in both inheritance orders.** (2026-12-21, Redmine #854). The tests check explicit static calls and captured callback calls. Both compilers returned 11 and counted two invocations in the nested lambda probe.
+
+- **Exercise constructor names shared with inactive base fields.** (2026-12-21, Redmine #875). The runtime test checks direct inheritance and a forwarded type argument through an intermediate class. Both compilers printed 2 in the inactive-field probe.
+
 - **Exercise shift assignments on indexed and nullable storage.** (2026-12-20, Redmine #1181 and #555). The runtime test covers both directions, a right-hand expression, and single evaluation of each index.
 
 - **Exercise exact extension overload selection.** (2026-12-20, Redmine #1329). The runtime test checks an exact argument and explicit casts on both the receiver and an argument.

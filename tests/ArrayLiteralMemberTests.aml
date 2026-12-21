@@ -1,5 +1,12 @@
 namespace Tests {
+    class ArrayLiteralStatementValue(var value: Int) {
+        import Am.Lang
+
+        fun setValue(value: Int) { this.value = value }
+    }
+
     class ArrayLiteralMemberTests {
+        import Am.Lang
         import Am.Tests
 
         test memberCallsOnArrayLiterals() {
@@ -9,6 +16,19 @@ namespace Tests {
             Assert.assertTrue(it.hasNext())
             Assert.assertEquals(0, it.next())
         }
+        private fun updateSelected(selected: ArrayLiteralStatementValue) {
+            [new ArrayLiteralStatementValue(1), selected][1].setValue(6)
+        }
+
+        test indexedArrayLiteralsAsOperandsAndStatements() {
+            var selected = new ArrayLiteralStatementValue(0)
+            this.updateSelected(selected)
+            Assert.assertEquals(6, selected.value)
+            var left = 4
+            Assert.assertEquals(10, left + [1, 2, 3][2] * 2)
+            Assert.assertEquals(7, left + ["a", "bbb"][1].length())
+        }
+
         test indexedArrayLiteralsYieldTheElement() {
             var zero = [0, 6][0]
             Assert.assertEquals(0, zero)

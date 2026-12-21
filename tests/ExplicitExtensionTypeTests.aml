@@ -10,6 +10,19 @@ namespace Tests {
             return x == null
         }
 
+        ext fun extAnyScore<T>(value: T?, fallback: T): Int {
+            if (value == null) { return 0 }
+            return 42
+        }
+
+        test aNullableExtensionReceiverCanSpecializeToAny() {
+            var present: Any = "source"
+            var absent: Any = null
+            var fallback: Any = "fallback"
+            Assert.assertEquals(42, present.extAnyScore<Any>(fallback))
+            Assert.assertEquals(0, absent.extAnyScore(fallback))
+        }
+
         test explicitAndInferredTypeArguments() {
             Assert.assertTrue("x".extExplicitNull<String>(null))
             Assert.assertEquals(0, "x".extExplicitOr<Int>(null, 0))

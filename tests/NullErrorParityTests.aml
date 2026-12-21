@@ -1,0 +1,59 @@
+namespace Tests {
+    class NullErrorParityTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullAssertionsReportTheirSourceLine() {
+            var number: Int? = null
+            var text: String? = null
+            var numberMessage = ""
+            var textMessage = ""
+            try {
+                var value = number!!
+            } catch (e: Exception) {
+                numberMessage = e.message
+            }
+            try {
+                var value = text!!
+            } catch (e: Exception) {
+                textMessage = e.message
+            }
+            Assert.assertEquals("NullAssertionError: value at line 12 is null during non-null conversion", numberMessage)
+            Assert.assertEquals("NullAssertionError: value at line 17 is null during non-null conversion", textMessage)
+        }
+
+        test nullablePrimitiveReceiversReportTheReferencedValue() {
+            var local: Int? = null
+            var holder = new NullErrorParityHolder()
+            var localMessage = ""
+            var fieldMessage = ""
+            var resultMessage = ""
+            try {
+                local.toString()
+            } catch (e: Exception) {
+                localMessage = e.message
+            }
+            try {
+                holder.number.toString()
+            } catch (e: Exception) {
+                fieldMessage = e.message
+            }
+            try {
+                holder.maybe().toString()
+            } catch (e: Exception) {
+                resultMessage = e.message
+            }
+            Assert.assertEquals("Null reference: local", localMessage)
+            Assert.assertEquals("Null reference: number", fieldMessage)
+            Assert.assertEquals("Null reference: ", resultMessage)
+        }
+    }
+
+    class NullErrorParityHolder {
+        import Am.Lang
+
+        var number: Int? = null
+
+        fun maybe(): Int? { return this.number }
+    }
+}
