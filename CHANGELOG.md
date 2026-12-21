@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Preserve callback signatures returned by function properties.** (2026-12-21, Redmine #1462). The initializer regression checks both a local callback and a chained call. Rebuilding the callback by its carrier name lost the result type and caused invalid C. The V2 core run passed all 2,531 tests.
+
 - **Pass null object receivers to nullable extensions.** (2026-12-21, Redmine #1467). Check the selected extension parameter before dereferencing a receiver. The shared test covers local, parameter, field, call and nested capture forms, a present value and a null ordinary method call.
 
 - **Read inherited instance slots in property initializers.** (2026-12-21, Redmine #1462). An instance initializer has a boxed this even without an enclosing function. The shared test compares explicit and inferred properties, an init block, closures, a constructor default and a static control.

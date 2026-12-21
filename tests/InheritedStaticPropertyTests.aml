@@ -35,6 +35,7 @@ namespace Tests.InheritedStaticProperty {
             Assert.assertEquals(8, leaf.read())
             var inner = leaf.nested()
             Assert.assertEquals(8, inner())
+            Assert.assertEquals("8", leaf.nested()().toString())
             Assert.assertEquals(2, Initialized.staticRead)
         }
 
