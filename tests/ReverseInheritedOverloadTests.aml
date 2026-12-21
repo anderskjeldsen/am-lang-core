@@ -1,16 +1,23 @@
-namespace Tests.MixedInheritedOverloadV1 {
+namespace Tests.ReverseInheritedOverload {
     class Base {
         import Am.Lang
         fun pick(tag: String): Int { return 7 }
+        static fun named(label: String, extra: Int = 0): Int { return 20 + extra }
     }
 
     class Middle : Base {}
 
-    class MixedInheritedOverloadV1Tests : Middle {
+    class ReverseInheritedOverloadTests : Middle {
         import Am.Lang
         import Am.Tests
 
         static fun pick(tag: Int): Int { return tag + 10 }
+        fun named(number: Int, extra: Int = 0): Int { return number + extra }
+
+        test namedArgumentsChooseInheritedStatic() {
+            Assert.assertEquals(10, named(number = 7, extra = 3))
+            Assert.assertEquals(20, named(label = "base"))
+        }
 
         test ownStaticDoesNotMaskInheritedInstanceOverload() {
             Assert.assertEquals(7, pick("tag"))
