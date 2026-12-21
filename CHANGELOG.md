@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Use declared lambda parameter types when ordering overloads.** (2026-12-21, Redmine #1461). Equal arity left the inherited static first despite an incompatible Int callback. The bare and explicit String callback probes both returned 2.
+
 - **Use coroutine dispatch for bare suspend statements.** (2026-12-21). A single suspend overload also requires the qualified call path. The shared test starts a static coroutine with a String array and checks its effect.
 
 - **Distinguish skipped stores from unwritten rows.** (2026-12-21, Redmine #1464). Record whether a safe chain reached the indexed receiver. The regression checks null and present boxes, final-index effects and a written row.
