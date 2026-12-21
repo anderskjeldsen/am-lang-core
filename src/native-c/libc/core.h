@@ -729,6 +729,17 @@ void __amlc_oom_fatal(void * const site_class, unsigned int const line_kind, con
 void __amlc_fail_allocations_after(int const count, bool const sticky); // test hook (Arc.failAllocationsAfter)
 bool __amlc_join_wait_done(aisolate * const target); // join: true once target is done, false when giving up
 
+// Defined when the core has __amlc_exit_stop_workers (#1468): main
+// returning tells the other threads to stop (the out-of-memory shutdown
+// mechanism) and waits a bounded time for them, after the #runOnExit hooks
+// and before the exit teardown guards. The compilers guard their emitted
+// call with #ifdef AMLC_EXIT_STOP_WORKERS so a newer compiler still builds
+// against an older core (the AMLC_EXIT_TEARDOWN_SKIP pattern); an older
+// core then keeps its own exit behavior. Without the stop machinery
+// (AMLC_NO_OOM_SHUTDOWN) the function is a no-op.
+#define AMLC_EXIT_STOP_WORKERS 1
+void __amlc_exit_stop_workers(void);           // startup.c, after the exit hooks
+
 // Isolate lifecycle.
 void __amlc_isolate_boot_main(void);              // first thing in main(), before any allocation
 void __amlc_isolate_statics_ready(void);          // after every __register_class: sizes the main isolate's statics
