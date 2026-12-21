@@ -261,8 +261,6 @@ Changes since v0.18.0.
 ## [0.18.0] - 2026-12-13
 
 ### Added
- 
-- **Cover qualified nominal generic arguments named `T`.** (2026-12-21, Redmine #521). The shared test reads a nominal value from `Box<Tests.NominalGenericArgument.T>`, where the formal parameter is also named `T`. It passes under v1 and V2.
 
 - **Cover explicit callable arguments and runtime signature tests separately** (2026-12-13, Redmine #1238). Shared tests exercise named, unnamed and zero-parameter function-type arguments. The v1-only tests check runtime signature identity for matching and mismatched closures. Both shared controls and both v1-only tests passed in focused runs.
 
@@ -403,8 +401,6 @@ Changes since v0.18.0.
 Changes since v0.16.0.
 
 ### Added
- 
-- **Cover qualified nominal generic arguments named `T`.** (2026-12-21, Redmine #521). The shared test reads a nominal value from `Box<Tests.NominalGenericArgument.T>`, where the formal parameter is also named `T`. It passes under v1 and V2.
 
 - **Platform amigaos-wos** (2026-12-03, Redmine #432). AmigaOS 3.x with a PowerPC card and WarpOS (powerpc.library): the program runs on the PowerPC and the 68k carries out every AmigaOS call. It extends `amigaos` and shares its natives; the differences are under `__WARPOS__`. Build target `amigaos-wos_docker`, image `warpos-dev:latest` from `warpos-dev`. Experimental: the core suite passes 1940/1940 in an emulator, but programs can crash at random on a full Workbench system with an RTG driver.
 
@@ -447,8 +443,6 @@ Changes since v0.16.0.
 Changes since 0.15.0. Needs amlc 0.16.0.
 
 ### Added
- 
-- **Cover qualified nominal generic arguments named `T`.** (2026-12-21, Redmine #521). The shared test reads a nominal value from `Box<Tests.NominalGenericArgument.T>`, where the formal parameter is also named `T`. It passes under v1 and V2.
 
 - **`Am.Lang.ArithmeticException`, thrown by integer division by zero in a checked build** (2026-11-22, Redmine #427). A subclass of `Exception` (in Exception.aml, next to IndexOutOfBoundsException); amlc 0.16.0 throws it from integer `/`, `%`, `/=` and `%=` in a checked build (the default for `amlc test`, or `checkedDivision: true` on the build target) with "Division by zero" or, for a signed `minValue / -1`, "Division overflow". core.c builds it: `__throw_arithmetic_site` (v1's packed site) and `__throw_arithmetic` (v2's trace string). **DivisionCheckTests**: /0 and %0 at every width, `minValue / -1` and `% -1` for Byte, Short, Int and Long, compound forms on a local, a property, an array element, an `Int?`, a `Long?`, a struct member and a static, the exception reaching a caller and caught as `Exception` with a stack trace, literal divisors (`/ 2`, `/ -1`, `/ 0`), a `#noThrow` function and a `#noThrow` override (`toString`) whose division throws to the caller in a checked build, and Double division (13 tests, v1 and v2).
 - **GenericBaseArgsTests** (2026-11-22, Redmine #422). A class extending a generic base with its type arguments: a non-generic `class GaNames : GaBase<String>` and `GaCounts : GaBase<Int>` using the inherited `List<T>` / `HashMap<String, T>` fields (initialised in the base) and methods, an override of a method returning T, virtual calls and `is`/`as` through a `GaBase<String>` variable, a non-generic class in between, `GaSub<K> : GaBase<K>` as `GaSub<Int>` and `GaSub<String>`, `GaPair<A, B> : GaBase<B>` (by position), `GaNested<K> : GaBase<List<K>>`, a base constructor argument (`: GaHolder<String>("start")`) and an interface met by an inherited method. InheritedInterfaceImplTests also calls the inherited `put` through `IiGenericSub<Int>` and a non-generic `IiIntSub : IiGenericBase<Int>` through its interface. Pass under v1 and v2 (v2 failed in gcc or rejected the class before).
