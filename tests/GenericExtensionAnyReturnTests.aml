@@ -1,0 +1,24 @@
+namespace Tests {
+    class GenericExtensionAnyReturnTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun pick<T>(x: T?, fallback: T): T { return x ?? fallback }
+
+        static fun number(): Int { return 42 }
+
+        test anyReturnKeepsItsValueAndFlags() {
+            var missing: Any = null
+            var text: Any = "fallback"
+            var number: Any = 42
+            var value: Any = missing.pick<Any>(text)
+            Assert.assertEquals("fallback", value as String)
+            value = number.pick<Any>(text)
+            Assert.assertEquals(42, value as Int)
+            var make = () => () => (GenericExtensionAnyReturnTests.number() as Any).pick<Any>(text)
+            var callback = make()
+            value = callback()
+            Assert.assertEquals(42, value as Int)
+        }
+    }
+}

@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Exercise Any results from specialized extensions.** (2026-12-21, Redmine #1460). The regression checks a fallback String, a present Int and a grouped receiver calling the extension in a nested lambda.
+
 - **Exercise unwritten array slots used as store receivers.** (2026-12-21, Redmine #1464). The regression covers array and field stores, compound updates and a generic function that receives the row it writes.
 
 - **Exercise unwritten slots in array iteration.** (2026-12-21, Redmine #1463). The regression checks the exact message and source line before executing the loop body. It covers nested arrays and preserves iteration of nullable struct elements.
