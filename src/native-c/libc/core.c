@@ -3290,6 +3290,14 @@ static void __amlc_reap_isolates(void) {
 // See core.h. Nothing on these paths allocates: the messages go straight to
 // the console, the wake-ups are a condvar broadcast or an Exec Signal.
 volatile int __amlc_shutdown_requested = 0;
+// #449: a fatal out-of-memory fails the process exit status even when it
+// happens on a worker AFTER main has started its normal exit sequence —
+// main's exit_code local never sees the worker's shutdown request then
+// (main does not stop once the shutdown phase has begun, and the request
+// only reached the setjmp switch main has already passed). Set under the
+// global lock in __amlc_oom_fatal_at; read by the generated startup just
+// before it exits. 0 = no override.
+volatile int __amlc_exit_status_override = 0;
 // 0 running, 1 main is shutting down (exit hooks), 2 out of memory during
 // that shutdown: only the sweep, class shutdowns and exit are left.
 static volatile int __amlc_shutdown_phase = 0;
@@ -3488,6 +3496,9 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     __amlc_global_lock();
     void * reserve = __oom_report_reserve;
     __oom_report_reserve = NULL;
+    // #449: any fatal out-of-memory fails the exit status, including one on
+    // a worker after main started its normal exit (see the variable).
+    __amlc_exit_status_override = AMLC_EXIT_FAIL;
     __amlc_global_unlock();
     free(reserve);
     fflush(stdout);

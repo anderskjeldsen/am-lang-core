@@ -20,8 +20,11 @@ namespace OomShutdown {
     //                        back before the shutdown sweeps it)
     //   late                 main has already returned; a worker runs out
     //                        while an exit hook joins another, healthy worker:
-    //                        the join still waits for it (exit 0: main's own
-    //                        run had succeeded)
+    //                        the join still waits for it, and the process
+    //                        exits with the out-of-memory failure status, not
+    //                        main's own success (#449: the runtime's
+    //                        exit-status override, which main's exit_code
+    //                        local never saw)
     // Open files in the frames the jump skips (Redmine #447). Files.openAndFail
     // writes through a nested stream (TextStream over BinaryStream over a
     // FileStream) held only by locals, and through a FileStream in a cycle of

@@ -742,6 +742,16 @@ void __amlc_global_unlock(void);
 #define AMLC_JUMP_SHUTDOWN 1    // out of memory or a stop request: orderly shutdown
 #define AMLC_JUMP_EMERGENCY 2   // out of memory during the shutdown itself
 extern volatile int __amlc_shutdown_requested;
+// Defined when the core has __amlc_exit_status_override (#449). The
+// compilers guard their emitted read with #ifdef AMLC_EXIT_STATUS_OVERRIDE
+// so a newer compiler still builds against an older core (the
+// AMLC_EXIT_TEARDOWN_SKIP pattern); an older core then keeps its own exit
+// behavior.
+#define AMLC_EXIT_STATUS_OVERRIDE 1
+// 0 = none; a fatal out-of-memory sets it to AMLC_EXIT_FAIL, and the
+// startup exits with it instead of main's own code when the out-of-memory
+// happened on a worker after main started its exit sequence (#449).
+extern volatile int __amlc_exit_status_override;
 void __amlc_oom_arm_main(void * const jump);   // startup.c, right after its setjmp
 int  __amlc_shutdown_begin(void);              // startup.c, before the exit hooks; 1 = failed run
 void __amlc_stop_point_slow(void);
