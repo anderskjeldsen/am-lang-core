@@ -1,0 +1,22 @@
+namespace Tests.MixedInheritedOverloadV1 {
+    class Base {
+        import Am.Lang
+        fun pick(tag: String): Int { return 7 }
+    }
+
+    class Middle : Base {}
+
+    class MixedInheritedOverloadV1Tests : Middle {
+        import Am.Lang
+        import Am.Tests
+
+        static fun pick(tag: Int): Int { return tag + 10 }
+
+        test ownStaticDoesNotMaskInheritedInstanceOverload() {
+            Assert.assertEquals(7, pick("tag"))
+            var callback = () => pick("tag")
+            Assert.assertEquals(7, callback())
+            Assert.assertEquals(11, pick(1))
+        }
+    }
+}
