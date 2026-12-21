@@ -167,6 +167,39 @@ namespace Tests {
             } catch (e: Exception) { caught = e.message }
             Assert.assertEquals("NullArgumentError: value at line 166 is null during non-null conversion", caught)
         }
+        var indexCalls: Int = 0
+        var rhsCalls: Int = 0
+
+        fun index(): Int {
+            this.indexCalls++
+            return 0
+        }
+
+        fun replacement(): String {
+            this.rhsCalls++
+            return "value"
+        }
+
+        test indexedStoreChecksTheReceiverAfterTheIndexAndBeforeTheValue() {
+            var rows: Array<Array<String>> = new Array<String>[1]
+            var caught = ""
+            try {
+                rows[0][this.index()] = this.replacement()
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("Null reference: []", caught)
+            Assert.assertEquals(1, this.indexCalls)
+            Assert.assertEquals(0, this.rhsCalls)
+        }
+
+        test writtenRowKeepsItsPrimitiveElementType() {
+            var rows: Array<Array<Int>> = new Array<Int>[1]
+            rows[0] = [40]
+            rows[0][0] += 2
+            Assert.assertEquals(42, rows[0][0])
+            rows[0][0] = 43
+            Assert.assertEquals(43, rows[0][0])
+        }
+
     }
 
     struct UnwrittenSlotPoint {
