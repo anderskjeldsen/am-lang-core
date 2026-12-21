@@ -160,12 +160,11 @@ static void Am_Threading_Thread__run_body(aisolate * const iso)
     iso->boot = NULL;
     aobject * runnable = boot != NULL ? __amlc_message_open(boot) : NULL;
     if (runnable != NULL) {
-        // Runnable is an interface: dispatch through its implementation
-        // table. run() is at index 3, after the three inherited
-        // AnyInterface methods.
-        Am_Lang_Runnable_f_run_0_T rFunc =
-            (Am_Lang_Runnable_f_run_0_T) runnable->object_properties.iface_reference.iface_implementation->functions[3];
-        function_result r = rFunc(runnable->object_properties.iface_reference.implementation_object);
+        // run() follows the three inherited AnyInterface slots.
+        __anonymous_function *functions = __get_iface_functions(&Am_Lang_Runnable, runnable);
+        if (functions == NULL) __missing_iface_dispatch(&Am_Lang_Runnable);
+        Am_Lang_Runnable_f_run_0_T rFunc = (Am_Lang_Runnable_f_run_0_T) functions[3];
+        function_result r = rFunc(__interface_implementation_object(runnable));
         if (r.exception != NULL) {
             Am_Lang_Exception_f_printWithStackTrace_0(r.exception);
             Am_Threading_Thread__notify_parent(iso, r.exception);

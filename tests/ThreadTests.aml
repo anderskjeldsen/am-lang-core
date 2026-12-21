@@ -217,6 +217,19 @@ namespace Tests {
             Assert.assertEquals(1, r.runCount)
         }
 
+        test workerFromInterfaceArrayRuns() {
+            var workers = new Runnable[1]
+            workers[0] = new TtBasicWorker("from-array", 123)
+            var t = new Thread(workers[0])
+            t.name = "tt-interface-array"
+            t.start()
+            t.join()
+
+            var r = TtMail.afterJoin() as TtResult
+            Assert.assertEquals("from-array", r.label)
+            Assert.assertEquals(123, r.number)
+        }
+
         // ---- The copied Runnable carries the parent's String field ------
 
         test testWorkerReadsStringField() {

@@ -382,8 +382,15 @@ static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_impl
     return wrapper;
 }
 
+// A matching wrapper carries this table already. A raw object or wrapper
+// for a different interface needs the table of its implementation class.
 __anonymous_function * __get_iface_functions(aclass *iface, aobject *object) {
-    iface_implementation *impl = object == NULL ? NULL : find_iface_implementation(iface, object->class_ptr);
+    if (object != NULL && object->class_ptr == iface) {
+        iface_implementation *impl = object->object_properties.iface_reference.iface_implementation;
+        if (impl != NULL) return impl->functions;
+    }
+    aobject *raw = __interface_implementation_object(object);
+    iface_implementation *impl = raw == NULL ? NULL : find_iface_implementation(iface, raw->class_ptr);
     return impl == NULL ? NULL : impl->functions;
 }
 
@@ -393,12 +400,14 @@ void __missing_iface_dispatch(aclass *iface) {
 }
 
 aobject * __allocate_iface_object(aclass * const iface, aobject * const object) {
-    return allocate_iface_object(iface, object, find_iface_implementation(iface, object->class_ptr));
+    aobject *raw = __interface_implementation_object(object);
+    return allocate_iface_object(iface, raw, find_iface_implementation(iface, raw->class_ptr));
 }
 
 aobject * __try_allocate_iface_object(aclass *iface, aobject *object) {
-    iface_implementation *impl = find_iface_implementation(iface, object->class_ptr);
-    return impl == NULL ? NULL : allocate_iface_object(iface, object, impl);
+    aobject *raw = __interface_implementation_object(object);
+    iface_implementation *impl = find_iface_implementation(iface, raw->class_ptr);
+    return impl == NULL ? NULL : allocate_iface_object(iface, raw, impl);
 }
 
 unsigned int __utf8_decode(const char * const s, unsigned int const len, unsigned int const i, unsigned int * const out_cp) {
