@@ -1403,6 +1403,8 @@ static bool __amlc_releasable_root(aobject * const o) {
 static void __amlc_release_heap_body(aisolate * const iso);
 
 // See core.h: heap_ending spans the whole release, mark and sweep included.
+static void __amlc_suspend_states_free_all(aisolate * iso);   // #1468 review 1, defined with the suspend tracking below
+
 void __amlc_release_heap(void) {
     // #1446 (review 1): main exiting while workers may still run skips the
     // release — they may still be reading what it frees. A worker's own
@@ -1411,6 +1413,11 @@ void __amlc_release_heap(void) {
     aisolate * const iso = __amlc_isolate();
     iso->heap_ending = true;
     __amlc_release_heap_body(iso);
+    // #1468 review 1: free the suspend states the unwinds left behind
+    // (see __amlc_suspend_track). After the heap pass no continuation can
+    // drive a chain any more: their orphan cancellation is suppressed
+    // while the heap ends, and no user code runs on this thread after.
+    __amlc_suspend_states_free_all(iso);
     iso->heap_ending = false;
 }
 
@@ -1795,6 +1802,55 @@ int __suspend_root_rendezvous(suspend_state *st) {
     // A continuation chain runs entirely inside one isolate, so the
     // rendezvous is a plain counter.
     return st->root_handoff++;
+}
+
+// ---- live suspend-state tracking (#1468 review 1) -------------------------
+// A suspend_state and its state_objects are raw mallocs owned by the C
+// frames of the suspend call chain. A stop or out-of-memory unwind
+// (__amlc_jump) skips those frames, so their frees never run and the heap
+// release — which only walks heap objects — never saw them: they leaked.
+// Generated code therefore tracks every live state on its isolate
+// (__amlc_suspend_track at the call site, __amlc_suspend_untrack before
+// the owner's free), and __amlc_release_heap frees whatever is still
+// listed when the isolate ends. Parked chains stay listed until their
+// continuation resumes them (the resume drives the chain, whose normal
+// exits untrack and free), so a chain is never freed while a continuation
+// can still re-enter it: continuations are released during the heap
+// release itself, where their orphan cancellation is suppressed
+// (releasing_heap), and afterwards no code runs on the isolate's thread.
+
+void __amlc_suspend_track(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    st->track_next = iso->suspend_states;
+    iso->suspend_states = st;
+}
+
+void __amlc_suspend_untrack(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    for (suspend_state ** p = &iso->suspend_states; *p != NULL; p = &(*p)->track_next) {
+        if (*p == st) {
+            *p = st->track_next;
+            st->track_next = NULL;
+            return;
+        }
+    }
+}
+
+// Free every suspend state still tracked on iso. Runs at the end of
+// __amlc_release_heap, on iso's own thread, after the heap pass.
+static void __amlc_suspend_states_free_all(aisolate * const iso) {
+    suspend_state * st = iso->suspend_states;
+    iso->suspend_states = NULL;
+    while (st != NULL) {
+        suspend_state * const next = st->track_next;
+        free(st->state_objects);
+        free(st);
+        st = next;
+    }
 }
 
 bool __any_null(const nullable_value a) {

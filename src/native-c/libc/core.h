@@ -410,11 +410,30 @@ struct _suspend_state {
     // completed detached, after a real suspension — the chain frees.
     // Exactly-once free with no use-after-free in either interleaving.
     int root_handoff;
+    // Live-list link (#1468 review 1): every suspend_state still allocated
+    // on this isolate, pushed by __amlc_suspend_track at the generated
+    // call site and removed by __amlc_suspend_untrack before its owner
+    // frees it. __amlc_release_heap frees whatever is still listed, so a
+    // stop/OOM unwind that skips the owning frames cannot leak the raw
+    // malloc'd state. Only the runtime reads this field.
+    suspend_state * track_next;
 };
 
 // Returns the previous rendezvous count: 0 = arrived first (other party will
 // finish the hand-off), non-zero = arrived second (this party owns cleanup).
 int __suspend_root_rendezvous(suspend_state *st);
+
+// Defined when the core tracks live suspend states per isolate (#1468
+// review 1): a stop or out-of-memory unwind skips the C frames that own
+// the raw-malloc'd suspend_state and its state_objects, and the heap
+// release never saw them — they leaked. Generated code guards its
+// __amlc_suspend_track/__amlc_suspend_untrack calls with this macro so a
+// newer compiler still builds against an older core (the
+// AMLC_EXIT_TEARDOWN_SKIP pattern); an older core then keeps its own
+// behaviour.
+#define AMLC_SUSPEND_STATE_TRACK 1
+void __amlc_suspend_track(suspend_state * st);     // generated call site, after the malloc
+void __amlc_suspend_untrack(suspend_state * st);   // generated call site, before the free
 
 struct _anonymous_class_state_data {
     unsigned int state_objects_count; // to be used by parent function at re-entry
@@ -522,6 +541,11 @@ struct _aisolate {
     bool fail_alloc_sticky;         // test hook: keep failing once the first one failed
     bool releasing_heap;            // inside __amlc_release_heap's zeroed-count passes (#447)
     bool heap_ending;               // anywhere inside __amlc_release_heap, sweep included (#1034)
+    // Live suspend states (#1468 review 1): every suspend_state still
+    // allocated on this isolate, linked through its track_next field.
+    // __amlc_release_heap frees whatever is still listed when the isolate
+    // ends, so an unwind that skipped the owning frames cannot leak them.
+    suspend_state * suspend_states;
     aobject * release_queue;        // deaths deferred during them, so a long list is not a deep recursion
     // #1448: the normal-path death cascade runs on this explicit work list
     // (same pattern as mark_stack below) instead of the C stack, so a graph
