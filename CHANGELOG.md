@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Apply base constructor defaults for an explicit empty argument list.** (2026-12-21). Preserve the written call separately from its tokens. Validation and generation can now expand omitted arguments, including named, partial and generic calls through four levels.
+
 - **Report the user’s each line in suspend array loops.** (2026-12-21, Redmine #1463). The suspend frame already saves the indexed loop counter and bound. Use the same lowering as synchronous arrays. The resume probe processed the written item and caught the next slot at line 8.
 
 - **Keep nullable primitive receivers boxed for extensions.** (2026-12-21, Redmine #1467). Substituting Int into T? still requires the null flag. Shared coverage includes a null local, field and capture, a present Int and a null Long.
