@@ -108,6 +108,60 @@ namespace Tests {
             Assert.assertTrue((AcpColor.red as Any) == (AcpColor.red as Any))
         }
 
+        // Review M2: an UNparenthesised `a as Any == b as Any` (and !=) — the
+        // casts not individually parenthesised — went through the cast's flat
+        // tail append, which emitted raw C == / != between two Any boxes (a gcc
+        // error) instead of the __any_equals the parenthesised form renders.
+        // Both forms now go through the same operator dispatch. Objects,
+        // interface values, primitives, strings and null, in a concat, an if
+        // condition and a var initializer; the values are v1's, checked under
+        // both compilers.
+        test equalityUnparenthesisedCastOperands() {
+            var r: AcpToken = new AcpRed()
+            var r2: AcpToken = new AcpRed()
+            var b: AcpToken = new AcpBlue()
+            var o: AcpRed = new AcpRed()
+            var o2: AcpRed = new AcpRed()
+            var n = 5
+            var s = "hi"
+            var nfn: AcpRed? = null
+            var nfn2: AcpRed? = null
+            // Objects.
+            Assert.assertEquals("true", (o as Any == o2 as Any).toString())
+            var ifRes = "no"
+            if (o as Any == o2 as Any) { ifRes = "yes" }
+            Assert.assertEquals("yes", ifRes)
+            var ob = o as Any != o2 as Any
+            Assert.assertEquals("false", ob.toString())
+            Assert.assertEquals("true", ((o as Any) == (o2 as Any)).toString())
+            Assert.assertEquals("false", (o as Any == b as Any).toString())
+            // Interface values.
+            Assert.assertEquals("true", (r as Any == r2 as Any).toString())
+            Assert.assertEquals("false", (r as Any == b as Any).toString())
+            var ifRes2 = "no"
+            if (r as Any != b as Any) { ifRes2 = "yes" }
+            Assert.assertEquals("yes", ifRes2)
+            Assert.assertEquals("true", ((r as Any) == (r2 as Any)).toString())
+            // Primitives.
+            Assert.assertEquals("true", (n as Any == 5 as Any).toString())
+            Assert.assertEquals("true", (n as Any != 6 as Any).toString())
+            var ifRes3 = "no"
+            if (n as Any == 5 as Any) { ifRes3 = "yes" }
+            Assert.assertEquals("yes", ifRes3)
+            Assert.assertEquals("true", ((n as Any) == (5 as Any)).toString())
+            // Strings.
+            Assert.assertEquals("true", (s as Any == "hi" as Any).toString())
+            Assert.assertEquals("true", (s as Any != "ho" as Any).toString())
+            Assert.assertEquals("true", ((s as Any) == ("hi" as Any)).toString())
+            // Null.
+            Assert.assertEquals("true", (nfn as Any == nfn2 as Any).toString())
+            Assert.assertEquals("false", (nfn as Any != nfn2 as Any).toString())
+            var ifRes4 = "no"
+            if (nfn as Any == nfn2 as Any) { ifRes4 = "yes" }
+            Assert.assertEquals("yes", ifRes4)
+            Assert.assertEquals("true", ((nfn as Any) == (nfn2 as Any)).toString())
+        }
+
         test templateReceiverAndCollections() {
             var r: AcpToken = new AcpRed()
             var o: AcpRed = new AcpRed()
