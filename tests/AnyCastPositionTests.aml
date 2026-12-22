@@ -1,0 +1,195 @@
+namespace Tests {
+
+    // Redmine #1544: an inline `x as Any` was not boxed in every expression
+    // position — an Any[] indexed store and an == / != operand emitted the raw
+    // operand (gcc error), and the same gap existed in ?? operands, when
+    // subjects and branches, string templates, lambda results, conditional
+    // (if/else) operands, call receivers, List/HashMap Any arguments and
+    // returns of generic functions. v1 boxes at the cast site; V2 does now
+    // too, so every position takes the box. The values below are v1's,
+    // checked under both compilers.
+
+    interface AcpToken { fun score(): Int }
+
+    class AcpRed : AcpToken {
+        import Am.Lang
+        override fun score(): Int { return 12 }
+        override fun toString(): String { return "red" }
+        override fun hash(): UInt { return 11UI }
+        override fun equals(other: Object): Bool { return other is AcpRed }
+    }
+
+    class AcpBlue : AcpToken {
+        import Am.Lang
+        override fun score(): Int { return 23 }
+        override fun toString(): String { return "blue" }
+        override fun hash(): UInt { return 22UI }
+        override fun equals(other: Object): Bool { return other is AcpBlue }
+    }
+
+    enum AcpColor {
+        import Am.Lang
+        red = 1
+        blue = 2
+    }
+
+    struct AcpPt { var x: Int }
+
+    class AcpHolder {
+        import Am.Lang
+        var npF: Int? = 42
+        var neF: AcpColor? = AcpColor.red
+        var noF: AcpRed? = new AcpRed()
+        var anyF: Any = 7
+        var sF: String = "hi"
+    }
+
+    class AnyCastPositionTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun boxIt(t: AcpToken): Any { return t as Any }
+        static fun genId<T>(v: T): Any { return v as Any }
+        static fun retNp(x: Int?): Any { return x as Any }
+        static fun getNp(): Int? { return 42 }
+
+        test arrayStoreInterfaceAndObject() {
+            var r: AcpToken = new AcpRed()
+            var o: AcpRed = new AcpRed()
+            var arr = new Any[2]
+            arr[0] = r as Any
+            arr[1] = o as Any
+            Assert.assertEquals("red", arr[0].toString())
+            Assert.assertEquals("red", arr[1].toString())
+            Assert.assertTrue(arr[0] is AcpRed)
+            var back = arr[1] as AcpRed
+            Assert.assertEquals(12, back.score())
+        }
+
+        test arrayStoreOperandKinds() {
+            var arr = new Any[7]
+            var np: Int? = 42
+            var p: AcpPt = { x: 6 }
+            var nps: AcpPt? = { x: 7 }
+            var ne: AcpColor? = AcpColor.blue
+            var no: AcpRed? = new AcpRed()
+            arr[0] = 42 as Any
+            arr[1] = np as Any
+            arr[2] = p as Any
+            arr[3] = nps as Any
+            arr[4] = AcpColor.red as Any
+            arr[5] = ne as Any
+            arr[6] = no as Any
+            Assert.assertEquals(42, arr[0] as Int)
+            Assert.assertEquals(42, arr[1] as Int)
+            Assert.assertEquals(6, (arr[2] as AcpPt).x)
+            Assert.assertEquals(7, (arr[3] as AcpPt).x)
+            Assert.assertTrue(arr[4] is AcpColor)
+            Assert.assertTrue((arr[4] as AcpColor) == AcpColor.red)
+            Assert.assertTrue((arr[5] as AcpColor) == AcpColor.blue)
+            Assert.assertEquals("red", arr[6].toString())
+        }
+
+        test equalityOperands() {
+            var r: AcpToken = new AcpRed()
+            var r2: AcpToken = new AcpRed()
+            var b: AcpToken = new AcpBlue()
+            var o: AcpRed = new AcpRed()
+            var e1: Any = r as Any
+            Assert.assertTrue(e1 == (r2 as Any))
+            Assert.assertTrue(e1 == (o as Any))
+            Assert.assertTrue((r as Any) == e1)
+            Assert.assertTrue((r as Any) == (r2 as Any))
+            Assert.assertFalse((r as Any) == (b as Any))
+            Assert.assertTrue((r as Any) != (b as Any))
+            Assert.assertTrue(e1 != (b as Any))
+            Assert.assertTrue((42 as Any) == (42 as Any))
+            Assert.assertTrue((AcpColor.red as Any) == (AcpColor.red as Any))
+        }
+
+        test templateReceiverAndCollections() {
+            var r: AcpToken = new AcpRed()
+            var o: AcpRed = new AcpRed()
+            Assert.assertEquals("red|red", "${r as Any}|${o as Any}")
+            Assert.assertEquals("red", (r as Any).toString())
+            Assert.assertEquals("red", (o as Any).toString())
+            var l = List.newList<Any>()
+            l.add(r as Any)
+            l.add(o as Any)
+            l.add(42 as Any)
+            l.add(AcpColor.red as Any)
+            Assert.assertEquals("red", l.get(0).toString())
+            Assert.assertEquals(42, l.get(2) as Int)
+            Assert.assertTrue(l.get(3) is AcpColor)
+            var m = new HashMap<String, Any>()
+            m.set("r", r as Any)
+            m.set("i", 42 as Any)
+            Assert.assertEquals("red", m.get("r").toString())
+            Assert.assertEquals(42, m.get("i") as Int)
+        }
+
+        test returnsLambdaAndGeneric() {
+            var r: AcpToken = new AcpRed()
+            Assert.assertEquals("red", boxIt(r).toString())
+            Assert.assertEquals("red", genId<AcpToken>(r).toString())
+            Assert.assertEquals(42, genId<Int>(42) as Int)
+            Assert.assertTrue((genId<AcpColor>(AcpColor.red) as AcpColor) == AcpColor.red)
+            var f: () => Any = () => r as Any
+            Assert.assertEquals("red", f().toString())
+        }
+
+        test whenCoalesceAndConditional() {
+            var r: AcpToken = new AcpRed()
+            var o: AcpRed = new AcpRed()
+            var e1: Any = r as Any
+            var w = when (r as Any) {
+                is AcpRed -> "red"
+                else -> "other"
+            }
+            Assert.assertEquals("red", w)
+            var w2 = when (e1) {
+                is AcpRed -> (o as Any)
+                else -> (r as Any)
+            }
+            Assert.assertEquals("red", w2.toString())
+            var n: Any = null
+            var nr: AcpToken? = r
+            var c1 = (nr as Any) ?? e1
+            Assert.assertEquals("red", c1.toString())
+            var c2 = n ?? (r as Any)
+            Assert.assertEquals("red", c2.toString())
+            var ie = if (true) (r as Any) else (o as Any)
+            Assert.assertEquals("red", ie.toString())
+        }
+
+        test fieldParamAndCallOperands() {
+            var h = new AcpHolder()
+            var arr = new Any[5]
+            arr[0] = h.npF as Any
+            arr[1] = h.neF as Any
+            arr[2] = h.noF as Any
+            arr[3] = h.anyF as Any
+            arr[4] = h.sF as Any
+            Assert.assertEquals(42, arr[0] as Int)
+            Assert.assertTrue((arr[1] as AcpColor) == AcpColor.red)
+            Assert.assertEquals("red", arr[2].toString())
+            Assert.assertEquals(7, arr[3] as Int)
+            Assert.assertEquals("hi", arr[4] as String)
+            Assert.assertEquals(42, retNp(42) as Int)
+            var g = getNp() as Any
+            Assert.assertEquals(42, g as Int)
+            var a: Any = 7
+            var arr2 = new Any[1]
+            arr2[0] = a as Any
+            Assert.assertEquals(7, arr2[0] as Int)
+        }
+
+        test nullNullableObjectOperand() {
+            var no: AcpRed? = null
+            var arr = new Any[1]
+            arr[0] = no as Any
+            Assert.assertTrue(arr[0] == null)
+        }
+    }
+}
