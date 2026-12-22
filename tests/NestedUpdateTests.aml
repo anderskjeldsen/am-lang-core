@@ -7,9 +7,11 @@ namespace Tests {
     // VariableRenderer.renderVariableReference). NOT reproduced on 2026-12-22:
     // these shapes compile and run identically under v1 and V2 (probe
     // scratch/probes/nest36 in wt-s47). Kept as a regression guard. Conditions
-    // are runtime-varying so no branch is folded away at compile time, and a
-    // captured-variable update is not attempted (both compilers reject it at
-    // validation: captures are by value).
+    // are runtime-varying so no branch is folded away at compile time (review
+    // LOW: the inner ifs read `spin >= 0` — always true at run time since spin
+    // only counts up, but not foldable, spin being a mutable local — instead of
+    // the constant `if (true)`), and a captured-variable update is not
+    // attempted (both compilers reject it at validation: captures are by value).
 
     class NucInner { var x: Int = 0 }
 
@@ -28,12 +30,12 @@ namespace Tests {
             var x = 0
             var spin = 0
             var go = spin < 1
-            if (true) {
+            if (spin >= 0) {
                 while (go) {
                     spin = spin + 1
                     if (spin > 2) { go = false }
-                    if (true) {
-                        if (true) { x = x + 1 }
+                    if (spin >= 0) {
+                        if (spin >= 0) { x = x + 1 }
                     }
                 }
             }
@@ -48,7 +50,7 @@ namespace Tests {
             while (go) {
                 spin = spin + 1
                 if (spin > 2) { go = false }
-                if (true) {
+                if (spin >= 0) {
                     var inner = 0
                     while (inner < 1) {
                         inner = inner + 1
@@ -63,14 +65,14 @@ namespace Tests {
             var h = new NucHolder()
             var spin = 0
             var go = spin < 1
-            if (true) {
-                if (true) {
+            if (spin >= 0) {
+                if (spin >= 0) {
                     while (go) {
                         spin = spin + 1
                         if (spin > 2) { go = false }
-                        if (true) {
-                            if (true) {
-                                if (true) {
+                        if (spin >= 0) {
+                            if (spin >= 0) {
+                                if (spin >= 0) {
                                     h.f = 5
                                     h.inner.x = NestedUpdateTests.parsePixels("7")
                                 }
@@ -87,7 +89,7 @@ namespace Tests {
             var n: Int? = 3
             var spin = 0
             var go = spin < 1
-            if (true) {
+            if (spin >= 0) {
                 while (go) {
                     spin = spin + 1
                     if (spin > 2) { go = false }
@@ -106,11 +108,11 @@ namespace Tests {
                 var c = 0
                 var spin = 0
                 var go = spin < 1
-                if (true) {
+                if (spin >= 0) {
                     while (go) {
                         spin = spin + 1
                         if (spin > 2) { go = false }
-                        if (true) { c = c + 1 }
+                        if (spin >= 0) { c = c + 1 }
                     }
                 }
                 return c
@@ -122,12 +124,12 @@ namespace Tests {
             var x = 10
             var spin = 0
             var go = spin < 1
-            if (true) {
+            if (spin >= 0) {
                 while (go) {
                     spin = spin + 1
                     if (spin > 2) { go = false }
                     if (spin == 1) { x += 1 } else { x -= 1 }
-                    if (true) { x = if (spin > 1) x + 10 else x }
+                    if (spin >= 0) { x = if (spin > 1) x + 10 else x }
                 }
             }
             Assert.assertEquals(29, x)
