@@ -1,0 +1,77 @@
+namespace Tests {
+
+    // Redmine #1564 item 1: an explicit cast of an Any holding a primitive to
+    // an interface SEGFAULTED in v2 — emitAnyCastCheck returned early for
+    // interface targets, so the unbox read .value.object_value (the int bits
+    // as a pointer) and __unwrap dereferenced it. v1 throws "Can't cast Any
+    // to <Iface>"; the check now runs on the box's held class before the
+    // payload is read. All messages below are v1's.
+
+    interface AicTok {
+        import Am.Lang
+        fun score(): Int
+    }
+
+    class AicFoo : AicTok {
+        import Am.Lang
+        override fun score(): Int { return 1 }
+        override fun toString(): String { return "foo" }
+    }
+
+    class AicBar {
+        import Am.Lang
+        override fun toString(): String { return "bar" }
+    }
+
+    class AnyInterfaceCastTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun takeTok(x: AicTok): String { return "tok:" + x.score().toString() }
+        static fun takeTokOpt(x: AicTok?): String { if (x == null) { return "tokopt:null" } return "tokopt:" + x!!.score().toString() }
+
+        test anyHoldingPrimitiveCastToInterfaceThrows() {
+            var aInt: Any = 5
+            var aBool: Any = true
+            try {
+                takeTok(aInt as AicTok)
+                Assert.fail("expected Can't cast Any to AicTok")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to AicTok", e.message)
+            }
+            try {
+                takeTok(aBool as AicTok)
+                Assert.fail("expected Can't cast Any to AicTok")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to AicTok", e.message)
+            }
+        }
+
+        test anyHoldingNonImplementerCastToInterfaceThrows() {
+            var aBar: Any = new AicBar()
+            try {
+                takeTok(aBar as AicTok)
+                Assert.fail("expected Can't cast Any to AicTok")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to AicTok", e.message)
+            }
+        }
+
+        test anyHoldingImplementerCastToInterfaceWorks() {
+            var aFoo: Any = new AicFoo()
+            Assert.assertEquals("tok:1", takeTok(aFoo as AicTok))
+            Assert.assertEquals("tokopt:1", takeTokOpt(aFoo as AicTok?))
+        }
+
+        test nullAnyCastToInterface() {
+            var aNull: Any = null
+            Assert.assertEquals("tokopt:null", takeTokOpt(aNull as AicTok?))
+            try {
+                takeTok(aNull as AicTok)
+                Assert.fail("expected NullCastError")
+            } catch (e: Exception) {
+                Assert.assertEquals("NullCastError: cannot cast null Any to non-null AicTok", e.message)
+            }
+        }
+    }
+}
