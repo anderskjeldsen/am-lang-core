@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover equality after a cast in every operand form and position.** (2026-12-23, Redmine #1562). `CastEqualityTailTests`: a cast followed by `==`/`!=` calls `equals` whether the operand is a local, array element, call, field, `this.field`, method chain or Any source; targets class, interface, nullable class, String, Int, Long, Bool, Double, enum and struct; with `equals` overridden and not; in an if, while, var initializer, argument, return, `&&`/`||` chain, string template and `.toString()`. Values are v1's; the baseline V2 fails at gcc. Both core suites passed 2,606 tests.
+
 - **Check exception propagation from a returned callback.** (2026-12-21, Redmine #445). The caller must catch the exception from `throwingCallback()()`. The companion v1 run-mode probe also exercises the optimized calling convention.
 
 - **Exercise accepted #noThrow contracts under both compilers.** (2026-12-21, Redmine #445). Check a catch-all, interface dispatch, a deferred lambda, a trusted native, and exception propagation in checked division. Both core suites passed 2,572 tests.

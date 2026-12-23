@@ -1,0 +1,155 @@
+namespace Tests {
+
+    // Redmine #1562: `expr as Foo == g` compared POINTERS when the cast
+    // operand was a call, a field or a chain (v1 calls equals); the #1544 fix
+    // routed the == tail through __object_equals only for a local or an array
+    // element operand. Separately, a comparison with a cast anywhere in it
+    // took the LAST cast's target as its type (the walk ran through a binary
+    // operator into its right operand), so `(5 == ai as Int).toString()`
+    // printed 1, `(o as Foo == o2 as Foo).toString()` did not compile, and
+    // `"${n as Any == 5 as Any}"` boxed the Bool result into a nullable_value
+    // (a gcc error). All cases below are v1's behaviour.
+
+    interface CetTok {
+        import Am.Lang
+        fun score(): Int
+    }
+
+    class CetFoo : CetTok {
+        import Am.Lang
+        var o: Object? = null
+        var a: Any = null
+        override fun score(): Int { return 1 }
+        override fun equals(other: Object): Bool { return other is CetFoo }
+        override fun hash(): UInt { return 1UI }
+        fun selfObj(): Object { return this }
+        fun cmpO(g: CetFoo): Bool { return this.o as CetFoo == g }
+    }
+
+    class CetPlain {
+        import Am.Lang
+    }
+
+    enum CetCol {
+        red = 1
+        blue = 2
+    }
+
+    struct CetPt {
+        var x: Int = 0
+        var y: Int = 0
+    }
+
+    class CastEqualityTailTests {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+
+        static fun mkFoo(): Object { return new CetFoo() }
+        static fun mkPlain(): Object { return new CetPlain() }
+        static fun retCastEq(g: CetFoo): Bool { return mkFoo() as CetFoo == g }
+
+        test castThenEqualsCallsEqualsForEveryOperandForm() {
+            var f = new CetFoo()
+            var g = new CetFoo()
+            f.o = new CetFoo()
+            f.a = new CetFoo()
+            var o: Object = f
+            var oa = new Object[1]
+            oa[0] = new CetFoo()
+            var aa = new Any[1]
+            aa[0] = new CetFoo()
+            var lo = List.newList<Object>()
+            lo.add(new CetFoo())
+            Assert.assertTrue(o as CetFoo == g)
+            Assert.assertTrue(oa[0] as CetFoo == g)
+            Assert.assertTrue(aa[0] as CetFoo == g)
+            Assert.assertTrue(mkFoo() as CetFoo == g)
+            Assert.assertTrue(f.o as CetFoo == g)
+            Assert.assertTrue(f.a as CetFoo == g)
+            Assert.assertTrue(lo.get(0) as CetFoo == g)
+            Assert.assertTrue(f.selfObj() as CetFoo == g)
+            Assert.assertTrue(f.cmpO(g))
+            Assert.assertTrue(!(mkFoo() as CetFoo != g))
+            Assert.assertTrue(!(f.o as CetFoo != g))
+        }
+
+        test castThenEqualsWithoutAnEqualsOverrideIsIdentity() {
+            var pl1 = new CetPlain()
+            var pl2 = new CetPlain()
+            var po: Object = pl1
+            Assert.assertTrue(po as CetPlain == pl1)
+            Assert.assertTrue(!(po as CetPlain == pl2))
+            Assert.assertTrue(!(mkPlain() as CetPlain == pl1))
+        }
+
+        test castThenEqualsAcrossTargets() {
+            var f = new CetFoo()
+            var g = new CetFoo()
+            var o: Object = f
+            var t: CetTok = f
+            var ai: Any = 5
+            var al: Any = 5L
+            var ab: Any = true
+            var ad: Any = 2.5
+            var ae: Any = CetCol.blue
+            var asPt: CetPt = { x: 1, y: 2 }
+            var as_: Any = asPt as Any
+            var p: CetPt = { x: 1, y: 2 }
+            var p2: CetPt = { x: 3, y: 4 }
+            var s = "x"
+            var l = 5L
+            Assert.assertTrue(t as CetFoo == f)
+            Assert.assertTrue(t as CetTok == f as CetTok)
+            Assert.assertTrue(o as CetFoo? == g)
+            Assert.assertTrue(mkFoo() as CetFoo? == g)
+            Assert.assertTrue(s as String == "x")
+            Assert.assertTrue(ai as Int == 5)
+            Assert.assertTrue(5 == ai as Int)
+            Assert.assertTrue(al as Long == l)
+            Assert.assertTrue(ab as Bool == true)
+            Assert.assertTrue(ad as Double == 2.5)
+            Assert.assertTrue(ae as CetCol == CetCol.blue)
+            Assert.assertTrue(as_ as CetPt == p)
+            Assert.assertTrue(!(as_ as CetPt == p2))
+        }
+
+        test aComparisonWithACastIsTypedAsBool() {
+            var f = new CetFoo()
+            var g = new CetFoo()
+            var o: Object = f
+            var o2: Object = g
+            var ai: Any = 5
+            var al: Any = 5L
+            var l = 5L
+            Assert.assertEquals("true", (o as CetFoo == o2 as CetFoo).toString())
+            Assert.assertEquals("true", (5 == ai as Int).toString())
+            Assert.assertEquals("true", (ai as Int == ai as Int).toString())
+            Assert.assertEquals("false", (al as Long * 2L == l as Long).toString())
+            Assert.assertEquals("true", (o as CetFoo == g).toString())
+        }
+
+        test castThenEqualsInEveryPosition() {
+            var f = new CetFoo()
+            var g = new CetFoo()
+            f.o = new CetFoo()
+            var o: Object = f
+            var n = 5
+            var m = 7
+            var b = mkFoo() as CetFoo == g
+            Assert.assertTrue(b)
+            var hit = false
+            if (mkFoo() as CetFoo == g) { hit = true }
+            Assert.assertTrue(hit)
+            Assert.assertTrue(retCastEq(g))
+            Assert.assertTrue(mkFoo() as CetFoo == g && o as CetFoo == g)
+            Assert.assertTrue(mkFoo() as CetFoo != g || o as CetFoo == g)
+            var w = 0
+            while (w as Any != 2 as Any) { w = w + 1 }
+            Assert.assertEquals(2, w)
+            Assert.assertEquals("true", "${n as Any == 5 as Any}")
+            Assert.assertEquals("true", "${mkFoo() as CetFoo == g}")
+            Assert.assertEquals("false", "${n as Any == m as Any}")
+        }
+    }
+}
