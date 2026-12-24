@@ -1,0 +1,96 @@
+namespace Tests {
+
+    struct SstPt { var x: Int var y: Int }
+
+    // #1551: a store whose right side suspends computes the element address
+    // (and every other temp) before the suspension. v1 kept the array element
+    // pointer in a C local of the frame that returns, so the store on the
+    // resume wrote through a dead stack slot (stack-use-after-return under
+    // ASAN, a wild pointer or a lost store without it). The pointer must live
+    // in the coroutine state. Runtime counterpart of
+    // SuspendStoreStateRenderTest in am-lang-compiler-code.
+    class SuspendStoreTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        var arrI: Int[] = new Int[4]
+        var arrA: Any[] = new Any[4]
+        var arrS: String[] = new String[2]
+        var arrP: SstPt[] = new SstPt[2]
+        var pt: SstPt = { x: 1, y: 2 }
+        var field: Int = 0
+        var finished: Bool = false
+
+        suspend fun park(v: Int): Int {
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return v
+        }
+
+        suspend fun parkAny(v: Int): Any {
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return v as Any
+        }
+
+        suspend fun parkStr(v: String): String {
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return v
+        }
+
+        suspend fun parkPt(x: Int): SstPt {
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return { x: x, y: 9 }
+        }
+
+        suspend fun runStores() {
+            this.arrI[1] = this.park(7)
+            this.arrA[2] = this.parkAny(5)
+            this.arrS[0] = this.parkStr("hi")
+            this.arrP[1] = this.parkPt(3)
+            this.arrP[0].x = this.park(11)
+            this.field = this.park(17)
+            this.pt.x = this.park(19)
+            this.arrI[2] = 100
+            this.arrI[2] += this.park(31)
+            this.arrI[3] = 1
+            this.arrI[3] <<= this.park(2)
+            var a: Int[] = new Int[4]
+            a[1] = this.park(5)
+            this.arrI[0] = a[1]
+            this.finished = true
+        }
+
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 40) {
+                var c = SuspendStoreTests.pending
+                SuspendStoreTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test storesWithSuspendingRightSidesKeepTheirTemps() {
+            var t = new SuspendStoreTests()
+            t.runStores()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(7, t.arrI[1])
+            Assert.assertEquals(5, t.arrA[2] as Int)
+            Assert.assertEquals("hi", t.arrS[0] ?? "")
+            Assert.assertEquals(3, t.arrP[1].x)
+            Assert.assertEquals(9, t.arrP[1].y)
+            Assert.assertEquals(11, t.arrP[0].x)
+            Assert.assertEquals(17, t.field)
+            Assert.assertEquals(19, t.pt.x)
+            Assert.assertEquals(2, t.pt.y)
+            Assert.assertEquals(131, t.arrI[2])
+            Assert.assertEquals(4, t.arrI[3])
+            Assert.assertEquals(5, t.arrI[0])
+        }
+    }
+}

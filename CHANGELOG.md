@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover stores whose right side suspends in every store form.** (2026-12-24, Redmine #1551). `SuspendStoreTests`: a park/resume driver stores through an Int[], Any[], String[] and struct[] element, a struct element field, `this.field`, a struct property field, `+=`, `<<=` and a local array, with the right side suspending each time, and asserts every value. Companion to the v1 fix in am-lang-compiler-code (`SuspendStoreStateRenderTest`); both core suites passed 2,617 tests under v1 and V2.
+
 - **Cover a null Any cast to a nullable target in every source kind and position.** (2026-12-24, Redmine #1627). `AnyNullCastTests`: `mkNull() as T? == null` / `!= null` with null on either side for every nullable primitive, a nullable enum, struct, String and Object; sources call, field, array element, list element, local and parameter; the cast result assigned, passed, returned, in templates, lambdas (nested too) and if conditions; non-null payloads keep their value. Values are v1's; 5 of the 6 tests fail on the baseline V2. Both core suites passed 2,616 tests.
 
 - **Cover Any-to-interface casts in every payload form.** (2026-12-23, Redmine #1564 item 1). `AnyInterfaceCastTests`: an Any holding a primitive, a non-implementer, an implementer or null, cast to an interface (nullable and not) — v1's messages; the baseline V2 segfaulted on the primitive payload. Both core suites passed 2,610 tests.
