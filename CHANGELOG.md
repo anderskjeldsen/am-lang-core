@@ -11,6 +11,8 @@ Changes since v0.18.0.
 
 ### Added
 
+- **Cover a null Any cast to a nullable target in every source kind and position.** (2026-12-24, Redmine #1627). `AnyNullCastTests`: `mkNull() as T? == null` / `!= null` with null on either side for every nullable primitive, a nullable enum, struct, String and Object; sources call, field, array element, list element, local and parameter; the cast result assigned, passed, returned, in templates, lambdas (nested too) and if conditions; non-null payloads keep their value. Values are v1's; 5 of the 6 tests fail on the baseline V2. Both core suites passed 2,616 tests.
+
 - **Cover Any-to-interface casts in every payload form.** (2026-12-23, Redmine #1564 item 1). `AnyInterfaceCastTests`: an Any holding a primitive, a non-implementer, an implementer or null, cast to an interface (nullable and not) — v1's messages; the baseline V2 segfaulted on the primitive payload. Both core suites passed 2,610 tests.
 
 - **Cover equality after a cast in every operand form and position.** (2026-12-23, Redmine #1562). `CastEqualityTailTests`: a cast followed by `==`/`!=` calls `equals` whether the operand is a local, array element, call, field, `this.field`, method chain or Any source; targets class, interface, nullable class, String, Int, Long, Bool, Double, enum and struct; with `equals` overridden and not; in an if, while, var initializer, argument, return, `&&`/`||` chain, string template and `.toString()`. Values are v1's; the baseline V2 fails at gcc. Both core suites passed 2,606 tests.
