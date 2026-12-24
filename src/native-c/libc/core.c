@@ -2441,22 +2441,37 @@ void __amlc_reflection_teardown(void) {
     while (node != NULL) {
         aobject * const ref = node->ref;
         aclass * const cls = (aclass *) ref->object_properties.class_object_properties.object_data.value.custom_value;
+        // Capture every child before any free: freeing a parent frees the
+        // memory its slots live in.
+        aobject * const className = ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_className].nullable_value.value.object_value;
         aobject * const props = ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_properties].nullable_value.value.object_value;
+        // Parent before child (#1208): __amlc_free_immortal runs the object's
+        // release hook and edge drop, and both read every held child's
+        // immortal flag. The old order freed the children first, so the
+        // parent's drop read freed memory (ASAN: heap-use-after-free in
+        // __decrease_property_reference_count). Immortal children are never
+        // property-counted, so a parent freed while its children are alive
+        // just sees them and early-returns; each child is still freed
+        // explicitly below.
+        __amlc_free_immortal(ref);
+        if (cls != NULL) cls->class_ref_singleton = NULL;
         if (props != NULL) {
             array_holder * const ah = (array_holder *) ((char *) props + sizeof(aobject));
             aobject ** const items = (aobject **) ah->array_data;
             for (unsigned int i = 0; i < ah->size; i++) {
                 aobject * const pi = items[i];
                 if (pi == NULL) continue;
+                // NULL the item first: the array's own release hook
+                // (Am_Lang_Array__native_release_0) walks the elements when
+                // props is freed below and must not read a freed pi.
+                items[i] = NULL;
                 aobject * const pname = pi->object_properties.class_object_properties.properties[Am_Lang_PropertyInfo_P_name].nullable_value.value.object_value;
                 __amlc_free_immortal(pi);
                 __amlc_free_immortal(pname);
             }
             __amlc_free_immortal(props);
         }
-        __amlc_free_immortal(ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_className].nullable_value.value.object_value);
-        __amlc_free_immortal(ref);
-        if (cls != NULL) cls->class_ref_singleton = NULL;
+        __amlc_free_immortal(className);
         __amlc_cr_node * const next = node->next;
         free(node);
         node = next;
