@@ -111,6 +111,7 @@ namespace Tests {
         var stepI: Int = -1
         var freshSeen: Int = 0
         var inlineSeen: Int = 0
+        var iStoreSeen: Int = -1
 
         fun idx(v: Int): Int { return v }
 
@@ -141,6 +142,9 @@ namespace Tests {
             var i = 0
             this.arrI[i++] = this.park(23)
             this.stepI = i
+            // Read the i++ store back BEFORE the try store below overwrites
+            // arrI[0] — review 1: the store's value was never asserted.
+            this.iStoreSeen = this.arrI[0]
             // A loop whose store suspends every iteration.
             var k = 0
             while (k < 3) {
@@ -205,6 +209,7 @@ namespace Tests {
             Assert.assertEquals(22, t.arrI[2])
             Assert.assertEquals(24, t.arrI[0])
             Assert.assertEquals(1, t.stepI)
+            Assert.assertEquals(23, t.iStoreSeen)
             Assert.assertEquals(30, t.arr2[0][0])
             Assert.assertEquals(31, t.arr2[0][1])
             Assert.assertEquals(32, t.arr2[0][2])

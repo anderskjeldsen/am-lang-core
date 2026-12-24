@@ -1,0 +1,248 @@
+namespace Tests {
+
+    class AsteBox {
+        import Am.Lang
+        var v: Int = 0
+        fun withV(v: Int): AsteBox { this.v = v return this }
+    }
+
+    // #1634 review 1 (H1/H2): every array element store evaluates its
+    // receiver and its index exactly once, in v1's order (receiver, index,
+    // bounds check, right side), and retains the array across the right
+    // side. Before the fix the store re-evaluated the raw index text after
+    // the right side — a right side that changed the index variable moved
+    // the store, and one that pushed it out of bounds wrote past the array
+    // — and the receiver was not retained, so a right side that replaced
+    // the array property freed the old array and the store wrote through
+    // the dangling pointer (heap-use-after-free under ASAN; probes
+    // n1-n4, q02, q03, r9 in the compiler worktree's scratch). Runtime
+    // counterpart of the probe set; both compilers run these tests.
+    class ArrayStoreEvalOrderTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        var arrI: Int[] = new Int[4]
+        var arrS: String[] = new String[4]
+        var arrB: AsteBox[] = new AsteBox[4]
+        var arr2: Int[][] = new Int[][2]
+        var n: Int = 0
+        var finished: Bool = false
+        var threw: Bool = false
+        var afterStore: Int = -1
+        var boxSeen: Int = -1
+
+        fun bump(to: Int, v: Int): Int { this.n = to return v }
+        fun bumpS(to: Int, v: String): String { this.n = to return v + "!" }
+        fun bumpBox(to: Int, v: Int): AsteBox { this.n = to return new AsteBox().withV(v) }
+        fun swapSmall(v: Int): Int { this.arrI = new Int[2] return v }
+        fun swapBoxSmall(v: Int): AsteBox { this.arrB = new AsteBox[2] return new AsteBox().withV(v) }
+
+        suspend fun bumpWait(to: Int, v: Int): Int {
+            this.n = to
+            suspend(cont) { ArrayStoreEvalOrderTests.pending = cont }
+            return v
+        }
+
+        suspend fun swapWaitSmall(v: Int): Int {
+            this.arrI = new Int[2]
+            suspend(cont) { ArrayStoreEvalOrderTests.pending = cont }
+            return v
+        }
+
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 40) {
+                var c = ArrayStoreEvalOrderTests.pending
+                ArrayStoreEvalOrderTests.pending = null
+                if (c != null) { c.resume() }
+                guard = guard + 1
+            }
+        }
+
+        // --- the right side changes the index variable, no suspension ---
+
+        fun runIndexChange() {
+            this.n = 1
+            this.arrI[this.n] = this.bump(3, 7)
+            this.n = 1
+            this.arrS[this.n] = this.bumpS(2, "s")
+            this.n = 1
+            this.arrB[this.n] = this.bumpBox(3, 9)
+            this.boxSeen = this.arrB[1].v
+            // Nested a[i][j]: both levels' indexes are taken once.
+            this.arr2[0] = new Int[3]
+            this.arr2[1] = new Int[3]
+            this.n = 0
+            this.arr2[this.n][this.n + 1] = this.bump(1, 55)
+            // Compound += through a computed index.
+            this.arrI[2] = 100
+            this.n = 2
+            this.arrI[this.n] += this.bump(0, 5)
+            this.finished = true
+        }
+
+        test rhsChangesTheIndexVariable() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runIndexChange()
+            Assert.assertTrue(t.finished)
+            // The store went to the index as it was BEFORE the right side.
+            Assert.assertEquals(7, t.arrI[1])
+            Assert.assertEquals(0, t.arrI[3])
+            Assert.assertEquals("s!", t.arrS[1] ?? "")
+            Assert.assertTrue(t.arrS[2] == null)
+            Assert.assertEquals(9, t.boxSeen)
+            Assert.assertEquals(55, t.arr2[0][1])
+            Assert.assertEquals(0, t.arr2[1][2])
+            Assert.assertEquals(105, t.arrI[2])
+        }
+
+        // --- the right side changes the index variable, with a suspension ---
+
+        suspend fun runIndexChangeSuspend() {
+            this.n = 1
+            this.arrI[this.n] = this.bumpWait(3, 7)
+            this.finished = true
+        }
+
+        test rhsChangesTheIndexVariableSuspend() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runIndexChangeSuspend()
+            // While parked, the driver moves the index far out of bounds;
+            // the store must still use the index taken before the right side.
+            t.n = 500000
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(7, t.arrI[1])
+            Assert.assertEquals(0, t.arrI[3])
+        }
+
+        // --- the right side makes the index out of bounds ---
+
+        fun runIndexOob() {
+            this.n = 1
+            try {
+                this.arrI[this.n] = this.bump(100000, 9)
+            } catch (e: Exception) {
+                this.threw = true
+            }
+            this.finished = true
+        }
+
+        test rhsMakesTheIndexOutOfBounds() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runIndexOob()
+            Assert.assertTrue(t.finished)
+            // v1 checks the bounds against the index taken before the right
+            // side (1, in bounds) and stores there; it does not throw and
+            // does not write at 100000.
+            Assert.assertFalse(t.threw)
+            Assert.assertEquals(9, t.arrI[1])
+            Assert.assertEquals(0, t.arrI[0])
+        }
+
+        suspend fun runIndexOobSuspend() {
+            this.n = 1
+            try {
+                this.arrI[this.n] = this.bumpWait(100000, 9)
+            } catch (e: Exception) {
+                this.threw = true
+            }
+            this.finished = true
+        }
+
+        test rhsMakesTheIndexOutOfBoundsSuspend() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runIndexOobSuspend()
+            t.n = 500000
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertFalse(t.threw)
+            Assert.assertEquals(9, t.arrI[1])
+        }
+
+        // --- the right side replaces the array, no suspension ---
+
+        fun runReplace() {
+            // The bounds check must run against the OLD array (size 4), not
+            // the new one (size 2): index 3 is in bounds only for the old.
+            try {
+                this.arrI[3] = this.swapSmall(5)
+            } catch (e: Exception) {
+                this.threw = true
+            }
+            this.finished = true
+        }
+
+        test rhsReplacesTheArray() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runReplace()
+            Assert.assertTrue(t.finished)
+            Assert.assertFalse(t.threw)
+            Assert.assertEquals(2, t.arrI.length().toInt())
+        }
+
+        fun runReplaceTarget() {
+            // The store itself must go to the old array: the property's new
+            // array stays untouched.
+            this.arrI[1] = this.swapSmall(5)
+            this.afterStore = this.arrI[1]
+            // Object array variant.
+            this.arrB[1] = this.swapBoxSmall(7)
+            this.boxSeen = if (this.arrB[1] == null) -1 else 1
+            this.finished = true
+        }
+
+        test rhsReplacesTheArrayStoreTarget() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runReplaceTarget()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(0, t.afterStore)
+            Assert.assertEquals(2, t.arrI.length().toInt())
+            // The object-array store also went to the old array: the new
+            // array's slot is still null.
+            Assert.assertEquals(-1, t.boxSeen)
+            Assert.assertEquals(2, t.arrB.length().toInt())
+        }
+
+        fun runCompoundReplace() {
+            this.arrI[1] = 10
+            this.arrI[1] += this.swapSmall(5)
+            this.afterStore = this.arrI[1]
+            this.finished = true
+        }
+
+        test rhsReplacesTheArrayCompound() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runCompoundReplace()
+            Assert.assertTrue(t.finished)
+            // The read-modify-write went to the old array (10 + 5 there);
+            // the property's new array is untouched.
+            Assert.assertEquals(0, t.afterStore)
+            Assert.assertEquals(2, t.arrI.length().toInt())
+        }
+
+        // --- the right side replaces the array, with a suspension ---
+
+        suspend fun runReplaceSuspend() {
+            this.arrI[1] = this.swapWaitSmall(5)
+            this.afterStore = this.arrI[1]
+            this.finished = true
+        }
+
+        test rhsReplacesTheArraySuspend() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runReplaceSuspend()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            // The store went to the old (retained) array; the property's new
+            // array is untouched. On the broken compiler the old array was
+            // freed while parked and the store wrote through the dangling
+            // pointer (ASAN heap-use-after-free, probe a2).
+            Assert.assertEquals(0, t.afterStore)
+            Assert.assertEquals(2, t.arrI.length().toInt())
+        }
+    }
+}
