@@ -892,17 +892,41 @@ aobject * __allocate_object_with_extra_size_impl(aclass * const __class, size_t 
         // corrupting the neighbouring globals and eventually the heap.
         // Objects beyond capacity simply aren't tracked (shutdown dump
         // misses them) — a debug-feature limitation, not a correctness one.
-        // (The registry is process-global and unsynchronised: concurrent
-        // isolates may lose entries — again diagnostic only.)
-        if (allocation_index < MAX_ALLOCATIONS) {
-            allocations[allocation_index] = __obj;
-            __obj->object_properties.class_object_properties.registry_slot = allocation_index + 1;
-        } else if (allocation_index == MAX_ALLOCATIONS) {
+        //
+        // #1208 review 1: take the index ONCE, atomically. The old code read
+        // the unsynchronised global up to five times —
+        // `allocations[allocation_index] = obj` and then
+        // `obj->registry_slot = allocation_index + 1` — so a second thread
+        // incrementing in between gave the object a slot that did not match
+        // where it was stored (or stored two objects at one index).
+        // __amlc_unregister_object then failed its allocations[s] == obj
+        // test, the dangling pointer stayed in the registry and
+        // print_allocated_objects dereferenced it at exit (probe t1: ASAN
+        // use-after-free 6/6, plain -O0 36/40 runs crashed). Each index is
+        // now taken by exactly one thread, so a slot has one writer; the
+        // unregister and the exit report only ever see a slot after the
+        // registrant published the object (mailbox/join ordering), and the
+        // report additionally never runs while workers may still be alive
+        // (the generated startup guards the call with
+        // __amlc_exit_teardown_pending).
+        // The Amiga family has no __atomic builtins (68000/libnix): Forbid
+        // around the take, as __amlc_global_lock does for other counters.
+#ifdef AMLC_AMIGA_FAMILY
+        Forbid();
+        int const idx = allocation_index;
+        allocation_index = idx + 1;
+        Permit();
+#else
+        int const idx = __atomic_fetch_add(&allocation_index, 1, __ATOMIC_RELAXED);
+#endif
+        if (idx < MAX_ALLOCATIONS) {
+            allocations[idx] = __obj;
+            __obj->object_properties.class_object_properties.registry_slot = idx + 1;
+        } else if (idx == MAX_ALLOCATIONS) {
             printf("TRACKOBJECTS: allocation registry full (%d) — further objects untracked\n", MAX_ALLOCATIONS);
         }
-        allocation_index++;
-        if (allocation_index % 1000 == 0) {
-            printf("Another 1000 allocations: %d\n", allocation_index);
+        if ((idx + 1) % 1000 == 0) {
+            printf("Another 1000 allocations: %d\n", idx + 1);
         }
 
         __obj->object_properties.class_object_properties.object_id = __last_object_id;
