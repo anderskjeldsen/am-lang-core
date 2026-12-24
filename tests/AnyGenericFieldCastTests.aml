@@ -65,6 +65,36 @@ namespace Tests {
         fun nullN(): Bool { return this.v as T == null }
     }
 
+    // Review 1 of #1629: `(this.v as T?)!!` / `(this.v as T)!!` with T a
+    // nullable primitive or enum was a gcc error in V2 — the cast keeps the
+    // base type, so `!!` unboxed to the bare payload while every consumer
+    // types the expression as T (an Any-shaped box per #523) and boxed the
+    // payload as an object. v1 compiles and runs all of these forms; the
+    // values and messages below are v1's.
+    class AgfGenB<T> {
+        import Am.Lang
+        import Am.Collections
+        var v: Any = null
+        var w: T
+        var lst: List<T> = new List<T>()
+        fun takeT(x: T): Bool { return x == null }
+        fun bangF(): T { return (this.v as T?)!! }
+        fun bangN(): T { return (this.v as T)!! }
+        fun bangLocal(): T { var x = (this.v as T?)!!
+            return x }
+        fun bangArg(): Bool { return this.takeT((this.v as T?)!!) }
+        fun bangAdd(): Int { this.lst.add((this.v as T?)!!)
+            return this.lst.getSize() }
+        fun bangField(): T { this.w = (this.v as T?)!!
+            return this.w }
+        fun bangEq(d: T): Bool { return ((this.v as T?)!!) == d }
+        fun bangLam(): T { var f: () => T = () => (this.v as T?)!!
+            return f() }
+        fun bangOr(d: T): T { return ((this.v as T?)!!) ?? d }
+        fun bangParam(x: T?): T { return x!! }
+        fun bangText(): String { return "v=" + ((this.v as T?)!!).toString() }
+    }
+
     class AnyGenericFieldCastTests {
         import Am.Lang
         import Am.Tests
@@ -235,6 +265,98 @@ namespace Tests {
             Assert.assertTrue(h.v as Int? == null)
             h.v = 5
             Assert.assertTrue(h.v as Int? == 5)
+        }
+
+        test anyFieldCastBangNullablePrimitiveTypeParam() {
+            // `(v as T?)!!` / `(v as T)!!` with T = Int?/Long?/Double?/Bool?:
+            // null throws v1's NullAssertionError, a payload comes through,
+            // a wrong payload throws the cast error.
+            var gi = new AgfGenB<Int?>()
+            try {
+                gi.bangF()
+                Assert.fail("expected NullAssertionError")
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+            }
+            gi.v = 5
+            Assert.assertTrue(gi.bangF() == 5)
+            Assert.assertTrue(gi.bangN() == 5)
+            gi.v = "str"
+            try {
+                gi.bangF()
+                Assert.fail("expected Can't cast Any to Int")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to Int", e.message)
+            }
+            var gl = new AgfGenB<Long?>()
+            gl.v = 5L
+            Assert.assertTrue(gl.bangF() == 5L)
+            Assert.assertTrue(gl.bangN() == 5L)
+            var gd = new AgfGenB<Double?>()
+            gd.v = 2.5
+            Assert.assertTrue(gd.bangF() == 2.5)
+            var gb = new AgfGenB<Bool?>()
+            gb.v = true
+            Assert.assertTrue(gb.bangF() == true)
+            Assert.assertTrue(gb.bangN() == true)
+        }
+
+        test anyFieldCastBangNullableEnumTypeParam() {
+            var gc = new AgfGenB<AgfCol?>()
+            try {
+                gc.bangF()
+                Assert.fail("expected NullAssertionError")
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+            }
+            gc.v = AgfCol.blue
+            Assert.assertTrue(gc.bangF() == AgfCol.blue)
+            Assert.assertTrue(gc.bangN() == AgfCol.blue)
+            // A plain Int payload is not the enum, as in v1.
+            gc.v = 5
+            try {
+                gc.bangF()
+                Assert.fail("expected Can't cast Any to AgfCol")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to AgfCol", e.message)
+            }
+        }
+
+        test anyFieldCastBangConsumerForms() {
+            // Every consumer of the `!!` result gets the representation its
+            // type expects (review 1 of #1629): return, local, argument,
+            // List<T>.add, field store, ==, lambda return, ??, template, and
+            // `x!!` on a T? parameter.
+            var gi = new AgfGenB<Int?>()
+            gi.v = 5
+            Assert.assertTrue(gi.bangLocal() == 5)
+            Assert.assertFalse(gi.bangArg())
+            Assert.assertTrue(gi.bangAdd() == 1)
+            Assert.assertTrue(gi.bangField() == 5)
+            Assert.assertTrue(gi.bangEq(5))
+            Assert.assertTrue(gi.bangLam() == 5)
+            Assert.assertTrue(gi.bangOr(9) == 5)
+            Assert.assertTrue(gi.bangParam(gi.v as Int?) == 5)
+            Assert.assertEquals("v=5", gi.bangText())
+            var gc = new AgfGenB<AgfCol?>()
+            gc.v = AgfCol.blue
+            Assert.assertTrue(gc.bangLocal() == AgfCol.blue)
+            Assert.assertFalse(gc.bangArg())
+            Assert.assertTrue(gc.bangAdd() == 1)
+            Assert.assertTrue(gc.bangField() == AgfCol.blue)
+            Assert.assertTrue(gc.bangEq(AgfCol.blue))
+            Assert.assertTrue(gc.bangLam() == AgfCol.blue)
+            Assert.assertTrue(gc.bangOr(AgfCol.red) == AgfCol.blue)
+            Assert.assertTrue(gc.bangParam(gc.v as AgfCol?) == AgfCol.blue)
+            Assert.assertEquals("v=2", gc.bangText())
+            // Null throws in a consumer too, as in v1.
+            var gn = new AgfGenB<Int?>()
+            try {
+                gn.bangLocal()
+                Assert.fail("expected NullAssertionError")
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+            }
         }
     }
 }
