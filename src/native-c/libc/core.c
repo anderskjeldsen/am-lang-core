@@ -919,7 +919,9 @@ aobject * __allocate_object_with_extra_size_impl(aclass * const __class, size_t 
 #else
         int const idx = __atomic_fetch_add(&allocation_index, 1, __ATOMIC_RELAXED);
 #endif
-        if (idx < MAX_ALLOCATIONS) {
+        // idx >= 0: the counter is never reset, so it wraps after 2^31
+        // allocations; a negative index must not be stored through.
+        if (idx >= 0 && idx < MAX_ALLOCATIONS) {
             allocations[idx] = __obj;
             __obj->object_properties.class_object_properties.registry_slot = idx + 1;
         } else if (idx == MAX_ALLOCATIONS) {
