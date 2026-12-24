@@ -1,0 +1,240 @@
+namespace Tests {
+
+    // Redmine #1629: `this.v as T?` with an Any FIELD inside a generic class
+    // turned null into 0 in V2 (v1: null) — a silent wrong value. The field
+    // read renders as the slot's whole nullable_value, so the cast took the
+    // nullable-slot payload-read branch instead of the checked Any path: a
+    // null Any field (rendered {flags = 0, object_value = NULL}, v1's shape)
+    // read its payload as 0 and re-boxed it as a non-null primitive. The same
+    // gap hit every Any-typed storage form (instance field, other instance,
+    // static field, array element, captured variable) and every type-parameter
+    // target form: `as T?` (T = primitive/enum), `as T` with T itself nullable
+    // (Int?, Col?, String?, Foo? — a null Any threw NullCastError for object
+    // targets and passed through unchecked for primitive targets, where v1
+    // throws on a wrong payload). All values and messages below are v1's.
+
+    enum AgfCol {
+        red = 1
+        blue = 2
+    }
+
+    class AgfFoo {
+        import Am.Lang
+        var n: Int = 7
+    }
+
+    class AgfGen<T> {
+        import Am.Lang
+        var v: Any = null
+        static var sv: Any = null
+        fun castF(): T? { return this.v as T? }
+        fun castS(): T? { return AgfGen.sv as T? }
+        fun nullF(): Bool { return this.v as T? == null }
+        fun viaLocal(): Bool { var x: T? = this.v as T?
+ return x == null }
+        fun lamF(): Bool {
+            var f: () => Bool = () => this.v as T? == null
+            return f()
+        }
+        fun lamRet(): T? {
+            var f: () => T? = () => this.v as T?
+            return f()
+        }
+        fun lamNested(): Bool {
+            var f: () => () => Bool = () => () => this.v as T? == null
+            return f()()
+        }
+        fun arrF(aa: Any[]): Bool { return aa[0] as T? == null }
+        fun capF(): Bool {
+            var a: Any = this.v
+            var f: () => Bool = () => a as T? == null
+            return f()
+        }
+        fun otherF(o: AgfGen<T>): T? { return o.v as T? }
+    }
+
+    class AgfGen2<T> {
+        import Am.Lang
+        var v: Any = null
+    }
+
+    class AgfGenN<T> {
+        import Am.Lang
+        var v: Any = null
+        fun castN(): T { return this.v as T }
+        fun nullN(): Bool { return this.v as T == null }
+    }
+
+    class AnyGenericFieldCastTests {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+
+        static fun takeNi(x: Int?): Int? { return x }
+
+        test anyFieldCastToNullableTypeParamStaysNull() {
+            var gi = new AgfGen<Int>()
+            Assert.assertTrue(gi.castF() == null)
+            Assert.assertTrue(gi.nullF())
+            Assert.assertTrue(gi.viaLocal())
+            Assert.assertTrue(gi.lamF())
+            Assert.assertTrue(gi.lamNested())
+            Assert.assertTrue(gi.lamRet() == null)
+            Assert.assertTrue(takeNi(gi.castF()) == null)
+            Assert.assertTrue((gi.castF() ?? 9) == 9)
+            var gl = new AgfGen<Long>()
+            Assert.assertTrue(gl.castF() == null)
+            var gb = new AgfGen<Bool>()
+            Assert.assertTrue(gb.castF() == null)
+            var gd = new AgfGen<Double>()
+            Assert.assertTrue(gd.castF() == null)
+            var gc = new AgfGen<AgfCol>()
+            Assert.assertTrue(gc.castF() == null)
+            Assert.assertTrue(gc.viaLocal())
+            var gs = new AgfGen<String>()
+            Assert.assertTrue(gs.castF() == null)
+            var gf = new AgfGen<AgfFoo>()
+            Assert.assertTrue(gf.castF() == null)
+        }
+
+        test anyFieldCastToNullableTypeParamPassesPayload() {
+            var gi = new AgfGen<Int>()
+            gi.v = 5
+            Assert.assertTrue(gi.castF() == 5)
+            Assert.assertFalse(gi.nullF())
+            Assert.assertFalse(gi.capF())
+            var gc = new AgfGen<AgfCol>()
+            gc.v = AgfCol.blue
+            Assert.assertTrue(gc.castF() == AgfCol.blue)
+            Assert.assertFalse(gc.nullF())
+            var gs = new AgfGen<String>()
+            gs.v = "str"
+            Assert.assertTrue(gs.castF() == "str")
+            var gf = new AgfGen<AgfFoo>()
+            gf.v = new AgfFoo()
+            Assert.assertTrue(gf.castF() != null)
+        }
+
+        test anyFieldCastStorageForms() {
+            var g = new AgfGen<Int>()
+            var g2 = new AgfGen<Int>()
+            var o2 = new AgfGen2<Int>()
+            var aa = new Any[1]
+            aa[0] = null
+            AgfGen.sv = null
+            Assert.assertTrue(g.castF() == null)
+            Assert.assertTrue(g.otherF(g2) == null)
+            Assert.assertTrue(g.castS() == null)
+            Assert.assertTrue(g.arrF(aa))
+            Assert.assertTrue(g.capF())
+            g.v = 5
+            g2.v = 5
+            o2.v = 5
+            AgfGen.sv = 5
+            aa[0] = 5
+            Assert.assertTrue(g.castF() == 5)
+            Assert.assertTrue(g.otherF(g2) == 5)
+            Assert.assertTrue(g.castS() == 5)
+            Assert.assertFalse(g.arrF(aa))
+            Assert.assertFalse(g.capF())
+            var gc = new AgfGen<AgfCol>()
+            var gc2 = new AgfGen<AgfCol>()
+            Assert.assertTrue(gc.otherF(gc2) == null)
+            gc.v = AgfCol.red
+            gc2.v = AgfCol.red
+            Assert.assertTrue(gc.otherF(gc2) == AgfCol.red)
+        }
+
+        test anyFieldCastToTypeParamThatIsNullable() {
+            var gni = new AgfGenN<Int?>()
+            Assert.assertTrue(gni.castN() == null)
+            Assert.assertTrue(gni.nullN())
+            gni.v = 5
+            Assert.assertTrue(gni.castN() == 5)
+            Assert.assertFalse(gni.nullN())
+            var gnc = new AgfGenN<AgfCol?>()
+            Assert.assertTrue(gnc.castN() == null)
+            gnc.v = AgfCol.red
+            Assert.assertTrue(gnc.castN() == AgfCol.red)
+            var gns = new AgfGenN<String?>()
+            Assert.assertTrue(gns.castN() == null)
+            Assert.assertTrue(gns.nullN())
+            gns.v = "str"
+            Assert.assertTrue(gns.castN() == "str")
+            var gnf = new AgfGenN<AgfFoo?>()
+            Assert.assertTrue(gnf.castN() == null)
+            gnf.v = new AgfFoo()
+            Assert.assertTrue(gnf.castN() != null)
+        }
+
+        test anyFieldCastWrongPayloadPrimitiveTargetThrows() {
+            var gi = new AgfGen<Int>()
+            gi.v = "str"
+            try {
+                gi.castF()
+                Assert.fail("expected Can't cast Any to Int")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to Int", e.message)
+            }
+            var gni = new AgfGenN<Int?>()
+            gni.v = "str"
+            try {
+                gni.castN()
+                Assert.fail("expected Can't cast Any to Int")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to Int", e.message)
+            }
+            var gnl = new AgfGenN<Long?>()
+            gnl.v = 5
+            try {
+                gnl.castN()
+                Assert.fail("expected Can't cast Any to Long")
+            } catch (e: Exception) {
+                Assert.assertEquals("Can't cast Any to Long", e.message)
+            }
+        }
+
+        test anyFieldCastWrongPayloadObjectTargetThrows() {
+            // v1 names the type parameter (`Can't cast Any to T`) in this
+            // message when the generic body is rendered in a multi-
+            // instantiation context, and the substituted name (`String`) in
+            // isolation; V2 always substitutes. Assert the throw, not the
+            // context-dependent text.
+            var gns = new AgfGenN<String?>()
+            gns.v = 5
+            var thrown = false
+            try {
+                gns.castN()
+            } catch (e: Exception) {
+                thrown = true
+            }
+            Assert.assertTrue(thrown)
+        }
+
+        test anyFieldCastNullToPlainTypeParamThrows() {
+            var gnp = new AgfGenN<Int>()
+            gnp.v = null
+            try {
+                gnp.nullN()
+                Assert.fail("expected NullCastError")
+            } catch (e: Exception) {
+                Assert.assertEquals("NullCastError: cannot cast null Any to non-null Int", e.message)
+            }
+        }
+
+        test anyFieldCastKeepsWorkingForms() {
+            // An enum payload is its backing type for a cast, as in v1.
+            var gni = new AgfGenN<Int?>()
+            gni.v = AgfCol.blue
+            Assert.assertFalse(gni.castN() == null)
+            // Concrete targets from the same field are unchanged.
+            var h = new AgfGen<Int>()
+            h.v = null
+            var loc: Any = h.v
+            Assert.assertTrue(loc as Int? == null)
+            Assert.assertTrue(h.v as Int? == null)
+            h.v = 5
+            Assert.assertTrue(h.v as Int? == 5)
+        }
+    }
+}
