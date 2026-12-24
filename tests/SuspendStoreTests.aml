@@ -92,5 +92,140 @@ namespace Tests {
             Assert.assertEquals(4, t.arrI[3])
             Assert.assertEquals(5, t.arrI[0])
         }
+
+        // #1634: the same stores with a COMPUTED index (a field, a call, an
+        // i++ step), in loops and try, nested a[i][j], a struct element field
+        // through a computed index, a field store through a computed receiver,
+        // call arguments evaluated before a later suspending argument, and an
+        // array created inline as a suspend-call argument. On the baseline V2
+        // these segfaulted or silently dropped the rest of the function,
+        // because the receiver/index temps lived in the returned C frame; the
+        // bounds check also ran after the right side where v1 runs it before.
+        var cnt: Int = 0
+        var arr2: Int[][] = new Int[][2]
+        var rhsRan: Bool = false
+        var caught: Bool = false
+        var finished2: Bool = false
+        var bumpN: Int = 0
+        var argSeen: String = ""
+        var stepI: Int = -1
+        var freshSeen: Int = 0
+        var inlineSeen: Int = 0
+
+        fun idx(v: Int): Int { return v }
+
+        fun pick(): SuspendStoreTests { return this }
+
+        fun bump(): Int { this.bumpN = this.bumpN + 1 return this.bumpN }
+
+        fun take2(a: Int, b: Int): String { return a.toString() + "," + b.toString() }
+
+        suspend fun markPark(v: Int): Int {
+            this.rhsRan = true
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return v
+        }
+
+        suspend fun takeArr(a: Int[]): Int {
+            suspend(cont) { SuspendStoreTests.pending = cont }
+            return a[1]
+        }
+
+        suspend fun runComputed() {
+            this.arr2[0] = new Int[3]
+            this.arr2[1] = new Int[2]
+            // Computed indexes: a field, a call result, an i++ step.
+            this.cnt = 1
+            this.arrI[this.cnt] = this.park(21)
+            this.arrI[this.idx(2)] = this.park(22)
+            var i = 0
+            this.arrI[i++] = this.park(23)
+            this.stepI = i
+            // A loop whose store suspends every iteration.
+            var k = 0
+            while (k < 3) {
+                this.arr2[0][k] = this.park(30 + k)
+                k++
+            }
+            // Nested a[i][j] with computed indexes on both levels.
+            this.arr2[this.idx(1)][this.idx(1)] = this.park(29)
+            // Struct element field through a computed index, and a compound
+            // store through one.
+            this.arrP[this.idx(1)].x = this.park(11)
+            this.arrI[this.idx(3)] = 1
+            this.arrI[this.idx(3)] += this.park(2)
+            // Field store through a computed receiver.
+            this.pick().field = this.park(17)
+            // Call arguments evaluated before a later suspending argument:
+            // the first argument is read once, before the second suspends.
+            this.argSeen = this.take2(this.bump(), this.park(43))
+            // An array created inline as a suspend-call argument.
+            var fresh: Int[] = new Int[2]
+            fresh[1] = 7
+            this.freshSeen = this.takeArr(fresh)
+            this.inlineSeen = this.takeArr(new Int[2])
+            // try around a suspending store.
+            try {
+                this.arrI[0] = this.park(24)
+            } catch (e: Exception) {
+                this.caught = true
+            }
+            this.finished2 = true
+        }
+
+        suspend fun runBoundsOrder() {
+            // v1 checks the bounds BEFORE the right side is evaluated; the
+            // baseline V2 evaluated and resumed the right side first.
+            try {
+                this.arrI[99] = this.markPark(1)
+            } catch (e: Exception) {
+                this.caught = true
+            }
+            this.finished2 = true
+        }
+
+        fun drain2() {
+            var guard = 0
+            while (!this.finished2 && guard < 60) {
+                var c = SuspendStoreTests.pending
+                SuspendStoreTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test computedIndexesAndPlacementsKeepTheirTemps() {
+            var t = new SuspendStoreTests()
+            t.runComputed()
+            t.drain2()
+            Assert.assertTrue(t.finished2)
+            Assert.assertEquals(21, t.arrI[1])
+            Assert.assertEquals(22, t.arrI[2])
+            Assert.assertEquals(24, t.arrI[0])
+            Assert.assertEquals(1, t.stepI)
+            Assert.assertEquals(30, t.arr2[0][0])
+            Assert.assertEquals(31, t.arr2[0][1])
+            Assert.assertEquals(32, t.arr2[0][2])
+            Assert.assertEquals(29, t.arr2[1][1])
+            Assert.assertEquals(11, t.arrP[1].x)
+            Assert.assertEquals(3, t.arrI[3])
+            Assert.assertEquals(17, t.field)
+            Assert.assertEquals("1,43", t.argSeen)
+            Assert.assertEquals(7, t.freshSeen)
+            Assert.assertEquals(0, t.inlineSeen)
+            Assert.assertFalse(t.caught)
+        }
+
+        test boundsCheckPrecedesTheSuspendingRightSide() {
+            var t = new SuspendStoreTests()
+            t.runBoundsOrder()
+            t.drain2()
+            Assert.assertTrue(t.finished2)
+            Assert.assertTrue(t.caught)
+            // The right side must NOT have run: v1 throws before evaluating it.
+            Assert.assertFalse(t.rhsRan)
+        }
     }
 }
