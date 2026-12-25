@@ -1,0 +1,512 @@
+namespace Tests {
+
+    struct SrrPt { var x: Int var y: Int }
+
+    class SrrK {
+        import Am.Lang
+        var v: Int = 0
+        var s: String = "k"
+        var kid: SrrK? = null
+        var a: Any = 0
+        var ni: Int? = null
+        var pt: SrrPt = { x: 0, y: 0 }
+        var arr: Int[] = new Int[4]
+        var arrK: SrrK[] = new SrrK[4]
+    }
+
+    class SrrB {
+        import Am.Lang
+        var kid: SrrK = new SrrK()
+    }
+
+    // #1638: a store keeps its receiver alive across the right side, and
+    // receiver, index and right side are each evaluated once, in that order.
+    // The receiver of each store below is read from a slot (a property or an
+    // array element), which gives a borrowed reference, and the right side
+    // then empties that slot: it replaces the object, the array or the inner
+    // array (directly, or from outside while the store's right side is
+    // suspended). V2 parked the receiver in a temp without retaining it, so
+    // the replaced object was freed and the store wrote into freed memory
+    // (heap-use-after-free under ASAN in __set_property, or a plain write
+    // through `&data[i]`); an element store through a cast group took the
+    // element's address before the right side. The store must land in the
+    // OLD object, as under v1; each test keeps a reference to the old object
+    // to see that, and `log` records the order of evaluation
+    // (g = receiver call, i = index, r = right side).
+    class StoreReceiverReplacedTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        var b: SrrB = new SrrB()
+        var obj: Object = new SrrK()
+        var any: Any = new Int[4]
+        var arrB: SrrK[] = new SrrK[4]
+        var arr2: SrrK[][] = new SrrK[][2]
+        var arrP: SrrPt[] = new SrrPt[4]
+        var arr: Int[] = new Int[6]
+        var log: String = ""
+        var c: Bool = true
+        var step: Int = 0
+        var finished: Bool = false
+
+        init {
+            this.arrB[1] = new SrrK()
+            this.arr2[0] = new SrrK[3]
+            this.arr2[0][2] = new SrrK()
+        }
+
+        fun getB(): SrrB {
+            this.log = this.log + "g"
+            return this.b
+        }
+        fun n(i: Int): Int {
+            this.log = this.log + "i"
+            return i
+        }
+        fun swapKid(v: Int): Int {
+            this.log = this.log + "r"
+            this.b.kid = new SrrK()
+            return v
+        }
+        fun swapB(v: Int): Int {
+            this.log = this.log + "r"
+            this.b = new SrrB()
+            return v
+        }
+        fun swapArrB(v: Int): Int {
+            this.log = this.log + "r"
+            this.arrB = new SrrK[4]
+            return v
+        }
+        fun swapArrBS(v: String): String {
+            this.log = this.log + "r"
+            this.arrB = new SrrK[4]
+            return v + "!"
+        }
+        fun swapArrBK(): SrrK {
+            this.log = this.log + "r"
+            this.arrB = new SrrK[4]
+            var k = new SrrK()
+            k.v = 99
+            return k
+        }
+        fun swapRow(v: Int): Int {
+            this.log = this.log + "r"
+            this.arr2[0] = new SrrK[3]
+            return v
+        }
+        fun swapArrP(v: Int): Int {
+            this.log = this.log + "r"
+            this.arrP = new SrrPt[4]
+            return v
+        }
+        fun swapObj(v: Int): Int {
+            this.log = this.log + "r"
+            this.obj = new SrrK()
+            return v
+        }
+        fun swapObjK(): SrrK {
+            this.log = this.log + "r"
+            this.obj = new SrrK()
+            return new SrrK()
+        }
+        fun swapAny(v: Int): Int {
+            this.log = this.log + "r"
+            this.any = new Int[4]
+            return v
+        }
+        fun id(v: Int): Int {
+            this.log = this.log + "r"
+            return v
+        }
+
+        // The suspending right side: `poke` replaces what `st` names while
+        // the store is parked.
+        suspend fun wait(st: Int, v: Int): Int {
+            this.log = this.log + "r"
+            this.step = st
+            suspend(cont) { StoreReceiverReplacedTests.pending = cont }
+            return v
+        }
+        suspend fun waitK(st: Int): SrrK {
+            this.log = this.log + "r"
+            this.step = st
+            suspend(cont) { StoreReceiverReplacedTests.pending = cont }
+            var k = new SrrK()
+            k.v = 99
+            return k
+        }
+        fun poke() {
+            if (this.step == 1) { this.b.kid = new SrrK() }
+            if (this.step == 3) { this.arrB = new SrrK[4] }
+            if (this.step == 4) { this.arr2[0] = new SrrK[3] }
+            if (this.step == 5) { this.arrP = new SrrPt[4] }
+            if (this.step == 6) { this.obj = new SrrK() }
+            if (this.step == 7) { this.any = new Int[4] }
+            this.step = 0
+        }
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 40) {
+                this.poke()
+                var c = StoreReceiverReplacedTests.pending
+                StoreReceiverReplacedTests.pending = null
+                if (c != null) { c.resume() }
+                guard = guard + 1
+            }
+        }
+
+        test fieldStoreThroughACallChainLandsInTheOldObject() {
+            var t = new StoreReceiverReplacedTests()
+            var old = t.b.kid
+            t.getB().kid.v = t.swapKid(5)
+            Assert.assertEquals(5, old.v)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals("gr", t.log)
+            // the right side replaces the object the chain started from
+            t = new StoreReceiverReplacedTests()
+            old = t.b.kid
+            t.getB().kid.v = t.swapB(6)
+            Assert.assertEquals(6, old.v)
+            Assert.assertEquals(0, t.b.kid.v)
+            // a plain property chain and a safe receiver
+            t = new StoreReceiverReplacedTests()
+            old = t.b.kid
+            t.b.kid.v = t.swapKid(11)
+            Assert.assertEquals(11, old.v)
+            Assert.assertEquals(0, t.b.kid.v)
+            t = new StoreReceiverReplacedTests()
+            old = t.b.kid
+            var nb: SrrB? = t.b
+            nb?.kid.v = t.swapKid(13)
+            Assert.assertEquals(13, old.v)
+            Assert.assertEquals(0, t.b.kid.v)
+        }
+
+        test fieldStoreThroughAnElementLandsInTheOldElement() {
+            var t = new StoreReceiverReplacedTests()
+            var old = t.arrB[1]
+            t.arrB[t.n(1)].v = t.swapArrB(7)
+            Assert.assertEquals(7, old.v)
+            Assert.assertTrue(t.arrB[1] == null)
+            Assert.assertEquals("ir", t.log)
+            // String, object, Any and Int? fields
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            t.arrB[1].s = t.swapArrBS("z")
+            Assert.assertEquals("z!", old.s)
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            t.arrB[1].kid = t.swapArrBK()
+            Assert.assertEquals(99, old.kid!!.v)
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            t.arrB[1].a = t.swapArrB(8)
+            Assert.assertEquals(8, old.a as Int)
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            t.arrB[1].ni = t.swapArrB(9)
+            Assert.assertEquals(9, old.ni!!)
+            // nested arrays, the right side replaces the inner array
+            t = new StoreReceiverReplacedTests()
+            old = t.arr2[0][2]
+            t.arr2[t.n(0)][t.n(2)].v = t.swapRow(10)
+            Assert.assertEquals(10, old.v)
+            Assert.assertTrue(t.arr2[0][2] == null)
+            Assert.assertEquals("iir", t.log)
+        }
+
+        test fieldStoreThroughACastGroupLandsInTheOldObject() {
+            var t = new StoreReceiverReplacedTests()
+            var old = t.obj as SrrK
+            (t.obj as SrrK).v = t.swapObj(12)
+            Assert.assertEquals(12, old.v)
+            Assert.assertEquals(0, (t.obj as SrrK).v)
+            t = new StoreReceiverReplacedTests()
+            old = t.obj as SrrK
+            old.kid = new SrrK()
+            var oldKid = old.kid!!
+            (t.obj as SrrK).kid!!.v = t.swapObj(14)
+            Assert.assertEquals(14, oldKid.v)
+        }
+
+        test structFieldStoreLandsInTheOldOwner() {
+            // a struct element's field; the right side replaces the array
+            var t = new StoreReceiverReplacedTests()
+            var oldP = t.arrP
+            t.arrP[t.n(2)].x = t.swapArrP(15)
+            Assert.assertEquals(15, oldP[2].x)
+            Assert.assertEquals(0, t.arrP[2].x)
+            Assert.assertEquals("ir", t.log)
+            // a struct property of a receiver behind a call chain
+            t = new StoreReceiverReplacedTests()
+            var old = t.b.kid
+            t.getB().kid.pt.x = t.swapKid(16)
+            Assert.assertEquals(16, old.pt.x)
+            Assert.assertEquals(0, t.b.kid.pt.x)
+            // of an element, and of a plain property chain
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            t.arrB[t.n(1)].pt.y = t.swapArrB(17)
+            Assert.assertEquals(17, old.pt.y)
+            t = new StoreReceiverReplacedTests()
+            old = t.b.kid
+            t.b.kid.pt.x = t.swapKid(18)
+            Assert.assertEquals(18, old.pt.x)
+            Assert.assertEquals(0, t.b.kid.pt.x)
+        }
+
+        test elementStoreThroughACastGroupLandsInTheOldArray() {
+            var t = new StoreReceiverReplacedTests()
+            var old = t.obj as SrrK
+            (t.obj as SrrK).arr[t.n(1)] = t.swapObj(19)
+            Assert.assertEquals(19, old.arr[1])
+            Assert.assertEquals(0, (t.obj as SrrK).arr[1])
+            Assert.assertEquals("ir", t.log)
+            // an object element
+            t = new StoreReceiverReplacedTests()
+            old = t.obj as SrrK
+            (t.obj as SrrK).arrK[t.n(1)] = t.swapObjK()
+            Assert.assertTrue(old.arrK[1] != null)
+            Assert.assertTrue((t.obj as SrrK).arrK[1] == null)
+            // an array in an Any
+            t = new StoreReceiverReplacedTests()
+            var oldA = t.any as Int[]
+            (t.any as Int[])[t.n(1)] = t.swapAny(20)
+            Assert.assertEquals(20, oldA[1])
+            var newA = t.any as Int[]
+            Assert.assertEquals(0, newA[1])
+            (t.any as Int[])[2] = 21
+            Assert.assertEquals(21, newA[2])
+            // bounds-checked before the right side
+            t.log = ""
+            var threw = false
+            try {
+                (t.any as Int[])[9] = t.id(1)
+            } catch (e: Exception) {
+                threw = e.message == "Array index out of bounds"
+            }
+            Assert.assertTrue(threw)
+            Assert.assertEquals("", t.log)
+        }
+
+        test anIfExpressionIsAStoreIndex() {
+            var t = new StoreReceiverReplacedTests()
+            t.arr[if (t.c) 1 else 2] = 22
+            t.c = false
+            t.arr[if (t.c) 1 else 2] = t.id(23)
+            Assert.assertEquals(22, t.arr[1])
+            Assert.assertEquals(23, t.arr[2])
+        }
+
+        test compoundStoreLandsInTheOldReceiver() {
+            var t = new StoreReceiverReplacedTests()
+            var old = t.b.kid
+            old.v = 1
+            t.getB().kid.v += t.swapKid(5)
+            Assert.assertEquals(6, old.v)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals("gr", t.log)
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            old.v = 1
+            t.arrB[t.n(1)].v += t.swapArrB(7)
+            Assert.assertEquals(8, old.v)
+            Assert.assertEquals("ir", t.log)
+            t = new StoreReceiverReplacedTests()
+            var oldP = t.arrP
+            t.arrP[2].x = 1
+            t.arrP[t.n(2)].x += t.swapArrP(15)
+            Assert.assertEquals(16, oldP[2].x)
+            Assert.assertEquals(0, t.arrP[2].x)
+            t = new StoreReceiverReplacedTests()
+            old = t.obj as SrrK
+            old.arr[1] = 1
+            (t.obj as SrrK).arr[t.n(1)] += t.swapObj(19)
+            Assert.assertEquals(20, old.arr[1])
+            Assert.assertEquals(0, (t.obj as SrrK).arr[1])
+            t = new StoreReceiverReplacedTests()
+            old = t.arrB[1]
+            old.pt.y = 1
+            t.arrB[t.n(1)].pt.y += t.swapArrB(17)
+            Assert.assertEquals(18, old.pt.y)
+        }
+
+        // Nothing but the slot holds the receiver here, so replacing it frees
+        // it unless the store retained it. `spare*` is allocated right after
+        // the free and is likely to get the freed block: an unretained store
+        // then shows up in the spare object (or as a heap-use-after-free under
+        // ASAN). With the receiver retained, the store lands in the old
+        // object, which is released after the statement, and neither the
+        // replacement nor the spare sees the value.
+        var spareK: SrrK? = null
+        var spareArrB: SrrK[]? = null
+        var spareArrP: SrrPt[]? = null
+
+        fun freeKid(v: Int): Int {
+            this.b.kid = new SrrK()
+            this.spareK = new SrrK()
+            return v
+        }
+        fun freeArrB(v: Int): Int {
+            this.arrB = new SrrK[4]
+            this.spareArrB = new SrrK[4]
+            this.spareK = new SrrK()
+            return v
+        }
+        fun freeRow(v: Int): Int {
+            this.arr2[0] = new SrrK[3]
+            this.spareArrB = new SrrK[3]
+            this.spareK = new SrrK()
+            return v
+        }
+        fun freeArrP(v: Int): Int {
+            this.arrP = new SrrPt[4]
+            this.spareArrP = new SrrPt[4]
+            return v
+        }
+        fun freeObj(v: Int): Int {
+            this.obj = new SrrK()
+            this.spareK = new SrrK()
+            return v
+        }
+        fun freeObjK(): SrrK {
+            this.obj = new SrrK()
+            this.spareK = new SrrK()
+            return new SrrK()
+        }
+        fun freeArrBK(): SrrK {
+            this.arrB = new SrrK[4]
+            this.spareArrB = new SrrK[4]
+            this.spareK = new SrrK()
+            return new SrrK()
+        }
+
+        test anUnreferencedReceiverIsKeptAliveAcrossTheRightSide() {
+            var t = new StoreReceiverReplacedTests()
+            t.getB().kid.v = t.freeKid(5)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arrB[1].v = t.freeArrB(51)
+            Assert.assertTrue(t.arrB[1] == null)
+            Assert.assertTrue(t.spareArrB!![1] == null)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arr2[0][2].v = t.freeRow(42)
+            Assert.assertTrue(t.arr2[0][2] == null)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arrP[2].x = t.freeArrP(6)
+            Assert.assertEquals(0, t.arrP[2].x)
+            Assert.assertEquals(0, t.spareArrP!![2].x)
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).arr[1] = t.freeObj(6)
+            Assert.assertEquals(0, (t.obj as SrrK).arr[1])
+            Assert.assertEquals(0, t.spareK!!.arr[1])
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).v = t.freeObj(7)
+            Assert.assertEquals(0, (t.obj as SrrK).v)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).kid = t.freeObjK()
+            Assert.assertTrue((t.obj as SrrK).kid == null)
+            Assert.assertTrue(t.spareK!!.kid == null)
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).pt.x = t.freeObj(8)
+            Assert.assertEquals(0, (t.obj as SrrK).pt.x)
+            Assert.assertEquals(0, t.spareK!!.pt.x)
+            // plain property chains, object and struct fields
+            t = new StoreReceiverReplacedTests()
+            t.b.kid.v = t.freeKid(9)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.b.kid.pt.x = t.freeKid(10)
+            Assert.assertEquals(0, t.b.kid.pt.x)
+            Assert.assertEquals(0, t.spareK!!.pt.x)
+            t = new StoreReceiverReplacedTests()
+            t.getB().kid.pt.x = t.freeKid(11)
+            Assert.assertEquals(0, t.b.kid.pt.x)
+            Assert.assertEquals(0, t.spareK!!.pt.x)
+            t = new StoreReceiverReplacedTests()
+            t.arrB[1].pt.y = t.freeArrB(12)
+            Assert.assertEquals(0, t.spareK!!.pt.y)
+            t = new StoreReceiverReplacedTests()
+            t.arrB[1].kid = t.freeArrBK()
+            Assert.assertTrue(t.spareK!!.kid == null)
+            // compound stores
+            t = new StoreReceiverReplacedTests()
+            t.getB().kid.v += t.freeKid(13)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arrB[1].v += t.freeArrB(14)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arrP[2].x += t.freeArrP(15)
+            Assert.assertEquals(0, t.arrP[2].x)
+            Assert.assertEquals(0, t.spareArrP!![2].x)
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).arr[1] += t.freeObj(16)
+            Assert.assertEquals(0, (t.obj as SrrK).arr[1])
+            Assert.assertEquals(0, t.spareK!!.arr[1])
+            t = new StoreReceiverReplacedTests()
+            (t.obj as SrrK).v += t.freeObj(17)
+            Assert.assertEquals(0, (t.obj as SrrK).v)
+            Assert.assertEquals(0, t.spareK!!.v)
+            t = new StoreReceiverReplacedTests()
+            t.arrB[1].pt.y += t.freeArrB(18)
+            Assert.assertEquals(0, t.spareK!!.pt.y)
+        }
+
+        var oldK: SrrK? = null
+        var oldK2: SrrK? = null
+        var oldK3: SrrK? = null
+        var oldPts: SrrPt[]? = null
+        var oldInts: Int[]? = null
+
+        suspend fun runSuspended() {
+            this.oldK = this.b.kid
+            this.getB().kid.v = this.wait(1, 5)
+            this.oldK2 = this.arrB[1]
+            this.arrB[this.n(1)].v = this.wait(3, 7)
+            this.arrB[1] = this.oldK2!!
+            this.arrB[1].kid = this.waitK(3)
+            this.oldK3 = this.arr2[0][2]
+            this.arr2[this.n(0)][this.n(2)].v = this.wait(4, 10)
+            this.oldPts = this.arrP
+            this.arrP[this.n(2)].x = this.wait(5, 15)
+            var k = this.obj as SrrK
+            this.oldInts = k.arr
+            (this.obj as SrrK).arr[this.n(1)] = this.wait(6, 19)
+            this.oldInts!![2] = 1
+            this.obj = k
+            (this.obj as SrrK).arr[this.n(2)] += this.wait(6, 20)
+            this.finished = true
+        }
+
+        test storesWhoseReceiverIsReplacedWhileSuspendedLandInTheOldReceiver() {
+            var t = new StoreReceiverReplacedTests()
+            t.runSuspended()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(5, t.oldK!!.v)
+            Assert.assertEquals(0, t.b.kid.v)
+            Assert.assertEquals(7, t.oldK2!!.v)
+            Assert.assertEquals(99, t.oldK2!!.kid!!.v)
+            Assert.assertTrue(t.arrB[1] == null)
+            Assert.assertEquals(10, t.oldK3!!.v)
+            Assert.assertTrue(t.arr2[0][2] == null)
+            Assert.assertEquals(15, t.oldPts!![2].x)
+            Assert.assertEquals(0, t.arrP[2].x)
+            Assert.assertEquals(19, t.oldInts!![1])
+            Assert.assertEquals(21, t.oldInts!![2])
+            Assert.assertEquals(0, (t.obj as SrrK).arr[1])
+            Assert.assertEquals("grirriiriririr", t.log)
+        }
+    }
+}
