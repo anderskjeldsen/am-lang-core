@@ -1,0 +1,333 @@
+namespace Tests {
+
+    struct LibPt { var x: Int var y: Int }
+
+    class LibBox {
+        import Am.Lang
+        var v: Int = 0
+    }
+
+    // #1641: the bounds check of `a[i]` is done in the index's own width.
+    // It was `(unsigned int)(i) >= size` for every index type, so a Long (or
+    // ULong) index of 2^32 or more was truncated for the check (4294967297
+    // became 1 and passed) and the access then used all 64 bits: a read or
+    // write far outside the array (a segfault here; any address in general).
+    // Every form below must throw the "Array index out of bounds" exception
+    // an Int index gives, before the right side runs, and leave the array as
+    // it was. In-range Long and ULong indexes keep working.
+    class LongIndexBoundsTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        var arr: Int[] = new Int[6]
+        var arrB: LibBox[] = new LibBox[6]
+        var arrP: LibPt[] = new LibPt[6]
+        var arrL: Long[] = new Long[6]
+        var arrA: Any[] = new Any[6]
+        var l: Long = 4294967297L
+        var ul: ULong = 4294967298UL
+        var calls: Int = 0
+        var caught: Int = 0
+        var passed: Int = 0
+        var finished: Bool = false
+
+        fun id(v: Int): Int {
+            this.calls++
+            return v
+        }
+        fun big(): Long { return 4294967299L }
+        fun mk(): LibBox {
+            this.calls++
+            return new LibBox()
+        }
+        fun hit(e: Exception) {
+            if (e.message == "Array index out of bounds") { this.caught++ }
+        }
+        suspend fun wait(v: Int): Int {
+            this.calls++
+            suspend(cont) { LongIndexBoundsTests.pending = cont }
+            return v
+        }
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 40) {
+                var c = LongIndexBoundsTests.pending
+                LongIndexBoundsTests.pending = null
+                if (c != null) { c.resume() }
+                guard = guard + 1
+            }
+        }
+        fun untouched(): Bool {
+            var k = 0
+            while (k < 6) {
+                if (this.arr[k] != 0 || this.arrL[k] != 0L || this.arrB[k] != null) { return false }
+                k++
+            }
+            return true
+        }
+
+        fun reads() {
+            var big = 4294967297L
+            var neg = -1L
+            var negBig = -4294967295L
+            var ubig = 4294967297UL
+            var one = 1
+            try {
+                var r = this.arr[big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[neg]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[negBig]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[ubig]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[this.l]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[this.ul]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[this.big()]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[one + big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[big + one]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[(one + 1) * big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[4294967298L]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arrB[big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arrP[big].x
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                var r = this.arr[big++]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            Assert.assertEquals(4294967298L, big)
+            try {
+                var r = this.arr[-big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+        }
+
+        fun stores() {
+            var big = 4294967297L
+            var neg = -1L
+            var ubig = 4294967297UL
+            var one = 1
+            var loc = new Int[6]
+            try {
+                this.arr[big] = 5
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[neg] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[ubig] = 5
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.l] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[one + big] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrB[big] = this.mk()
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrB[big] = new LibBox()
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrP[big] = { x: 1, y: 2 }
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrP[big].x = 4
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrA[big] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrL[big] = 5L
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big++] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            Assert.assertEquals(4294967298L, big)
+            try {
+                loc[big] = this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            Assert.assertEquals(0, loc[1])
+            Assert.assertEquals(0, loc[2])
+        }
+
+        fun compounds() {
+            var big = 4294967297L
+            var neg = -1L
+            var loc = new Int[6]
+            try {
+                this.arr[big] += 5
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big] += this.id(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big]++
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[neg] -= 5
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.ul] *= 2
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                ++this.arr[big]
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arrL[big] += 5L
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                loc[big] <<= 2
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            Assert.assertEquals(0, loc[1])
+        }
+
+        suspend fun suspended() {
+            var big = 4294967297L
+            try {
+                this.arr[big] = this.wait(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.l] = this.wait(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big] += this.wait(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[big++] = this.wait(5)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            this.finished = true
+        }
+
+        suspend fun suspendedInRange() {
+            var okL = 2L
+            this.arr[okL] = this.wait(7)
+            this.arr[okL + 1L] = this.wait(8)
+            this.arr[okL] += this.wait(1)
+            this.arr[okL++] += this.wait(1)
+            Assert.assertEquals(3L, okL)
+            this.finished = true
+        }
+
+        test aLongIndexBeyondIntRangeThrowsOnRead() {
+            var t = new LongIndexBoundsTests()
+            t.reads()
+            Assert.assertEquals(0, t.passed)
+            Assert.assertEquals(15, t.caught)
+        }
+
+        test aLongIndexBeyondIntRangeThrowsOnStoreBeforeTheRightSide() {
+            var t = new LongIndexBoundsTests()
+            t.stores()
+            Assert.assertEquals(0, t.passed)
+            Assert.assertEquals(14, t.caught)
+            Assert.assertEquals(0, t.calls)
+            Assert.assertTrue(t.untouched())
+        }
+
+        test aLongIndexBeyondIntRangeThrowsOnCompoundStore() {
+            var t = new LongIndexBoundsTests()
+            t.compounds()
+            Assert.assertEquals(0, t.passed)
+            Assert.assertEquals(8, t.caught)
+            Assert.assertEquals(0, t.calls)
+            Assert.assertTrue(t.untouched())
+        }
+
+        test aLongIndexBeyondIntRangeThrowsBeforeASuspendingRightSide() {
+            var t = new LongIndexBoundsTests()
+            t.suspended()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(0, t.passed)
+            Assert.assertEquals(4, t.caught)
+            Assert.assertEquals(0, t.calls)
+            Assert.assertTrue(t.untouched())
+        }
+
+        test inRangeLongAndULongIndexesWork() {
+            var t = new LongIndexBoundsTests()
+            var okL = 2L
+            t.arr[okL] = 42
+            t.arr[3UL] = 43
+            t.arr[okL + 2L] = t.id(44)
+            t.arr[okL] += 1
+            t.arr[okL]++
+            Assert.assertEquals(44, t.arr[okL])
+            Assert.assertEquals(43, t.arr[3UL])
+            Assert.assertEquals(44, t.arr[4])
+            var s = new LongIndexBoundsTests()
+            s.suspendedInRange()
+            s.drain()
+            Assert.assertTrue(s.finished)
+            Assert.assertEquals(9, s.arr[2])
+            Assert.assertEquals(8, s.arr[3])
+        }
+    }
+}
