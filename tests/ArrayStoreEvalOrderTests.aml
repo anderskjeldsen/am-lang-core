@@ -244,5 +244,81 @@ namespace Tests {
             Assert.assertEquals(0, t.afterStore)
             Assert.assertEquals(2, t.arrI.length().toInt())
         }
+        // --- a local index, inert right sides, nested arrays, the check's order ---
+
+        var rhsRan: Bool = false
+        var innerLen: Int = -1
+
+        fun id(v: Int): Int { return v }
+        fun mark(v: Int): Int { this.rhsRan = true return v }
+        fun swapInner(v: Int): Int { this.arr2[0] = new Int[5] return v }
+
+        fun runLocalIndex() {
+            // A local index the right side does not touch.
+            var i = 1
+            this.arrI[i] = this.id(11)
+            // A local index the right side steps: the store uses the value
+            // from before the step.
+            i = 2
+            this.arrI[i] = this.id(i++) + 40
+            this.afterStore = i
+            // Right sides that run no code: a literal, an expression of
+            // properties and locals.
+            this.n = 0
+            this.arrI[this.n] = 33
+            this.arrS[this.n + 1] = "lit"
+            this.finished = true
+        }
+
+        test localIndexAndInertRightSides() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runLocalIndex()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(11, t.arrI[1])
+            Assert.assertEquals(42, t.arrI[2])
+            Assert.assertEquals(0, t.arrI[3])
+            Assert.assertEquals(3, t.afterStore)
+            Assert.assertEquals(33, t.arrI[0])
+            Assert.assertEquals("lit", t.arrS[1] ?? "")
+        }
+
+        fun runNestedReplace() {
+            this.arr2[0] = new Int[3]
+            this.arr2[1] = new Int[3]
+            // The right side replaces the inner array: the store goes to the
+            // old inner array (kept alive across the right side), the new one
+            // is untouched.
+            this.arr2[0][1] = this.swapInner(5)
+            this.afterStore = this.arr2[0][1]
+            this.innerLen = this.arr2[0].length().toInt()
+            this.finished = true
+        }
+
+        test rhsReplacesTheInnerArray() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runNestedReplace()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(0, t.afterStore)
+            Assert.assertEquals(5, t.innerLen)
+        }
+
+        fun runOobFirst() {
+            var i = 9
+            try {
+                this.arrI[i] = this.mark(1)
+            } catch (e: Exception) {
+                this.threw = true
+            }
+            this.finished = true
+        }
+
+        test boundsCheckPrecedesTheRightSide() {
+            var t = new ArrayStoreEvalOrderTests()
+            t.runOobFirst()
+            Assert.assertTrue(t.finished)
+            // Out of bounds wins: the right side is not evaluated (v1's order).
+            Assert.assertTrue(t.threw)
+            Assert.assertFalse(t.rhsRan)
+        }
     }
 }
