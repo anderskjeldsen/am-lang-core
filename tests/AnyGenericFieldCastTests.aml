@@ -272,12 +272,16 @@ namespace Tests {
             // null throws v1's NullAssertionError, a payload comes through,
             // a wrong payload throws the cast error.
             var gi = new AgfGenB<Int?>()
+            // A flag, not Assert.fail in the try: fail's own message would
+            // satisfy a substring test in a catch-all, so a `!!` that let
+            // null through passed (#1639).
+            var bangThrew1 = false
             try {
                 gi.bangF()
-                Assert.fail("expected NullAssertionError")
             } catch (e: Exception) {
-                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+                bangThrew1 = e.message.startsWith("NullAssertionError: ")
             }
+            Assert.assertTrue(bangThrew1)
             gi.v = 5
             Assert.assertTrue(gi.bangF() == 5)
             Assert.assertTrue(gi.bangN() == 5)
@@ -303,12 +307,16 @@ namespace Tests {
 
         test anyFieldCastBangNullableEnumTypeParam() {
             var gc = new AgfGenB<AgfCol?>()
+            // A flag, not Assert.fail in the try: fail's own message would
+            // satisfy a substring test in a catch-all, so a `!!` that let
+            // null through passed (#1639).
+            var bangThrew2 = false
             try {
                 gc.bangF()
-                Assert.fail("expected NullAssertionError")
             } catch (e: Exception) {
-                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+                bangThrew2 = e.message.startsWith("NullAssertionError: ")
             }
+            Assert.assertTrue(bangThrew2)
             gc.v = AgfCol.blue
             Assert.assertTrue(gc.bangF() == AgfCol.blue)
             Assert.assertTrue(gc.bangN() == AgfCol.blue)
@@ -351,12 +359,16 @@ namespace Tests {
             Assert.assertEquals("v=2", gc.bangText())
             // Null throws in a consumer too, as in v1.
             var gn = new AgfGenB<Int?>()
+            // A flag, not Assert.fail in the try: fail's own message would
+            // satisfy a substring test in a catch-all, so a `!!` that let
+            // null through passed (#1639).
+            var bangThrew3 = false
             try {
                 gn.bangLocal()
-                Assert.fail("expected NullAssertionError")
             } catch (e: Exception) {
-                Assert.assertTrue(e.message.indexOf("NullAssertionError") >= 0)
+                bangThrew3 = e.message.startsWith("NullAssertionError: ")
             }
+            Assert.assertTrue(bangThrew3)
         }
     }
 }
