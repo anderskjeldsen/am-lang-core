@@ -1,0 +1,600 @@
+namespace Tests {
+
+    enum AltCol {
+        zero = 0
+        red = 1
+        blue = 2
+    }
+
+    struct AltPt { var x: Int var y: Int }
+
+    interface AltShape {
+        fun name(): String
+    }
+    class AltSq : AltShape {
+        import Am.Lang
+        fun name(): String { return "sq" }
+    }
+    class AltCi : AltShape {
+        import Am.Lang
+        fun name(): String { return "ci" }
+    }
+
+    class AltHold {
+        import Am.Lang
+        import Am.Async
+
+        static var pending: Continuation? = null
+        static var sni: Int?[] = [1, 1]
+        static var sany: Any[] = [1, 1]
+        static var slg: Long[] = [1L]
+        static var sinitNi: Int?[] = if (AltHold.pending == null) [8, null] else [1]
+
+        var ni: Int?[] = [1, 1]
+        var nb: Bool?[] = [true, true]
+        var nl: Long?[] = [1L, 1L]
+        var ne: AltCol?[] = [AltCol.red]
+        var any: Any[] = [1, 1]
+        var st: AltPt[] = [{ x: 1, y: 1 }]
+        var nst: AltPt?[] = [{ x: 1, y: 1 }]
+        var itf: AltShape[] = [new AltSq()]
+        var lg: Long[] = [1L]
+        var db: Double[] = [1.5]
+        var rows: Int?[][] = new Int?[][2]
+        var lrows: Long[][] = new Long[][2]
+        var me: AltHold? = null
+        var res: String = ""
+        var finished: Bool = false
+        var initIf: Int?[] = if (AltHold.pending == null) [3, null] else [1]
+
+        fun setThis() {
+            this.ni = [5, 6]
+            this.nb = [false, true, null]
+            this.nl = [5, 6]
+            this.ne = [AltCol.blue, null, AltCol.zero]
+            this.any = [5, "s", true, 7L]
+            this.st = [{ x: 5, y: 6 }, { x: 7, y: 8 }]
+            this.nst = [{ x: 5, y: 6 }, null]
+            this.itf = [new AltCi(), new AltSq()]
+            this.lg = [5, 6]
+            this.db = [5, 6]
+        }
+        fun setBare() {
+            ni = [0, null, 7]
+            nb = [null, false]
+            any = [null, 9]
+            lg = [7, 4294967297L]
+        }
+        fun setChain() {
+            this.me!!.ni = [5, 6]
+            this.me!!.any = [5, "s"]
+            this.me!!.lg = [5, 6]
+        }
+        fun setRows() {
+            this.rows[0] = [5, null]
+            this.rows[1] = [6]
+            this.lrows[1] = [5, 6]
+        }
+        static fun setStatics() {
+            AltHold.sni = [5, 6]
+            sany = [5, "s", null]
+            AltHold.slg = [5, 6]
+        }
+        suspend fun park(v: Int): Int {
+            suspend(cont) { AltHold.pending = cont }
+            return v
+        }
+        suspend fun suspended() {
+            var a: Int?[] = [1, 1]
+            this.ni = [5, 6]
+            var v = this.park(1)
+            a = [5, null, 7]
+            this.nb = [false, null]
+            this.rows[0] = [v, null]
+            v = this.park(2)
+            this.any = [v, "s"]
+            this.res = ArrayLiteralTargetTypeTests.si(a) + "/" + ArrayLiteralTargetTypeTests.si(this.ni) + "/" + ArrayLiteralTargetTypeTests.si(this.rows[0])
+            this.finished = true
+        }
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 40) {
+                var c = AltHold.pending
+                AltHold.pending = null
+                if (c != null) { c.resume() }
+                guard = guard + 1
+            }
+        }
+    }
+
+    class AltCtor(var ni: Int?[], var lg: Long[], var any: Any[]) {
+        import Am.Lang
+    }
+
+    class AltGen<T>(var t: T) {
+        import Am.Lang
+        var xs: T?[] = [t, null]
+        var ys: T[] = [t]
+        var rows: T?[][] = [[t, null], [null]]
+        fun setXs() { this.xs = [null, t, t] }
+        fun setBare() { xs = [t, null, null, t] }
+        fun setYs(u: T) { this.ys = [u, t] }
+        fun setRow(u: T) { this.rows[1] = [u, null, t] }
+        fun setIf(c: Bool) { this.xs = if (c) [t] else [null, null] }
+        fun setCoal(n: T?[]?) { this.xs = n ?? [null, t] }
+        fun ret(): T?[] { return [null, t] }
+        fun local(): Int {
+            var a: T?[] = [t]
+            a = [t, null, t]
+            return a.length().toInt()
+        }
+        fun shape(): String {
+            var r = this.xs.length().toString()
+            var i = 0
+            while (i < this.xs.length().toInt()) {
+                if (this.xs[i] == null) { r = r + ",n" } else { r = r + ",v" }
+                i++
+            }
+            return r
+        }
+    }
+
+    // #1642: an array literal takes its element representation from where
+    // it goes. `[5, 6]` on its own is an Int[] (4-byte elements); in an
+    // Int?[] every element is a 16-byte boxed value, in a Long[] 8 bytes, in
+    // an Any[] a boxed value, in an interface array an interface object. A
+    // declaration (`var a: Int?[] = [5, 6]`) handed the declared element type
+    // to the literal; an ASSIGNMENT did not, and neither did a literal on the
+    // right of `??`, in an if or when branch, in a lambda's return or as the
+    // row of an array of arrays: the Int[] was stored as it was and read back
+    // with the other layout (wrong values, reads past the end, then
+    // "free(): invalid size"). Every form here builds the array the
+    // declaration builds.
+    class ArrayLiteralTargetTypeTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun si(a: Int?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun sb(a: Bool?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun sl(a: Long?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun ssh(a: Short?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun sub(a: UByte?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun sd(a: Double?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                if (a[i] == null) { r = r + ",n" } else { r = r + "," + a[i]!!.toString() }
+                i++
+            }
+            return r
+        }
+        static fun col(x: AltCol?): String {
+            if (x == null) { return "n" }
+            if (x == AltCol.blue) { return "blue" }
+            if (x == AltCol.zero) { return "zero" }
+            return "red"
+        }
+        static fun se(a: AltCol?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + col(a[i])
+                i++
+            }
+            return r
+        }
+        static fun one(x: Any): String {
+            if (x == null) { return "null" }
+            if (x is Int) { return "I" + (x as Int).toString() }
+            if (x is Long) { return "L" + (x as Long).toString() }
+            if (x is Bool) { return "B" + (x as Bool).toString() }
+            if (x is String) { return "S" + (x as String) }
+            return "?"
+        }
+        static fun sa(a: Any[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + one(a[i])
+                i++
+            }
+            return r
+        }
+        static fun sp(a: AltPt[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + a[i].x.toString() + ":" + a[i].y.toString()
+                i++
+            }
+            return r
+        }
+        static fun pt(x: AltPt?): String {
+            if (x == null) { return "n" }
+            return x!!.x.toString() + ":" + x!!.y.toString()
+        }
+        static fun snp(a: AltPt?[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + pt(a[i])
+                i++
+            }
+            return r
+        }
+        static fun shp(a: AltShape[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + a[i].name()
+                i++
+            }
+            return r
+        }
+        static fun slg(a: Long[]): String {
+            var r = a.length().toString()
+            var i = 0
+            while (i < a.length().toInt()) {
+                r = r + "," + a[i].toString()
+                i++
+            }
+            return r
+        }
+        static fun nulNi(): Int?[]? { return null }
+        static fun nulAny(): Any[]? { return null }
+        static fun nulLg(): Long[]? { return null }
+        static fun retIf(c: Bool): Int?[] {
+            if (c) { return [5, null] }
+            return [1]
+        }
+        static fun retIfExpr(c: Bool): Long[] {
+            return if (c) [5, 6] else [1L]
+        }
+
+        test aLiteralAssignedToALocalTakesTheLocalsElementType() {
+            var ni: Int?[] = [1, 1]
+            ni = [5, 6]
+            Assert.assertEquals("2,5,6", si(ni))
+            ni = [0, null, 7]
+            Assert.assertEquals("3,0,n,7", si(ni))
+            var nb: Bool?[] = [true, true]
+            nb = [false, true, null]
+            Assert.assertEquals("3,false,true,n", sb(nb))
+            var nl: Long?[] = [1L, 1L]
+            nl = [5, 6]
+            Assert.assertEquals("2,5,6", sl(nl))
+            nl = [5L, null, 4294967297L]
+            Assert.assertEquals("3,5,n,4294967297", sl(nl))
+            var nsh: Short?[] = [1S, 1S]
+            nsh = [5S, null, 300S]
+            Assert.assertEquals("3,5,n,300", ssh(nsh))
+            var nub: UByte?[] = [1UB, 1UB]
+            nub = [5UB, null, 200UB]
+            Assert.assertEquals("3,5,n,200", sub(nub))
+            var nd: Double?[] = [1.5, 1.5]
+            nd = [2.5, null]
+            Assert.assertEquals("2,2.5,n", sd(nd))
+            var ne: AltCol?[] = [AltCol.red, AltCol.red]
+            ne = [AltCol.blue, null, AltCol.zero]
+            Assert.assertEquals("3,blue,n,zero", se(ne))
+            var any: Any[] = [1, 1]
+            any = [5, "s", true, 7L]
+            Assert.assertEquals("4,I5,Ss,Btrue,L7", sa(any))
+            any = [5, null, "s"]
+            Assert.assertEquals("3,I5,null,Ss", sa(any))
+            var st: AltPt[] = [{ x: 1, y: 1 }]
+            st = [{ x: 5, y: 6 }, { x: 7, y: 8 }]
+            Assert.assertEquals("2,5:6,7:8", sp(st))
+            var nst: AltPt?[] = [{ x: 1, y: 1 }]
+            nst = [{ x: 5, y: 6 }, null]
+            Assert.assertEquals("2,5:6,n", snp(nst))
+            var itf: AltShape[] = [new AltSq()]
+            itf = [new AltCi(), new AltSq()]
+            Assert.assertEquals("2,ci,sq", shp(itf))
+            var lg: Long[] = [1L, 1L]
+            lg = [5, 6]
+            Assert.assertEquals("2,5,6", slg(lg))
+            var db: Double[] = [1.5, 1.5]
+            db = [5, 6]
+            Assert.assertTrue(db[0] == 5.0 && db[1] == 6.0)
+        }
+
+        // The freed array is the size the literal was built with; with the
+        // wrong element size the allocator aborted after a few rounds.
+        test aLiteralAssignedRepeatedlyKeepsTheHeapIntact() {
+            var ni: Int?[] = [1, 1]
+            var h = new AltHold()
+            var sum = 0
+            var i = 0
+            while (i < 200) {
+                ni = [i, null, i + 1, 4]
+                h.ni = [i, i]
+                h.nb = [true, null, false, true, true]
+                sum = sum + ni[2]!! + h.ni[1]!!
+                i++
+            }
+            Assert.assertEquals(40000, sum)
+            Assert.assertEquals("4,199,n,200,4", si(ni))
+            Assert.assertEquals("5,true,n,false,true,true", sb(h.nb))
+        }
+
+        test aLiteralAssignedToAFieldTakesTheFieldsElementType() {
+            var h = new AltHold()
+            h.ni = [5, 6]
+            Assert.assertEquals("2,5,6", si(h.ni))
+            h.any = [5, "s"]
+            Assert.assertEquals("2,I5,Ss", sa(h.any))
+            h.lg = [5, 6]
+            Assert.assertEquals("2,5,6", slg(h.lg))
+            var t = new AltHold()
+            t.setThis()
+            Assert.assertEquals("2,5,6", si(t.ni))
+            Assert.assertEquals("3,false,true,n", sb(t.nb))
+            Assert.assertEquals("2,5,6", sl(t.nl))
+            Assert.assertEquals("3,blue,n,zero", se(t.ne))
+            Assert.assertEquals("4,I5,Ss,Btrue,L7", sa(t.any))
+            Assert.assertEquals("2,5:6,7:8", sp(t.st))
+            Assert.assertEquals("2,5:6,n", snp(t.nst))
+            Assert.assertEquals("2,ci,sq", shp(t.itf))
+            Assert.assertEquals("2,5,6", slg(t.lg))
+            Assert.assertTrue(t.db[0] == 5.0 && t.db[1] == 6.0)
+            t.setBare()
+            Assert.assertEquals("3,0,n,7", si(t.ni))
+            Assert.assertEquals("2,n,false", sb(t.nb))
+            Assert.assertEquals("2,null,I9", sa(t.any))
+            Assert.assertEquals("2,7,4294967297", slg(t.lg))
+            var c = new AltHold()
+            c.me = new AltHold()
+            c.setChain()
+            c.me!!.nb = [null, true]
+            Assert.assertEquals("2,5,6", si(c.me!!.ni))
+            Assert.assertEquals("2,I5,Ss", sa(c.me!!.any))
+            Assert.assertEquals("2,5,6", slg(c.me!!.lg))
+            Assert.assertEquals("2,n,true", sb(c.me!!.nb))
+            c.me = null
+        }
+
+        test aLiteralAssignedToAStaticTakesItsElementType() {
+            AltHold.setStatics()
+            Assert.assertEquals("2,5,6", si(AltHold.sni))
+            Assert.assertEquals("3,I5,Ss,null", sa(AltHold.sany))
+            Assert.assertEquals("2,5,6", slg(AltHold.slg))
+            AltHold.sni = [7, null]
+            Assert.assertEquals("2,7,n", si(AltHold.sni))
+        }
+
+        test aLiteralStoredAsARowTakesTheRowsElementType() {
+            var aa: Int?[][] = new Int?[][2]
+            aa[0] = [5, 6]
+            aa[1] = [null, 7, null]
+            Assert.assertEquals("2,5,6", si(aa[0]))
+            Assert.assertEquals("3,n,7,n", si(aa[1]))
+            var ll: Long[][] = new Long[][1]
+            ll[0] = [5, 6]
+            Assert.assertEquals("2,5,6", slg(ll[0]))
+            var h = new AltHold()
+            h.setRows()
+            h.rows[1] = [9, null]
+            Assert.assertEquals("2,5,n", si(h.rows[0]))
+            Assert.assertEquals("2,9,n", si(h.rows[1]))
+            Assert.assertEquals("2,5,6", slg(h.lrows[1]))
+            var nested: Int?[][] = [[1]]
+            nested = [[5, null], [6]]
+            Assert.assertEquals("2,5,n", si(nested[0]))
+            Assert.assertEquals("1,6", si(nested[1]))
+            var both: Long[][] = [[5, 6], [7]]
+            both = [[1L], [8, 9]]
+            Assert.assertEquals("2,8,9", slg(both[1]))
+        }
+
+        test aLiteralGivenToACollectionTakesItsElementType() {
+            var m = new HashMap<String, Int?[]>()
+            m.set("k", [5, null])
+            Assert.assertEquals("2,5,n", si(m.get("k")))
+            var l = new List<Long[]>()
+            l.add([5, 6])
+            Assert.assertEquals("2,5,6", slg(l.get(0)))
+            var bl = new List<Bool?[]>()
+            bl.add([true, null, false])
+            Assert.assertEquals("3,true,n,false", sb(bl.get(0)))
+        }
+
+        test aLiteralAssignedInASuspendFunctionOrALambda() {
+            var h = new AltHold()
+            h.suspended()
+            h.drain()
+            Assert.assertTrue(h.finished)
+            Assert.assertEquals("3,5,n,7/2,5,6/2,1,n", h.res)
+            Assert.assertEquals("2,false,n", sb(h.nb))
+            Assert.assertEquals("2,I2,Ss", sa(h.any))
+            var g = new AltHold()
+            var fn = () => {
+                g.ni = [5, null]
+                g.lg = [5, 6]
+            }
+            fn()
+            Assert.assertEquals("2,5,n", si(g.ni))
+            Assert.assertEquals("2,5,6", slg(g.lg))
+        }
+
+        test aLiteralAfterCoalesceTakesTheSlotsElementType() {
+            var n: Int?[]? = nulNi()
+            var a: Int?[] = n ?? [5, 6]
+            Assert.assertEquals("2,5,6", si(a))
+            a = [1]
+            a = n ?? [7, null]
+            Assert.assertEquals("2,7,n", si(a))
+            var h = new AltHold()
+            h.ni = n ?? [8, 9]
+            Assert.assertEquals("2,8,9", si(h.ni))
+            var na: Any[]? = nulAny()
+            var b: Any[] = na ?? [5, "s"]
+            Assert.assertEquals("2,I5,Ss", sa(b))
+            h.any = na ?? [true, null]
+            Assert.assertEquals("2,Btrue,null", sa(h.any))
+            var nlg: Long[]? = nulLg()
+            var c: Long[] = nlg ?? [5, 6]
+            Assert.assertEquals("2,5,6", slg(c))
+            h.lg = nlg ?? [7, 8]
+            Assert.assertEquals("2,7,8", slg(h.lg))
+            Assert.assertEquals("2,5,6", si(n ?? [5, 6]))
+            Assert.assertEquals("2,5,6", slg(nlg ?? [5, 6]))
+        }
+
+        test aLiteralInAnIfOrWhenBranchTakesTheSlotsElementType() {
+            var yes = true
+            var no = false
+            var a: Int?[] = if (yes) [5, 6] else [1, 1]
+            Assert.assertEquals("2,5,6", si(a))
+            var a2: Int?[] = if (no) [1, 1] else [5, null]
+            Assert.assertEquals("2,5,n", si(a2))
+            a = if (no) [1] else [7, 8, null]
+            Assert.assertEquals("3,7,8,n", si(a))
+            var h = new AltHold()
+            h.ni = if (yes) [5, 6] else [1, 1]
+            Assert.assertEquals("2,5,6", si(h.ni))
+            h.any = if (yes) [5, "s"] else [1]
+            Assert.assertEquals("2,I5,Ss", sa(h.any))
+            var lg: Long[] = if (yes) [5, 6] else [1L]
+            Assert.assertEquals("2,5,6", slg(lg))
+            h.lg = if (no) [1L] else [7, 8]
+            Assert.assertEquals("2,7,8", slg(h.lg))
+            Assert.assertEquals("2,5,6", si(if (yes) [5, 6] else [1, 1]))
+            var k = 1
+            var w: Int?[] = when (k) {
+                1 -> [5, 6]
+                else -> [1, 1]
+            }
+            Assert.assertEquals("2,5,6", si(w))
+            w = when (k) {
+                2 -> [1, 1]
+                else -> [9, null]
+            }
+            Assert.assertEquals("2,9,n", si(w))
+            Assert.assertEquals("2,3,n", si(h.initIf))
+            Assert.assertEquals("2,8,n", si(AltHold.sinitNi))
+        }
+
+        test aLiteralReturnedTakesTheResultsElementType() {
+            Assert.assertEquals("2,5,n", si(retIf(true)))
+            Assert.assertEquals("1,1", si(retIf(false)))
+            Assert.assertEquals("2,5,6", slg(retIfExpr(true)))
+            var f1: () => Int?[] = () => { return [5, 6] }
+            Assert.assertEquals("2,5,6", si(f1()))
+            var f2: () => Int?[] = () => [7, null]
+            Assert.assertEquals("2,7,n", si(f2()))
+            var f3: () => Long[] = () => { return [5, 6] }
+            Assert.assertEquals("2,5,6", slg(f3()))
+            var f4: () => Any[] = () => [5, "s"]
+            Assert.assertEquals("2,I5,Ss", sa(f4()))
+            var f5: () => Bool?[] = () => { return [true, null] }
+            Assert.assertEquals("2,true,n", sb(f5()))
+        }
+
+        test aLiteralAsAnArgumentTakesTheParametersElementType() {
+            Assert.assertEquals("4,I5,Ss,Btrue,L7", sa([5, "s", true, 7L]))
+            Assert.assertEquals("3,I5,null,Ss", sa([5, null, "s"]))
+            Assert.assertEquals("2,ci,sq", shp([new AltCi(), new AltSq()]))
+            var o = new AltCtor([5, null], [5, 6], [5, "s"])
+            Assert.assertEquals("2,5,n", si(o.ni))
+            Assert.assertEquals("2,5,6", slg(o.lg))
+            Assert.assertEquals("2,I5,Ss", sa(o.any))
+            o.ni = [7, 8]
+            o.lg = [7, 8]
+            o.any = [true, 1]
+            Assert.assertEquals("2,7,8", si(o.ni))
+            Assert.assertEquals("2,7,8", slg(o.lg))
+            Assert.assertEquals("2,Btrue,I1", sa(o.any))
+        }
+
+        // The element type is a type parameter: decided by the receiver.
+        test aLiteralInAGenericClassTakesTheTypeArgument() {
+            var gi = new AltGen<Int>(7)
+            Assert.assertEquals("2,7,n", si(gi.xs))
+            Assert.assertEquals(7, gi.ys[0])
+            Assert.assertEquals("2,7,n", si(gi.rows[0]))
+            Assert.assertEquals("1,n", si(gi.rows[1]))
+            gi.setXs()
+            Assert.assertEquals("3,n,7,7", si(gi.xs))
+            gi.setBare()
+            Assert.assertEquals("4,7,n,n,7", si(gi.xs))
+            gi.setYs(9)
+            Assert.assertEquals(9, gi.ys[0])
+            Assert.assertEquals(7, gi.ys[1])
+            gi.setRow(3)
+            Assert.assertEquals("3,3,n,7", si(gi.rows[1]))
+            gi.setIf(true)
+            Assert.assertEquals("1,7", si(gi.xs))
+            gi.setIf(false)
+            Assert.assertEquals("2,n,n", si(gi.xs))
+            gi.setCoal(null)
+            Assert.assertEquals("2,n,7", si(gi.xs))
+            Assert.assertEquals("2,n,7", si(gi.ret()))
+            Assert.assertEquals(3, gi.local())
+            gi.xs = [1, null, 2]
+            Assert.assertEquals("3,1,n,2", si(gi.xs))
+            gi.rows = [[4, null], [5]]
+            Assert.assertEquals("2,4,n", si(gi.rows[0]))
+            var gl = new AltGen<Long>(4294967297L)
+            Assert.assertEquals("2,4294967297,n", sl(gl.xs))
+            gl.setXs()
+            Assert.assertEquals("3,n,4294967297,4294967297", sl(gl.xs))
+            gl.xs = [5, null]
+            Assert.assertEquals("2,5,n", sl(gl.xs))
+            gl.setCoal(null)
+            Assert.assertEquals("2,n,4294967297", sl(gl.xs))
+            Assert.assertEquals("2,n,4294967297", sl(gl.ret()))
+            var gs = new AltGen<String>("s")
+            gs.setXs()
+            Assert.assertEquals("3,n,v,v", gs.shape())
+            Assert.assertEquals("s", gs.xs[1]!!)
+            var gc = new AltGen<AltCol>(AltCol.blue)
+            gc.setXs()
+            Assert.assertEquals("3,n,blue,blue", se(gc.xs))
+            var gb = new AltGen<Bool>(true)
+            gb.setBare()
+            Assert.assertEquals("4,true,n,n,true", sb(gb.xs))
+        }
+    }
+}
