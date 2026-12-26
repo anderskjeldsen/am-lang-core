@@ -44,6 +44,34 @@ namespace Tests {
             Assert.assertEquals(-128, arr[1].toInt())
         }
 
+        static fun smallestLong(c: Bool): Long {
+            return if (c) -9223372036854775808L else 1L
+        }
+
+        // #1643 review 1: the minus in front of the smallest literal was
+        // recognised from the token before it, and a `)` there (the end of an
+        // `if (...)` condition) or a `->` made V2 reject the literal.
+        test theSmallestLiteralCompilesAfterAConditionAndInABranch() {
+            var c = true
+            var l = if (c) -9223372036854775808L else 0L
+            Assert.assertEquals("-9223372036854775808", l.toString())
+            var s = if (c) -32768S else 0S
+            Assert.assertEquals(-32768, s.toInt())
+            var k = 1
+            var b = when (k) {
+                1 -> -128B
+                else -> 0B
+            }
+            Assert.assertEquals(-128, b.toInt())
+            Assert.assertEquals(-128, (if (c) -128B else 1B).toInt())
+            Assert.assertEquals(-128, (if (!c) 1B else -128B).toInt())
+            Assert.assertEquals("-9223372036854775808", smallestLong(true).toString())
+            var f: () => Byte = () => -128B
+            Assert.assertEquals(-128, f().toInt())
+            var y: Short = 5S
+            Assert.assertTrue(y > -32768S)
+        }
+
         test hexLiteralsUpToSixtyFourBitsCompile() {
             var a = 0x7FFFFFFF
             Assert.assertEquals(2147483647, a)

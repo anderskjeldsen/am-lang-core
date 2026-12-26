@@ -96,6 +96,25 @@ namespace Tests {
             this.res = ArrayLiteralTargetTypeTests.si(a) + "/" + ArrayLiteralTargetTypeTests.si(this.ni) + "/" + ArrayLiteralTargetTypeTests.si(this.rows[0])
             this.finished = true
         }
+        suspend fun echoNi(n: Int?[]): Int?[] {
+            var r = this.park(1)
+            return n
+        }
+        suspend fun echoOpt(n: Int?[]?): Int?[] { return n!! }
+        suspend fun echoLg(n: Long[]): Long[] { return n }
+        suspend fun coalNi(n: Int?[]?): Int?[] {
+            var r = this.park(1)
+            return n ?? [r]
+        }
+        suspend fun suspendedArgs() {
+            var a = this.echoNi([3])
+            var b = this.echoOpt([3, 4])
+            var c = this.echoLg([3, 4])
+            var d = this.coalNi([3])
+            var e = this.coalNi(null)
+            this.res = ArrayLiteralTargetTypeTests.si(a) + "/" + ArrayLiteralTargetTypeTests.si(b) + "/" + ArrayLiteralTargetTypeTests.slg(c) + "/" + ArrayLiteralTargetTypeTests.si(d) + "/" + ArrayLiteralTargetTypeTests.si(e)
+            this.finished = true
+        }
         fun drain() {
             var guard = 0
             while (!this.finished && guard < 40) {
@@ -109,6 +128,11 @@ namespace Tests {
 
     class AltCtor(var ni: Int?[], var lg: Long[], var any: Any[]) {
         import Am.Lang
+    }
+    class AltRows(var shapes: AltShape[][], var nints: Int?[][]) {
+        import Am.Lang
+        fun put(a: AltShape[][]): String { return ArrayLiteralTargetTypeTests.srows(a) }
+        static fun sput(a: Int?[][]): String { return ArrayLiteralTargetTypeTests.nrows(a) }
     }
 
     class AltGen<T>(var t: T) {
@@ -281,6 +305,26 @@ namespace Tests {
             }
             return r
         }
+        static fun srows(a: AltShape[][]): String {
+            var r = ""
+            each (x in a) { r = r + shp(x) + ";" }
+            return r
+        }
+        static fun nrows(a: Int?[][]): String {
+            var r = ""
+            each (x in a) { r = r + si(x) + ";" }
+            return r
+        }
+        static fun arows(a: Any[]): String {
+            var r = ""
+            each (x in a) {
+                if (x is Int[]) { r = r + "i" + (x as Int[]).length().toString() + "," + (x as Int[])[0].toString() + ";" }
+                if (x is String[]) { r = r + "s" + (x as String[]).length().toString() + "," + (x as String[])[0] + ";" }
+                if (x is Long[]) { r = r + "l" + (x as Long[]).length().toString() + "," + (x as Long[])[0].toString() + ";" }
+            }
+            return r
+        }
+        static fun nulRows(): AltShape[][]? { return null }
         static fun nulNi(): Int?[]? { return null }
         static fun nulAny(): Any[]? { return null }
         static fun nulLg(): Long[]? { return null }
@@ -549,6 +593,67 @@ namespace Tests {
         }
 
         // The element type is a type parameter: decided by the receiver.
+        // #1642 review 1: the rows of a nested literal take the PARAMETER's
+        // row type. The outer literal had taken its first row's type
+        // (`[[new AltCi()], [new AltSq()]]` as an AltCi[][]) and V2 rejected
+        // the second row against it; `[[1], [2, null]]` and `[[1], ["a"]]`
+        // the same way.
+        test aNestedLiteralAsAnArgumentTakesTheParametersRowType() {
+            Assert.assertEquals("1,ci;1,sq;", srows([[new AltCi()], [new AltSq()]]))
+            Assert.assertEquals("1,1;2,2,n;", nrows([[1], [2, null]]))
+            Assert.assertEquals("i1,1;s1,a;", arows([[1], ["a"]]))
+            Assert.assertEquals("i1,1;s1,a;l1,2;", arows([[1], ["a"], [2L]]))
+            var ci = new AltCi()
+            var sq = new AltSq()
+            Assert.assertEquals("1,ci;1,sq;", srows([[ci], [sq]]))
+            var o = new AltRows([[new AltCi()], [new AltSq()]], [[1], [2, null]])
+            Assert.assertEquals("1,ci;1,sq;", srows(o.shapes))
+            Assert.assertEquals("1,1;2,2,n;", nrows(o.nints))
+            Assert.assertEquals("1,sq;2,ci,sq;", o.put([[new AltSq()], [new AltCi(), new AltSq()]]))
+            Assert.assertEquals("2,n,1;1,2;", AltRows.sput([[null, 1], [2]]))
+            var l = new List<AltShape[][]>()
+            l.add([[new AltCi()], [new AltSq()]])
+            Assert.assertEquals("1,ci;1,sq;", srows(l.get(0)))
+            Assert.assertEquals("1,sq;1,ci;", srows(nulRows() ?? [[new AltSq()], [new AltCi()]]))
+            var f: (AltShape[][]) => String = (a: AltShape[][]) => srows(a)
+            Assert.assertEquals("1,ci;1,sq;", f([[new AltCi()], [new AltSq()]]))
+            var g: (Int?[][]) => String = (a: Int?[][]) => nrows(a)
+            Assert.assertEquals("1,1;2,2,n;", g([[1], [2, null]]))
+        }
+
+        // #1642 review 1: with nothing declared to type it, the literal after
+        // `??` takes the element type of the LEFT side. It stayed an Int[]
+        // behind an `Int?[]?`, `Any[]?` or `Long[]?`: wrong values, and
+        // `(nulNi() ?? [5, 6])[1]` read outside the array.
+        test aLiteralAfterCoalesceWithNoDeclaredTypeTakesTheLeftSidesElementType() {
+            var x = nulNi() ?? [5, 6]
+            Assert.assertEquals("2,5,6", si(x))
+            var q = (nulNi() ?? [5, 6])[1]
+            Assert.assertEquals(6, q!!)
+            var sum = 0
+            each (e in nulNi() ?? [5, 6]) { sum = sum + e!! }
+            Assert.assertEquals(11, sum)
+            var f = () => nulNi() ?? [5, 6]
+            Assert.assertEquals("2,5,6", si(f()))
+            var y = nulAny() ?? [5, 6]
+            Assert.assertEquals("2,I5,I6", sa(y))
+            var z = nulLg() ?? [5, 6]
+            Assert.assertEquals("2,5,6", slg(z))
+            var n = nulNi() ?? [5, null]
+            Assert.assertEquals("2,5,n", si(n))
+        }
+
+        // #1642 review 1: a literal as the argument of a SUSPEND call takes
+        // the parameter's element type (`this.echoLg([3, 4])` built an Int[]
+        // for the Long[] parameter, `this.echoNi([3])` an Int[] for Int?[]).
+        test aLiteralAsASuspendCallArgumentTakesTheParametersElementType() {
+            var h = new AltHold()
+            h.suspendedArgs()
+            h.drain()
+            Assert.assertTrue(h.finished)
+            Assert.assertEquals("1,3/2,3,4/2,3,4/1,3/1,1", h.res)
+        }
+
         test aLiteralInAGenericClassTakesTheTypeArgument() {
             var gi = new AltGen<Int>(7)
             Assert.assertEquals("2,7,n", si(gi.xs))
