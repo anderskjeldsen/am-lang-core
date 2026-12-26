@@ -1,0 +1,74 @@
+namespace Tests {
+
+    // #1643: an integer literal that does not fit its type is a compile-time
+    // error in both compilers (V2 accepted `this.arr[4294967297]` and
+    // `var l: Long = 4294967297` and read outside the array or handed gcc an
+    // int constant that does not fit). These are the literals at each type's
+    // edge that must go on compiling, with the values they stand for. The
+    // rejected side is V2's ProjectCompileTest
+    // (anIntegerLiteralOutsideItsTypesRangeIsAnError).
+    class IntLiteralRangeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test theLargestLiteralOfEachTypeCompiles() {
+            var i = 2147483647
+            Assert.assertEquals(2147483647, i)
+            Assert.assertEquals(2147483646, i - 1)
+            var b = 127B
+            Assert.assertEquals(127, b.toInt())
+            var ub = 255UB
+            Assert.assertEquals(255, ub.toInt())
+            var s = 32767S
+            Assert.assertEquals(32767, s.toInt())
+            var us = 65535US
+            Assert.assertEquals(65535, us.toInt())
+            var ui = 4294967295UI
+            Assert.assertEquals(4294967295L, ui.toLong())
+            var l = 9223372036854775807L
+            Assert.assertEquals("9223372036854775807", l.toString())
+            var ul = 18446744073709551615UL
+            Assert.assertEquals("18446744073709551615", ul.toString())
+        }
+
+        test theSmallestLiteralOfEachSignedTypeCompilesAfterAMinus() {
+            var b = -128B
+            Assert.assertEquals(-128, b.toInt())
+            var s = -32768S
+            Assert.assertEquals(-32768, s.toInt())
+            var l = -9223372036854775808L
+            Assert.assertEquals("-9223372036854775808", l.toString())
+            var m = 3 * -128B
+            Assert.assertEquals(-384, m)
+            var arr = [1B, -128B]
+            Assert.assertEquals(-128, arr[1].toInt())
+        }
+
+        test hexLiteralsUpToSixtyFourBitsCompile() {
+            var a = 0x7FFFFFFF
+            Assert.assertEquals(2147483647, a)
+            var c = 0x100000001
+            Assert.assertEquals(4294967297L, c)
+            var z = 0
+            Assert.assertEquals(0, z)
+            var d = 00.5
+            Assert.assertTrue(d == 0.5)
+        }
+
+        test aLongLiteralIndexBeyondTheArrayThrows() {
+            var arr = new Int[4]
+            arr[1] = 7
+            var caught = 0
+            try {
+                var r = arr[4294967297L]
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                var r = arr[0x100000001]
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            Assert.assertEquals(2, caught)
+            Assert.assertEquals(7, arr[1L])
+        }
+    }
+}
