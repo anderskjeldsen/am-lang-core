@@ -128,6 +128,10 @@ platforms:
     additionalCSources:
       - inputFilename: aros.c
         outputFilename: aros.o
+      # Per-thread memory pools; see the comment at the top of the file and
+      # the --wrap flags below, which route malloc/free/calloc/realloc to it.
+      - inputFilename: aros_malloc.c
+        outputFilename: aros_malloc.o
     gccAdditionalOptions:
       # REQUIRED. AROS's ELF loader flatly refuses COMMON symbols:
       #   rom/dos/internalloadseg_elf.c
@@ -159,6 +163,12 @@ platforms:
       # link even though the SDK ships libpthread.a. Libraries are emitted after
       # the objects, which is the order archives need.
       - pthread
+    additionalLinkerFlags:
+      # stdc.library serves the whole program from one semaphore-protected
+      # pool, and threads allocating at once convoy on it (4 threads x 400k
+      # malloc/free: 12.25 s against 0.27 s for one). aros_malloc.c gives each
+      # thread a pool of its own; these route every call in the link to it.
+      - -Wl,--wrap=malloc,--wrap=free,--wrap=calloc,--wrap=realloc
 
   - id: aros-x86-64
     extends: aros
