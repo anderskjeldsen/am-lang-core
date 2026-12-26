@@ -1045,8 +1045,10 @@ unsigned int __string_unit_to_byte(string_holder * const holder, unsigned int co
 // used to report indexOf results in the same units the caller indexes in.
 unsigned int __string_byte_to_unit(string_holder * const holder, unsigned int const byte_offset);
 void deallocate_annotations(class_static * const __class_static);
-array_holder * get_array_holder(aobject * const array_obj);
-char * get_array_data(array_holder * holder);
+// Each is a pointer plus a constant, and every array access makes two or
+// three of these calls: defined here so the C compiler puts them in line (#1512).
+static inline array_holder * get_array_holder(aobject * const array_obj) { return (array_holder *) ((char *) array_obj + sizeof(aobject)); }
+static inline char * get_array_data(array_holder * holder) { return (char *) ((char *) holder + sizeof(array_holder)); }
 
 // Mark & Sweep (GC)
 void __mark_root_objects();

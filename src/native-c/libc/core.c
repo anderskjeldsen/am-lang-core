@@ -2134,14 +2134,6 @@ aobject * __create_array_impl(unsigned int const size, unsigned char const item_
     return array_obj;
 }
 
-array_holder * get_array_holder(aobject * const array_obj) {
-    return (array_holder *) ((char *) array_obj + sizeof(aobject));
-}
-
-char * get_array_data(array_holder * holder) {
-    return (char *) ((char *) holder + sizeof(array_holder));
-}
-
 // The emergency object and message are reserved at startup and retained forever.
 aobject * __create_exception(aobject * const message) {
     aobject *ex = __allocate_object(&__exception_class_alias);
