@@ -182,6 +182,7 @@ namespace Tests {
             Assert.assertEquals("Int 149", WetKind.of(b + b + this.n))
             Assert.assertEquals("Int 37", WetKind.of((b << 2) + this.n))
             Assert.assertEquals("Int 32", WetKind.of(b << 2 as Int))
+            Assert.assertEquals("Int 69", WetKind.of(this.n + b * b))
             Assert.assertEquals("Int 144", WetKind.of((b + b) as Int))
             Assert.assertEquals("Int 56", WetKind.of((-b) as Int))
             Assert.assertTrue(b + b < 150)
@@ -220,6 +221,8 @@ namespace Tests {
             Assert.assertEquals("5000000005", "${new WetBox<Long>(5000000000L).v + this.n}")
             var f = () => new WetBox<Long>(5000000000L).v + this.n
             Assert.assertEquals("Long 5000000005", WetKind.of(f()))
+            Assert.assertEquals("5000000001", "${1 + big}")
+            Assert.assertEquals("5000000001", (1 + big).toString())
             Assert.assertEquals("5000000005", (new WetBox<Long>(5000000000L).v + n).toString())
         }
 
