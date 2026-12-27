@@ -1,0 +1,206 @@
+namespace Tests {
+
+    // Redmine #1665: a member that is an Any (`var v: Any`, or `var v: X` in
+    // G<Any>) named without `this.` was read as the object in it, so a number,
+    // Bool or enum was lost: a store left null, a comparison did not compile.
+    enum AmbColor {
+        import Am.Lang
+        none = 0
+        red = 3
+    }
+
+    class AmbThing(var n: Int) {
+        import Am.Lang
+    }
+
+    open class AmbBox<X>(var v: X) {
+        import Am.Lang
+        import Am.Collections
+
+        var w: X = v
+        var arr: X[] = new X[2]
+
+        static fun id<U>(x: U): U {
+            return x
+        }
+
+        fun same(o: X): Bool {
+            return v == o && o == v && !(v != o)
+        }
+
+        fun storeInArray(): X {
+            arr[0] = v
+            this.arr[1] = v
+            arr[0] = arr[1]
+            return arr[0]
+        }
+
+        fun storeInField(o: X): X {
+            w = v
+            v = o
+            return w
+        }
+
+        fun throughLocals(): X {
+            var a = v
+            var b: X = a
+            var c: X = v
+            c = v
+            var d = AmbBox.id<X>(v)
+            return if (b == c && d == v) d else w
+        }
+
+        fun inList(): X {
+            var list = new List<X>()
+            list.add(v)
+            list.add(AmbBox.id<X>(v))
+            return list.get(1)
+        }
+
+        fun literal(): X[] {
+            return [v, w]
+        }
+
+        fun fromLambda(): X {
+            var f = () => v
+            return f()
+        }
+
+        suspend fun later() {
+            var a = v
+            suspend(cont) {
+                AnyMemberTests.pending = cont
+            }
+            w = a
+            arr[1] = v
+        }
+    }
+
+    class AmbSub<X>(z: X) : AmbBox<X>(z) {
+        import Am.Lang
+
+        fun inherited(): X {
+            arr[0] = v
+            w = arr[0]
+            return w
+        }
+    }
+
+    class AmbPlain(var v: Any) {
+        import Am.Lang
+
+        static var last: Any = null
+        var arr: Any[] = new Any[1]
+
+        fun text(): String {
+            return "${v}"
+        }
+
+        fun kind(): String {
+            if (v is Int) {
+                return "Int " + ((v as Int) + 1).toString()
+            }
+            if (v is AmbColor) {
+                return "AmbColor " + (v as AmbColor).toString()
+            }
+            if (v is String) {
+                return "String " + (v as String)
+            }
+            return if (v == null) "null" else "other"
+        }
+
+        fun store(): Any {
+            AmbPlain.last = v
+            arr[0] = last
+            return arr[0]
+        }
+    }
+
+    class AnyMemberTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        static fun values(): Any[] {
+            var a: Any[] = [7, 0, -1L, true, false, 1.5, 0.0, 200UB, -3B, -4S, 5US, 6UI, 7UL, AmbColor.red, AmbColor.none, "text", new AmbThing(4), null]
+            return a
+        }
+
+        // Every store and read of every payload gives the payload back.
+        static fun walk() {
+            each (x in AnyMemberTests.values()) {
+                var g = new AmbBox<Any>(x)
+                Assert.assertTrue(g.same(x))
+                Assert.assertFalse(g.same("no such value"))
+                Assert.assertTrue(g.storeInArray() == x)
+                Assert.assertTrue(g.throughLocals() == x)
+                Assert.assertTrue(g.inList() == x)
+                Assert.assertTrue(g.literal()[0] == x)
+                Assert.assertTrue(g.fromLambda() == x)
+                Assert.assertTrue(g.storeInField(12) == x)
+                Assert.assertTrue(g.v == 12)
+                Assert.assertTrue(new AmbSub<Any>(x).inherited() == x)
+                Assert.assertTrue(new AmbPlain(x).store() == x)
+                Assert.assertTrue(AmbPlain.last == x)
+                var s = new AmbBox<Any>(x)
+                s.w = 1
+                s.later()
+                var c = AnyMemberTests.pending
+                AnyMemberTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                Assert.assertTrue(s.w == x)
+                Assert.assertTrue(s.arr[1] == x)
+            }
+            AmbPlain.last = null
+        }
+
+        test anAnyMemberKeepsItsPayload() {
+            AnyMemberTests.walk()
+        }
+
+        test anAnyMemberReleasesItsObjects() {
+            var before = instances(AmbThing)
+            AnyMemberTests.walk()
+            Assert.assertEquals(before, instances(AmbThing))
+        }
+
+        test falsyPayloadsAreNotNull() {
+            var g = new AmbBox<Any>(0)
+            Assert.assertFalse(g.storeInArray() == null)
+            Assert.assertFalse(new AmbBox<Any>(false).storeInArray() == null)
+            Assert.assertTrue(new AmbBox<Any>(null).storeInArray() == null)
+        }
+
+        test isAsAndTemplates() {
+            Assert.assertEquals("Int 1", new AmbPlain(0).kind())
+            Assert.assertEquals("AmbColor 3", new AmbPlain(AmbColor.red).kind())
+            Assert.assertEquals("String s", new AmbPlain("s").kind())
+            Assert.assertEquals("other", new AmbPlain(false).kind())
+            Assert.assertEquals("null", new AmbPlain(null).kind())
+            Assert.assertEquals("0", new AmbPlain(0).text())
+            Assert.assertEquals("false", new AmbPlain(false).text())
+            Assert.assertEquals("s", new AmbPlain("s").text())
+        }
+
+        // The same class with other arguments is as before.
+        test otherArgumentsOfTheSameClass() {
+            var s = new AmbBox<String>("a")
+            Assert.assertTrue(s.same("a"))
+            Assert.assertEquals("a", s.storeInArray())
+            Assert.assertEquals("a", s.throughLocals())
+            Assert.assertEquals("a", s.inList())
+            Assert.assertEquals("a", s.storeInField("b"))
+            var i = new AmbBox<Int>(0)
+            Assert.assertTrue(i.same(0))
+            Assert.assertEquals(0, i.storeInArray())
+            Assert.assertEquals(0, i.throughLocals())
+            Assert.assertEquals(0, i.fromLambda())
+            Assert.assertEquals(0, new AmbSub<Int>(0).inherited())
+        }
+    }
+}
