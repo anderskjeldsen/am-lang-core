@@ -193,6 +193,8 @@ namespace Tests {
         test callbackOperandWidensTheSum() {
             var f = (x: Int) => x as Long + 5000000000L
             Assert.assertEquals("Long 5000000004", WetKind.of(1 + f(3)))
+            var g = (x: Int) => x + 1
+            Assert.assertEquals("5000000005", "${g(4) + this.big}")
             var a = 1 + -f(3)
             Assert.assertEquals("Long -5000000002", WetKind.of(a))
         }
