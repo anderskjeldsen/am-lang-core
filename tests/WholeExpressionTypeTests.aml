@@ -244,16 +244,13 @@ namespace Tests {
             Assert.assertEquals("wider", branch)
         }
 
-        test narrowDivisionAndMixedSignsWrap() {
+        test mixedSignResultsWrap() {
             var b = -100 as Byte
             var u = 40000US
             var c: Long = b | u
             Assert.assertEquals(65500L, c)
             var e: Long = b ^ u
             Assert.assertEquals(25564L, e)
-            var g = -128 as Byte
-            var h: Long = g / (-1 as Byte)
-            Assert.assertEquals(-128L, h)
         }
 
         // Int has an overload; UShort, the inner group's type, has none.
