@@ -15,6 +15,15 @@ namespace Tests {
         fun get(): T { return this.v }
     }
 
+    class WetExtensions {
+        import Am.Lang
+        ext fun wetKind(x: Int): String { return "Int " + x.toString() }
+        ext fun wetKind(x: Long): String { return "Long " + x.toString() }
+        ext fun wetKind(x: String): String { return "String " + x }
+        ext fun wetKind(x: UByte): String { return "UByte " + x.toString() }
+        ext fun wetKind(x: Float): String { return "Float " + x.toString() }
+    }
+
     class WetKind {
         import Am.Lang
         static fun of(x: Int): String { return "Int " + x.toString() }
@@ -44,6 +53,7 @@ namespace Tests {
         var strings: String[] = ["ab"]
         var finished: Bool = false
         var some: Int? = 8
+        var port: UShort = 40000US
 
         fun getBig(): Long { return this.big }
 
@@ -209,6 +219,47 @@ namespace Tests {
             var u = 3000000000UI
             var a = u ^ this.n & this.big
             Assert.assertEquals("Long 3000000000", WetKind.of(a))
+        }
+
+        // The operator after the cast decides, as a receiver too.
+        test groupWithAnOperatorAfterACast() {
+            Assert.assertEquals("5000000006", (this.n + 1 as Int + this.big).toString())
+            Assert.assertEquals("5000000006", ((this.n + 1) as Int + this.big).toString())
+            Assert.assertEquals("v=5000000006", "v=${(this.n + 1 as Int + this.big).toString()}")
+            var f = () => (this.n + 1 as Int + this.big).toString()
+            Assert.assertEquals("5000000006", f())
+            Assert.assertEquals("Long 5000000006", (this.n + 1 as Int + this.big).wetKind())
+        }
+
+        // `is` after a literal tests the sum, as a cast converts it.
+        test typeTestOfASumIsABool() {
+            var a = this.n + 1 is Int
+            Assert.assertEquals("Bool true", WetKind.of(a))
+            Assert.assertEquals("Bool false", WetKind.of(WetKind.same(this.n + 1 is Long)))
+            var b = this.bytes[0]
+            var branch = "none"
+            if (b + 1 is Int) { branch = "int" } else { branch = "other" }
+            Assert.assertEquals("int", branch)
+            if ((b + 1) is UByte) { branch = "byte" } else { branch = "wider" }
+            Assert.assertEquals("wider", branch)
+        }
+
+        test narrowDivisionAndMixedSignsWrap() {
+            var b = -100 as Byte
+            var u = 40000US
+            var c: Long = b | u
+            Assert.assertEquals(65500L, c)
+            var e: Long = b ^ u
+            Assert.assertEquals(25564L, e)
+            var g = -128 as Byte
+            var h: Long = g / (-1 as Byte)
+            Assert.assertEquals(-128L, h)
+        }
+
+        // Int has an overload; UShort, the inner group's type, has none.
+        test groupInAGroupPicksTheSumsExtension() {
+            Assert.assertEquals("Int 40003", ((port) + 3).wetKind())
+            Assert.assertEquals("Int 5714", ((port) / 7).wetKind())
         }
 
         test negatedAssertedMemberIsNotNullable() {
