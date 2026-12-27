@@ -176,6 +176,33 @@ namespace Tests {
             Assert.assertEquals("Long 54", WetKind.of(this.longs[1] + 3 as Int * this.longs[1]))
         }
 
+        // UByte + UByte wraps at 8 bits before the wider operand or the cast.
+        test narrowResultWrapsBeforeItIsWidened() {
+            var b = this.bytes[0]
+            Assert.assertEquals("Int 149", WetKind.of(b + b + this.n))
+            Assert.assertEquals("Int 37", WetKind.of((b << 2) + this.n))
+            Assert.assertEquals("Int 32", WetKind.of(b << 2 as Int))
+            Assert.assertEquals("Int 144", WetKind.of((b + b) as Int))
+            Assert.assertEquals("Int 56", WetKind.of((-b) as Int))
+            Assert.assertTrue(b + b < 150)
+            Assert.assertEquals("Int 300", WetKind.of((b + 100) as Int))
+        }
+
+        // The callback's Long, not the literal's Int.
+        test callbackOperandWidensTheSum() {
+            var f = (x: Int) => x as Long + 5000000000L
+            Assert.assertEquals("Long 5000000004", WetKind.of(1 + f(3)))
+            var a = 1 + -f(3)
+            Assert.assertEquals("Long -5000000002", WetKind.of(a))
+        }
+
+        // `n & big` is a Long, so `u ^ n & big` mixes no UInt with an Int.
+        test tighterOperatorDecidesTheRightOperand() {
+            var u = 3000000000UI
+            var a = u ^ this.n & this.big
+            Assert.assertEquals("Long 3000000000", WetKind.of(a))
+        }
+
         test negatedAssertedMemberIsNotNullable() {
             var a = -some!!
             Assert.assertEquals("Int -8", WetKind.of(a))
