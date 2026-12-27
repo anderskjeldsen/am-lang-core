@@ -60,6 +60,17 @@ namespace Tests {
         half = 1.5 as Long
     }
 
+    // Floating-point values up to the type's limit. What one past it gives is
+    // the C compiler's choice under v1, so V2's suite tests those.
+    enum EbReal<ULong> {
+        import Am.Lang
+
+        small = (1.9 as ULong)
+        half = (9223372036854775808.0 as ULong)
+        big = (1e19 as ULong)
+        top = (18446744073709549568.0 as ULong)
+    }
+
     class EbHexConst {
         import Am.Lang
 
@@ -133,6 +144,13 @@ namespace Tests {
             Assert.assertEquals(97, EbHexInt.code.getValue())
             Assert.assertEquals(5L, EbHexLong.plain.getValue())
             Assert.assertEquals(1L, EbHexLong.half.getValue())
+        }
+
+        test floatingPointValuesInAULongEnum() {
+            Assert.assertEquals(1UL, EbReal.small.getValue())
+            Assert.assertEquals(9223372036854775808UL, EbReal.half.getValue())
+            Assert.assertEquals(10000000000000000000UL, EbReal.big.getValue())
+            Assert.assertEquals(18446744073709549568UL, EbReal.top.getValue())
         }
 
         test hexEnumValuesInUse() {
