@@ -1,0 +1,275 @@
+namespace Tests {
+
+    interface AnlShape {
+        fun name(): String
+    }
+
+    class AnlNode : AnlShape {
+        import Am.Lang
+        var n: Int = 7
+        var next: AnlNode? = null
+        fun name(): String { return "node" }
+        fun nx(): AnlNode? { return this.next }
+        fun me(): AnlNode { return this }
+    }
+
+    class AnlBox<T>(var v: T) {
+        import Am.Lang
+        fun get(): T { return this.v }
+        fun size(n: AnlBox<T>?): String {
+            var b: AnlBox<T>? = AnlBox.pass<T>(n)
+            return b!!.get().toString()
+        }
+        fun later(d: T, some: Bool): String {
+            var x: T? = d
+            if (!some) { x = null }
+            return x!!.toString()
+        }
+        static fun pass<U>(b: AnlBox<U>?): AnlBox<U>? { return b }
+    }
+
+    // #1651: a local annotated `T?` is null-checked at each use whatever its
+    // initializer is; V2 kept the initializer's type without the `?`, checked
+    // nothing and segfaulted.
+    class AnnotatedNullableLocalTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun mk(some: Bool): AnlNode? {
+            if (some) { return new AnlNode() }
+            return null
+        }
+
+        static fun mkShape(some: Bool): AnlShape? {
+            if (some) { return new AnlNode() }
+            return null
+        }
+
+        static fun mkArray(some: Bool): Int[]? {
+            if (some) { return [1, 2] }
+            return null
+        }
+
+        static fun mkList(some: Bool): List<String>? {
+            if (some) {
+                var l = new List<String>()
+                l.add("a")
+                return l
+            }
+            return null
+        }
+
+        // The message up to the line number, or the value.
+        static fun outcome(f: () => String): String {
+            var r = ""
+            try {
+                r = f()
+            } catch (e: Exception) {
+                r = e.message
+                if (r.startsWith("NullAssertionError: ")) { r = "NullAssertionError" }
+            }
+            return r
+        }
+
+        static fun callField(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            return f!!.n.toString()
+        }
+
+        static fun qualifiedCallMethod(some: Bool): String {
+            var f: AnlNode? = AnnotatedNullableLocalTests.mk(some)
+            return f!!.me().n.toString()
+        }
+
+        static fun methodCallField(some: Bool): String {
+            var h = new AnlNode()
+            h.next = mk(some)
+            var f: AnlNode? = h.nx()
+            return f!!.n.toString()
+        }
+
+        static fun callStore(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            f!!.n = 9
+            return f!!.n.toString()
+        }
+
+        static fun callCompound(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            f!!.n += 2
+            return f!!.n.toString()
+        }
+
+        static fun shapeCall(some: Bool): String {
+            var s: AnlShape? = mkShape(some)
+            return s!!.name()
+        }
+
+        static fun listCall(some: Bool): String {
+            var l: List<String>? = mkList(some)
+            return l!!.get(0)
+        }
+
+        static fun arrayCall(some: Bool): String {
+            var a: Int[]? = mkArray(some)
+            return a!!.length().toString()
+        }
+
+        static fun plainField(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            return f.n.toString()
+        }
+
+        static fun plainMethod(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            return f.me().n.toString()
+        }
+
+        static fun plainStore(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            f.n = 9
+            return f.n.toString()
+        }
+
+        static fun newThenCall(some: Bool): String {
+            var f: AnlNode? = new AnlNode()
+            f = mk(some)
+            return f!!.n.toString()
+        }
+
+        static fun newThenNull(some: Bool): String {
+            var f: AnlNode? = new AnlNode()
+            if (!some) { f = null }
+            return f!!.n.toString()
+        }
+
+        static fun literalThenNull(some: Bool): String {
+            var s: String? = "abc"
+            if (!some) { s = null }
+            return s!!.length().toString()
+        }
+
+        static fun shapeThenNull(some: Bool): String {
+            var s: AnlShape? = new AnlNode()
+            if (!some) { s = null }
+            return s!!.name()
+        }
+
+        static fun inLoop(some: Bool): String {
+            var sum = 0
+            for (i = 0 until 3) {
+                var f: AnlNode? = mk(some || i < 2)
+                sum = sum + f!!.n
+            }
+            return sum.toString()
+        }
+
+        static fun captured(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            var g = () => f!!.n
+            return g().toString()
+        }
+
+        static fun copied(some: Bool): String {
+            var f: AnlNode? = mk(some)
+            var g = f
+            return g!!.n.toString()
+        }
+
+        // A null stored in a local declared non-null, in forms V2's store check
+        // does not see: v1 throws at the store, V2 at the use, which it checks
+        // because the local was initialized from a nullable one.
+        static fun storeFunctionValueCall(first: AnlNode?, next: () => AnlNode?): String {
+            var cur: AnlNode = first
+            cur = next()
+            return cur.n.toString()
+        }
+
+        static fun storeChainOnCall(first: AnlNode?, get: () => AnlNode): String {
+            var cur: AnlNode = first
+            cur = get().next
+            return cur.n.toString()
+        }
+
+        static fun storeFieldOfNew(first: AnlNode?): String {
+            var cur: AnlNode = first
+            cur = new AnlNode().next
+            return cur.n.toString()
+        }
+
+        static fun storeStringCall(first: String?, next: () => String?): String {
+            var cur: String = first
+            cur = next()
+            return cur.length().toString()
+        }
+
+        static fun throws(f: () => String): Bool {
+            var caught = false
+            try {
+                f()
+            } catch (e: Exception) {
+                caught = true
+            }
+            return caught
+        }
+
+        static fun checkBang(expected: String, f: (some: Bool) => String) {
+            Assert.assertEquals(expected, outcome(() => f(true)))
+            Assert.assertEquals("NullAssertionError", outcome(() => f(false)))
+        }
+
+        test callInitializerIsChecked() {
+            checkBang("7", (some) => callField(some))
+            checkBang("7", (some) => qualifiedCallMethod(some))
+            checkBang("7", (some) => methodCallField(some))
+            checkBang("9", (some) => callStore(some))
+            checkBang("9", (some) => callCompound(some))
+            checkBang("node", (some) => shapeCall(some))
+            checkBang("a", (some) => listCall(some))
+            checkBang("2", (some) => arrayCall(some))
+        }
+
+        test plainAccessNamesTheLocal() {
+            Assert.assertEquals("7", outcome(() => plainField(true)))
+            Assert.assertEquals("Null reference: f", outcome(() => plainField(false)))
+            Assert.assertEquals("7", outcome(() => plainMethod(true)))
+            Assert.assertEquals("Null reference: f", outcome(() => plainMethod(false)))
+            Assert.assertEquals("9", outcome(() => plainStore(true)))
+            Assert.assertEquals("Null reference: f", outcome(() => plainStore(false)))
+        }
+
+        test laterNullIsChecked() {
+            checkBang("7", (some) => newThenCall(some))
+            checkBang("7", (some) => newThenNull(some))
+            checkBang("3", (some) => literalThenNull(some))
+            checkBang("node", (some) => shapeThenNull(some))
+        }
+
+        test loopCaptureAndCopyAreChecked() {
+            checkBang("21", (some) => inLoop(some))
+            checkBang("7", (some) => captured(some))
+            checkBang("7", (some) => copied(some))
+        }
+
+        // Only that it throws: the two compilers name it differently.
+        test nullStoredInNonNullLocalThrows() {
+            var full = new AnlNode()
+            full.next = new AnlNode()
+            Assert.assertEquals("7", outcome(() => storeFunctionValueCall(mk(true), () => mk(true))))
+            Assert.assertEquals("7", outcome(() => storeChainOnCall(mk(true), () => full)))
+            Assert.assertEquals("3", outcome(() => storeStringCall("a", () => "abc")))
+            Assert.assertTrue(throws(() => storeFunctionValueCall(mk(true), () => mk(false))))
+            Assert.assertTrue(throws(() => storeChainOnCall(mk(true), () => new AnlNode())))
+            Assert.assertTrue(throws(() => storeFieldOfNew(mk(true))))
+            Assert.assertTrue(throws(() => storeStringCall("a", () => null)))
+        }
+
+        test genericLocalIsChecked() {
+            var b = new AnlBox<String>("q")
+            Assert.assertEquals("q", outcome(() => b.size(b)))
+            Assert.assertEquals("NullAssertionError", outcome(() => b.size(null)))
+            checkBang("w", (some) => b.later("w", some))
+        }
+    }
+}
