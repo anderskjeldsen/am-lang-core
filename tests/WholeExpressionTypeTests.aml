@@ -186,6 +186,11 @@ namespace Tests {
             Assert.assertEquals("Int 144", WetKind.of((b + b) as Int))
             Assert.assertEquals("Int 56", WetKind.of((-b) as Int))
             Assert.assertTrue(b + b < 150)
+            var c: Int = b + b
+            Assert.assertEquals(144, c)
+            this.big = b << 2
+            Assert.assertEquals(32L, this.big)
+            this.big = 5000000000L
             Assert.assertEquals("Int 300", WetKind.of((b + 100) as Int))
         }
 
