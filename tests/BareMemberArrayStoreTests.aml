@@ -1,0 +1,297 @@
+namespace Tests {
+
+    interface BmaShape { fun name(): String }
+
+    enum BmaCol {
+        red = 0
+        green = 1
+    }
+
+    struct BmaPt { var x: Int var y: Int }
+
+    class BmaItem(var n: Int) : BmaShape {
+        import Am.Lang
+        var tags: String[] = ["t0", "t1"]
+        op + (o: BmaItem): BmaItem { return new BmaItem(this.n * 10 + o.n) }
+        override fun name(): String { return "item" + this.n.toString() }
+    }
+
+    class BmaBase {
+        import Am.Lang
+        var inh: String[] = ["a", "b"]
+        static var sinh: String[] = ["a", "b"]
+    }
+
+    class BmaBox<T>(var v: T, var w: T) {
+        import Am.Lang
+        var arr: T[] = new T[2]
+        fun fill() {
+            arr[0] = this.v
+            arr[1] = w
+        }
+        fun swap() {
+            var t = arr[0]
+            arr[0] = arr[1]
+            arr[1] = t
+        }
+    }
+
+    // #1664: a store into an element of one of the class's own arrays, written
+    // without `this.`. V2 read an object element into a temp and assigned the
+    // temp: the value was lost, or gcc rejected the store of a boxed element.
+    class BareMemberArrayStoreTests : BmaBase {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        static var stat: String[] = ["a", "b"]
+
+        var strs: String[] = ["a", "b", "c"]
+        var nstrs: String?[] = new String?[2]
+        var items: BmaItem[] = [new BmaItem(1), new BmaItem(2)]
+        var shapes: BmaShape[] = [new BmaItem(1), new BmaItem(2)]
+        var cols: BmaCol[] = [BmaCol.red, BmaCol.red]
+        var anys: Any[] = [1, 2, 3]
+        var pts: BmaPt[] = new BmaPt[2]
+        var nints: Int?[] = [1, null, 3]
+        var ints: Int[] = [1, 2, 3]
+        var rows: String[][] = [["a", "b"], ["c"]]
+        var early: String[] = new String[2]
+        var k: Int = 0
+        var mine: String = "m"
+
+        init {
+            early[0] = "init"
+            early[1] = early[0] + "2"
+        }
+
+        static fun run(f: () => void) { f() }
+
+        // The tests run on one instance.
+        fun reset() {
+            this.strs = ["a", "b", "c"]
+            this.inh = ["a", "b"]
+            BmaBase.sinh = ["a", "b"]
+            BareMemberArrayStoreTests.stat = ["a", "b"]
+            this.items = [new BmaItem(1), new BmaItem(2)]
+            this.nints = [1, null, 3]
+            this.rows = [["a", "b"], ["c"]]
+            this.k = 0
+        }
+
+        fun next(): Int {
+            this.k = this.k + 1
+            return this.k - 1
+        }
+
+        fun replaceStrs(): String {
+            this.strs = ["x", "y", "z"]
+            return "R"
+        }
+
+        fun fail(): String { throw new Exception("right side ran") }
+
+        test everyElementTypeIsStored() {
+            this.reset()
+            strs[0] = "lit"
+            strs[1] = this.mine
+            strs[2] = mine + "2"
+            Assert.assertEquals("lit", this.strs[0])
+            Assert.assertEquals("m", this.strs[1])
+            Assert.assertEquals("m2", this.strs[2])
+            strs[0] = strs[2]
+            Assert.assertEquals("m2", this.strs[0])
+            nstrs[0] = "n"
+            nstrs[1] = nstrs[0]
+            nstrs[0] = null
+            Assert.assertTrue(this.nstrs[0] == null)
+            Assert.assertEquals("n", this.nstrs[1] ?? "null")
+            items[0] = new BmaItem(7)
+            items[1] = items[0] + items[1]
+            Assert.assertEquals(7, this.items[0].n)
+            Assert.assertEquals(72, this.items[1].n)
+            shapes[1] = new BmaItem(5)
+            Assert.assertEquals("item5", this.shapes[1].name())
+            cols[1] = BmaCol.green
+            Assert.assertTrue(this.cols[1] == BmaCol.green)
+            anys[0] = "s"
+            anys[1] = 5000000000L
+            anys[2] = null
+            Assert.assertEquals("s", this.anys[0] as String)
+            Assert.assertTrue((this.anys[1] as Long) == 5000000000L)
+            Assert.assertTrue(this.anys[2] == null)
+            pts[1] = { x: 3, y: 4 }
+            pts[1].x += 5
+            Assert.assertEquals(8, this.pts[1].x)
+            Assert.assertEquals(4, this.pts[1].y)
+            nints[0] = null
+            nints[1] = 8
+            Assert.assertTrue(this.nints[0] == null)
+            Assert.assertEquals(8, this.nints[1] ?? -1)
+        }
+
+        test inheritedStaticAndInitStores() {
+            this.reset()
+            inh[0] = "own"
+            sinh[1] = "sinh"
+            stat[0] = "stat"
+            stat[1] += "+"
+            Assert.assertEquals("own", this.inh[0])
+            Assert.assertEquals("sinh", BmaBase.sinh[1])
+            Assert.assertEquals("stat", BareMemberArrayStoreTests.stat[0])
+            Assert.assertEquals("b+", BareMemberArrayStoreTests.stat[1])
+            Assert.assertEquals("init", this.early[0])
+            Assert.assertEquals("init2", this.early[1])
+        }
+
+        test nestedCompoundAndElementMemberStores() {
+            this.reset()
+            rows[0][1] = "B"
+            rows[1][0] += "C"
+            Assert.assertEquals("B", this.rows[0][1])
+            Assert.assertEquals("cC", this.rows[1][0])
+            rows[1] = ["p", "q"]
+            Assert.assertEquals("q", this.rows[1][1])
+            strs[0] += "z"
+            Assert.assertEquals("az", this.strs[0])
+            items[0] += items[1]
+            items[1].n = 9
+            items[1].tags[1] = "T"
+            Assert.assertEquals(12, this.items[0].n)
+            Assert.assertEquals(9, this.items[1].n)
+            Assert.assertEquals("T", this.items[1].tags[1])
+        }
+
+        test theIndexIsEvaluatedOnceAndTheReceiverBeforeTheRightSide() {
+            this.reset()
+            strs[next()] = "n0"
+            strs[next()] += "n1"
+            strs[k++] = "n2"
+            Assert.assertEquals(3, this.k)
+            Assert.assertEquals("n0", this.strs[0])
+            Assert.assertEquals("bn1", this.strs[1])
+            Assert.assertEquals("n2", this.strs[2])
+            // The array the store selected, not the one the right side put there.
+            var old = this.strs
+            strs[0] = replaceStrs()
+            Assert.assertEquals("R", old[0])
+            Assert.assertEquals("x", this.strs[0])
+            var message = ""
+            try {
+                strs[3] = this.fail()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("Array index out of bounds", message)
+        }
+
+        test aLambdaStoresAndALocalHidesTheMember() {
+            this.reset()
+            BareMemberArrayStoreTests.run(() => {
+                strs[0] = "lam"
+                inh[1] = "lam"
+                stat[0] = "lam"
+            })
+            Assert.assertEquals("lam", this.strs[0])
+            Assert.assertEquals("lam", this.inh[1])
+            Assert.assertEquals("lam", BareMemberArrayStoreTests.stat[0])
+            var items: BmaItem[] = [new BmaItem(3)]
+            items[0] = new BmaItem(4)
+            Assert.assertEquals(4, items[0].n)
+            Assert.assertEquals(1, this.items[0].n)
+            Assert.assertEquals("par", this.storeParameter(["p"]))
+            Assert.assertEquals("lam", this.strs[0])
+        }
+
+        fun storeParameter(strs: String[]): String {
+            strs[0] = "par"
+            return strs[0]
+        }
+
+        test genericElements() {
+            this.reset()
+            var s = new BmaBox<String>("v", "w")
+            s.fill()
+            s.swap()
+            Assert.assertEquals("w", s.arr[0])
+            Assert.assertEquals("v", s.arr[1])
+            var n = new BmaBox<Int?>(4, null)
+            n.fill()
+            n.swap()
+            Assert.assertTrue(n.arr[0] == null)
+            Assert.assertEquals(4, n.arr[1] ?? -1)
+            var i = new BmaBox<BmaItem>(new BmaItem(1), new BmaItem(2))
+            i.fill()
+            i.swap()
+            Assert.assertEquals(2, i.arr[0].n)
+        }
+
+        suspend fun park(v: String): String {
+            suspend(cont) { BareMemberArrayStoreTests.pending = cont }
+            return v
+        }
+
+        suspend fun storeSuspended() {
+            strs[0] = this.park("p0")
+            k = 1
+            strs[k++] = park("p1")
+            stat[1] = this.park("ps")
+        }
+
+        test aSuspendingRightSide() {
+            this.reset()
+            this.storeSuspended()
+            for (i = 0 until 3) {
+                var c = BareMemberArrayStoreTests.pending
+                BareMemberArrayStoreTests.pending = null
+                if (c != null) { c.resume() }
+            }
+            Assert.assertEquals("p0", this.strs[0])
+            Assert.assertEquals("p1", this.strs[1])
+            Assert.assertEquals("ps", BareMemberArrayStoreTests.stat[1])
+            Assert.assertEquals(2, this.k)
+        }
+
+        // `arr[i]++` on an `Int?[]` stepped a copy of the box, for any root.
+        test aNullableElementIsSteppedInItsSlot() {
+            this.reset()
+            nints[0]++
+            --this.nints[2]
+            Assert.assertEquals(2, this.nints[0] ?? -1)
+            Assert.assertEquals(2, this.nints[2] ?? -1)
+            var old = nints[0]++
+            var now = ++this.nints[0]
+            Assert.assertEquals(2, old)
+            Assert.assertEquals(4, now)
+            Assert.assertEquals(4, this.nints[0] ?? -1)
+            var local: Long?[] = [5000000000L]
+            local[0]++
+            Assert.assertTrue((local[0] ?? 0L) == 5000000001L)
+            var threw = false
+            try {
+                nints[1]++
+            } catch (e: Exception) {
+                threw = true
+            }
+            Assert.assertTrue(threw)
+            Assert.assertTrue(this.nints[1] == null)
+        }
+
+        fun replaceItems() {
+            items[0] = new BmaItem(3)
+            items[0] = items[1]
+            items[1] = new BmaItem(4)
+            items[0] += items[1]
+        }
+
+        test theOldElementIsReleasedAndTheNewOneKept() {
+            this.reset()
+            var before = instances(BmaItem)
+            this.replaceItems()
+            Assert.assertEquals(before, instances(BmaItem))
+            Assert.assertEquals(24, this.items[0].n)
+            Assert.assertEquals(4, this.items[1].n)
+        }
+    }
+}
