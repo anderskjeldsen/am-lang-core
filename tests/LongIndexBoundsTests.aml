@@ -311,6 +311,98 @@ namespace Tests {
             Assert.assertTrue(t.untouched())
         }
 
+        // #1643: a compound store parks an index with a side effect in a
+        // temp. The temp was an `int` whatever the index was, so
+        // `arr[x++] += 7` with x = 4294967297 updated arr[1].
+        fun impureIndexes() {
+            var x = 4294967297L
+            try {
+                this.arr[x++] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            if (x == 4294967298L) { this.calls++ }
+            x = 4294967297L
+            try {
+                this.arr[x++] += this.id(7)
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967296L
+            try {
+                this.arr[++x] -= 1
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            try {
+                this.arr[x--]++
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            try {
+                this.arrL[x++] += 1L
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            var u = 4294967297UL
+            try {
+                this.arr[u++] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            try {
+                this.arr[(x++)] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            try {
+                this.arr[x++ + 0L] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.l++] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.big()] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            try {
+                this.arr[this.big()]++
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            try {
+                this.arrP[x++].x += 1
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+            x = 4294967297L
+            var a = this.arr
+            try {
+                a[x++] += 7
+                this.passed++
+            } catch (e: Exception) { this.hit(e) }
+        }
+
+        test aLongIndexWithASideEffectIsNotTruncatedInACompoundStore() {
+            var t = new LongIndexBoundsTests()
+            t.impureIndexes()
+            Assert.assertEquals(0, t.passed)
+            Assert.assertEquals(13, t.caught)
+            // x++ ran once before the check; the right side never ran
+            Assert.assertEquals(1, t.calls)
+            Assert.assertEquals(4294967298L, t.l)
+            Assert.assertTrue(t.untouched())
+            Assert.assertEquals(0, t.arrP[1].x)
+            var s = new LongIndexBoundsTests()
+            var x = 1L
+            s.arr[x++] += 7
+            s.arr[x++] += 8
+            s.arr[x--]++
+            s.arr[x]--
+            Assert.assertEquals(3L, x - 0L + 1L)
+            Assert.assertEquals(7, s.arr[1])
+            Assert.assertEquals(7, s.arr[2])
+            Assert.assertEquals(1, s.arr[3])
+        }
+
         test inRangeLongAndULongIndexesWork() {
             var t = new LongIndexBoundsTests()
             var okL = 2L

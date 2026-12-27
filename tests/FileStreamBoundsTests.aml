@@ -1,0 +1,114 @@
+namespace Tests {
+
+    // FileStream.read and write take an offset and a length into a buffer. A
+    // range outside the buffer used to reach fread/fwrite unchecked and
+    // overwrite (or leak) the memory behind the array (#1644).
+    class FileStreamBoundsTests {
+        import Am.Lang
+        import Am.IO
+        import Am.Tests
+
+        private static fun readMessage(s: FileStream, buffer: UByte[], offset: Long, length: UInt): String {
+            try {
+                s.read(buffer, offset, length)
+            } catch (e: Exception) {
+                return e.message
+            }
+            return "no exception"
+        }
+
+        private static fun writeMessage(s: FileStream, buffer: UByte[], offset: Long, length: UInt): String {
+            try {
+                s.write(buffer, offset, length)
+            } catch (e: Exception) {
+                return e.message
+            }
+            return "no exception"
+        }
+
+        private static fun numbered(): UByte[] {
+            var b = new UByte[10]
+            var i = 0
+            while (i < 10) {
+                b[i] = (i + 1) as UByte
+                i++
+            }
+            return b
+        }
+
+        test testWriteOutsideTheBufferThrows() {
+            var bad = "File write offset and length are outside the buffer"
+            var file = new File("filestream_bounds_w.bin")
+            var s = new FileStream(file, FileAccess.writeOnly)
+            var b = numbered()
+            Assert.assertEquals(bad, writeMessage(s, b, 0L, 11UI))
+            Assert.assertEquals(bad, writeMessage(s, b, 5L, 6UI))
+            Assert.assertEquals(bad, writeMessage(s, b, 11L, 0UI))
+            Assert.assertEquals(bad, writeMessage(s, b, -1L, 1UI))
+            Assert.assertEquals(bad, writeMessage(s, b, -5L, 10UI))
+            Assert.assertEquals(bad, writeMessage(s, b, 0L, 4294967295UI))
+            Assert.assertEquals(bad, writeMessage(s, b, 4294967296L, 1UI))
+            Assert.assertEquals(bad, writeMessage(s, b, 9223372036854775807L, 1UI))
+            // The edges that fit, and nothing from the refused calls.
+            Assert.assertEquals("no exception", writeMessage(s, b, 7L, 3UI))
+            Assert.assertEquals("no exception", writeMessage(s, b, 10L, 0UI))
+            Assert.assertEquals("no exception", writeMessage(s, new UByte[0], 0L, 0UI))
+            s.close()
+            var r = new FileStream(file, FileAccess.readOnly)
+            var all = r.readAll()
+            r.close()
+            file.delete()
+            Assert.assertEquals(3, all.length() as Int)
+            Assert.assertEquals(8, all[0] as Int)
+            Assert.assertEquals(10, all[2] as Int)
+        }
+
+        test testReadOutsideTheBufferThrows() {
+            var bad = "File read offset and length are outside the buffer"
+            var file = new File("filestream_bounds_r.bin")
+            var w = new FileStream(file, FileAccess.writeOnly)
+            w.write(numbered(), 0L, 10UI)
+            w.close()
+            var s = new FileStream(file, FileAccess.readOnly)
+            var b = new UByte[4]
+            Assert.assertEquals(bad, readMessage(s, b, 0L, 5UI))
+            Assert.assertEquals(bad, readMessage(s, b, 2L, 3UI))
+            Assert.assertEquals(bad, readMessage(s, b, 5L, 0UI))
+            Assert.assertEquals(bad, readMessage(s, b, -1L, 1UI))
+            Assert.assertEquals(bad, readMessage(s, b, -2L, 4UI))
+            Assert.assertEquals(bad, readMessage(s, b, 4294967296L, 1UI))
+            // A refused read must not move the file position.
+            Assert.assertEquals(3, s.read(b, 1L, 3UI) as Int)
+            Assert.assertEquals(0, b[0] as Int)
+            Assert.assertEquals(1, b[1] as Int)
+            Assert.assertEquals(3, b[3] as Int)
+            Assert.assertEquals(0, s.read(b, 4L, 0UI) as Int)
+            s.close()
+            file.delete()
+        }
+
+        test testClosedFileThrows() {
+            var file = new File("filestream_bounds_c.bin")
+            var s = new FileStream(file, FileAccess.writeOnly)
+            s.close()
+            var b = new UByte[2]
+            Assert.assertEquals("Cannot write a closed file", writeMessage(s, b, 0L, 1UI))
+            Assert.assertEquals("Cannot read a closed file", readMessage(s, b, 0L, 1UI))
+            var byteWrite = "no exception"
+            try {
+                s.writeByte(1)
+            } catch (e: Exception) {
+                byteWrite = e.message
+            }
+            Assert.assertEquals("Cannot write a closed file", byteWrite)
+            var byteRead = "no exception"
+            try {
+                s.readByte()
+            } catch (e: Exception) {
+                byteRead = e.message
+            }
+            Assert.assertEquals("Cannot read a closed file", byteRead)
+            file.delete()
+        }
+    }
+}

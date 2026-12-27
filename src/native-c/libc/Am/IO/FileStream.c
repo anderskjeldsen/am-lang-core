@@ -252,6 +252,14 @@ __exit: ;
 	return __result;
 };
 
+// The range [offset, offset + length) must lie inside the buffer: fread and
+// fwrite take a bare pointer, so nothing else stops them at the array's end.
+// Compared without adding, so a huge offset can't wrap around.
+static bool __file_buffer_range_ok(array_holder const * const holder, long long const offset, unsigned int const length)
+{
+	return offset >= 0 && offset <= (long long) holder->size && length <= holder->size - (unsigned int) offset;
+}
+
 function_result Am_IO_FileStream_read_0(aobject * const this, aobject * buffer, long long offset, unsigned int length)
 {
 	function_result __result = { .has_return_value = true };
@@ -260,6 +268,14 @@ function_result Am_IO_FileStream_read_0(aobject * const this, aobject * buffer, 
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 
 	array_holder *a_holder = (array_holder *) ((char *) buffer + sizeof(aobject)); // buffer->object_properties.class_object_properties.object_data.value.custom_value;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot read a closed file", "in Am_IO_FileStream_read_0", &__result);
+		goto __exit;
+	}
+	if (!__file_buffer_range_ok(a_holder, offset, length)) {
+		__throw_simple_exception_copy("File read offset and length are outside the buffer", "in Am_IO_FileStream_read_0", &__result);
+		goto __exit;
+	}
 	__result.return_value.value.uint_value = fread(a_holder->array_data + offset, 1, length, holder->file);
 
 __exit: ;
@@ -275,6 +291,14 @@ function_result Am_IO_FileStream_write_0(aobject * const this, aobject * buffer,
 
 	array_holder *a_holder = (array_holder *) ((char *) buffer + sizeof(aobject)); 
 	// buffer->object_properties.class_object_properties.object_data.value.custom_value;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot write a closed file", "in Am_IO_FileStream_write_0", &__result);
+		goto __exit;
+	}
+	if (!__file_buffer_range_ok(a_holder, offset, length)) {
+		__throw_simple_exception_copy("File write offset and length are outside the buffer", "in Am_IO_FileStream_write_0", &__result);
+		goto __exit;
+	}
 	fwrite(a_holder->array_data + offset, 1, length, holder->file);
 	fflush(holder->file);
 
@@ -309,6 +333,10 @@ function_result Am_IO_FileStream_readByte_0(aobject * const this)
 
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 	unsigned char bytes[1];
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot read a closed file", "in Am_IO_FileStream_readByte_0", &__result);
+		goto __exit;
+	}
 	size_t bytes_read = fread(bytes, 1, 1, holder->file);
 	if (bytes_read == 0) {
 		__result.return_value = (nullable_value) { .value = { .int_value = -1 }, .flags = 0 };
@@ -328,6 +356,10 @@ function_result Am_IO_FileStream_writeByte_0(aobject * const this, int byte)
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 	unsigned char bytes[1];
 	bytes[0] = byte;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot write a closed file", "in Am_IO_FileStream_writeByte_0", &__result);
+		goto __exit;
+	}
 	fwrite(bytes, 1, 1, holder->file);
 	fflush(holder->file);
 

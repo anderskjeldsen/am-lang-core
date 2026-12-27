@@ -2561,7 +2561,7 @@ function_result Am_Lang_RunningProcess_writeInputBytes_0(aobject * const this, a
     running_process_data * d = rp_data(this);
     if (d != NULL && d->state != NULL && data != NULL && !d->state->child_exited) {
         array_holder * ah = (array_holder *) ((char *) data + sizeof(aobject));
-        if ((unsigned long long) offset + length <= ah->size) {
+        if (offset >= 0 && (unsigned long long) offset + length <= ah->size) {
             Forbid();
             wrote = (unsigned int) rp_push(&d->state->in,
                         (const UBYTE *) ((unsigned char *) ah->array_data + offset),
