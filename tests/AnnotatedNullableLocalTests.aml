@@ -177,6 +177,43 @@ namespace Tests {
             return g!!.n.toString()
         }
 
+        // A null stored in a local declared non-null, in forms V2's store check
+        // does not see: v1 throws at the store, V2 at the use, which it checks
+        // because the local was initialized from a nullable one.
+        static fun storeFunctionValueCall(first: AnlNode?, next: () => AnlNode?): String {
+            var cur: AnlNode = first
+            cur = next()
+            return cur.n.toString()
+        }
+
+        static fun storeChainOnCall(first: AnlNode?, get: () => AnlNode): String {
+            var cur: AnlNode = first
+            cur = get().next
+            return cur.n.toString()
+        }
+
+        static fun storeFieldOfNew(first: AnlNode?): String {
+            var cur: AnlNode = first
+            cur = new AnlNode().next
+            return cur.n.toString()
+        }
+
+        static fun storeStringCall(first: String?, next: () => String?): String {
+            var cur: String = first
+            cur = next()
+            return cur.length().toString()
+        }
+
+        static fun throws(f: () => String): Bool {
+            var caught = false
+            try {
+                f()
+            } catch (e: Exception) {
+                caught = true
+            }
+            return caught
+        }
+
         static fun checkBang(expected: String, f: (some: Bool) => String) {
             Assert.assertEquals(expected, outcome(() => f(true)))
             Assert.assertEquals("NullAssertionError", outcome(() => f(false)))
@@ -213,6 +250,19 @@ namespace Tests {
             checkBang("21", (some) => inLoop(some))
             checkBang("7", (some) => captured(some))
             checkBang("7", (some) => copied(some))
+        }
+
+        // Only that it throws: the two compilers name it differently.
+        test nullStoredInNonNullLocalThrows() {
+            var full = new AnlNode()
+            full.next = new AnlNode()
+            Assert.assertEquals("7", outcome(() => storeFunctionValueCall(mk(true), () => mk(true))))
+            Assert.assertEquals("7", outcome(() => storeChainOnCall(mk(true), () => full)))
+            Assert.assertEquals("3", outcome(() => storeStringCall("a", () => "abc")))
+            Assert.assertTrue(throws(() => storeFunctionValueCall(mk(true), () => mk(false))))
+            Assert.assertTrue(throws(() => storeChainOnCall(mk(true), () => new AnlNode())))
+            Assert.assertTrue(throws(() => storeFieldOfNew(mk(true))))
+            Assert.assertTrue(throws(() => storeStringCall("a", () => null)))
         }
 
         test genericLocalIsChecked() {
