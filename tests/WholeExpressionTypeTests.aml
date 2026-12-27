@@ -22,6 +22,7 @@ namespace Tests {
         static fun of(x: Float): String { return "Float " + x.toString() }
         static fun of(x: UByte): String { return "UByte " + x.toString() }
         static fun of(x: String): String { return "String " + x }
+        static fun of(x: Bool): String { return "Bool " + x.toString() }
         static fun same<T>(x: T): T { return x }
     }
 
@@ -42,6 +43,9 @@ namespace Tests {
         var bytes: UByte[] = [200UB, 3UB]
         var strings: String[] = ["ab"]
         var finished: Bool = false
+        var some: Int? = 8
+
+        fun getBig(): Long { return this.big }
 
         fun getBytes(): UByte[] { return this.bytes }
 
@@ -138,6 +142,58 @@ namespace Tests {
             Assert.assertEquals("Long 5000000005", WetKind.of(sum))
             var f = () => WetKind.of(sum)
             Assert.assertEquals("Long 5000000005", f())
+        }
+
+        test castOfAComparisonsLiteralLeavesABool() {
+            var a = this.bytes[0] == 200 as UByte
+            Assert.assertEquals("Bool true", WetKind.of(a))
+            var b = this.longs[1] == 6 as Long
+            Assert.assertEquals("Bool true", WetKind.of(b))
+            var c = this.longs[1] != 6 as Long && this.finished
+            Assert.assertEquals("Bool false", WetKind.of(c))
+            Assert.assertEquals("Bool true", WetKind.of(WetKind.same(this.bytes[1] == 3 as UByte)))
+        }
+
+        // `n * 2 as Int`: the cast is the product's, not the sum's.
+        test castAfterATighterOperatorLeavesTheSum() {
+            var n = this.n
+            Assert.assertEquals("Long 5000000010", WetKind.of(WetKind.same(this.getBig() + n * 2 as Int)))
+            var a = new WetBox<Long>(5000000000L).v + n * 2 as Int
+            Assert.assertEquals("Long 5000000010", WetKind.of(a))
+            Assert.assertEquals("Long 5000000200", WetKind.of(WetKind.same(this.getBig() ^ 200UB as UByte)))
+        }
+
+        // A number literal after `+` leaves the cast to the sum.
+        test castAfterALiteralConvertsTheSum() {
+            var a = (this.n + this.longs[1]) + 2 as Int
+            Assert.assertEquals("Int 13", WetKind.of(a))
+            Assert.assertEquals("Int 9", WetKind.of(this.longs[1] + 3 as Int))
+            Assert.assertEquals("Int 3", WetKind.of(WetKind.same(-this.longs[1] + 9 as Int)))
+            Assert.assertEquals("Int 10", WetKind.of(WetKind.same(1 + (this.longs[1] + 3 as Int))))
+            var b = (3 - this.longs[1] % 4 as UByte)
+            Assert.assertEquals("Int 1", WetKind.of(b))
+            // The cast's result is the left operand of what follows it.
+            Assert.assertEquals("Long 54", WetKind.of(this.longs[1] + 3 as Int * this.longs[1]))
+        }
+
+        test negatedAssertedMemberIsNotNullable() {
+            var a = -some!!
+            Assert.assertEquals("Int -8", WetKind.of(a))
+            Assert.assertEquals("-8", "${a}")
+            var b = if (this.finished) 3 else -some!!
+            Assert.assertEquals("Int -8", WetKind.of(b))
+            var count = 0
+            for (k = -some!! to -7) { count++ }
+            Assert.assertEquals(2, count)
+        }
+
+        test constructorChainStartsASum() {
+            var n = 5
+            Assert.assertEquals("5000000005", "${new WetBox<Long>(5000000000L).v + n}")
+            Assert.assertEquals("5000000005", "${new WetBox<Long>(5000000000L).v + this.n}")
+            var f = () => new WetBox<Long>(5000000000L).v + this.n
+            Assert.assertEquals("Long 5000000005", WetKind.of(f()))
+            Assert.assertEquals("5000000005", (new WetBox<Long>(5000000000L).v + n).toString())
         }
 
         test writtenNumberTypeIsTheLocalsType() {
