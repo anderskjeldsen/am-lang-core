@@ -288,6 +288,56 @@ namespace Tests {
             Assert.assertEquals(5, d.n)
         }
 
+        // A type argument worked out from a call's arguments: what is read
+        // through it can be null when an argument can.
+        test inferredTypeArguments() {
+            var p = CstInfer.box(CstMake.node(1)).get()
+            p = CstMake.node(0)
+            Assert.assertTrue(p == null)
+            var q = CstInfer.box(CstMake.node(1)).v
+            q = CstMake.node(0)
+            Assert.assertTrue(q == null)
+            var r = CstInfer.list(CstMake.node(1)).get(0)
+            r = CstMake.node(0)
+            Assert.assertTrue(r == null)
+            var s = new CstInfer().own(CstMake.node(1)).get()
+            s = CstMake.node(0)
+            Assert.assertTrue(s == null)
+            var held = CstInfer.box(CstMake.node(1))
+            var t = held.get()
+            t = CstMake.node(0)
+            Assert.assertTrue(t == null)
+            var infer = new CstInfer()
+            var u = infer.field.v
+            u = CstMake.node(0)
+            Assert.assertTrue(u == null)
+            var inLambda = () => {
+                var c = held.get()
+                c = CstMake.node(0)
+                return c == null
+            }
+            Assert.assertTrue(inLambda())
+            var walked = 0
+            var first = CstMake.sure(1)
+            first.next = CstMake.sure(2)
+            var cur = CstInfer.box(first.me().after()).get()
+            while (cur != null) {
+                walked++
+                cur = cur.next
+            }
+            Assert.assertEquals(1, walked)
+            // Written type arguments, and arguments that can't be null.
+            CheckedStoreTests.check(() => { var a = CstInfer.box<CstNode>(CstMake.sure(1)).get()
+                a = CstMake.node(0)
+                return a.n.toString() })
+            CheckedStoreTests.check(() => { var a = CstInfer.box(CstMake.sure(1)).get()
+                a = CstMake.node(0)
+                return a.n.toString() })
+            CheckedStoreTests.check(() => { var a = CstInfer.box(CstMake.node(1)).get()!!.me()
+                a = CstMake.node(0)
+                return a.n.toString() })
+        }
+
         // The value is worked out once, the old one stays, nothing leaks.
         private static fun failingStore(): Int {
             var next: () => CstNode? = () => CstMake.node(0)
@@ -307,5 +357,19 @@ namespace Tests {
             Assert.assertEquals(31, CheckedStoreTests.failingStore())
             Assert.assertEquals(before, instances(CstNode))
         }
+    }
+
+    class CstInfer {
+        import Am.Lang
+        import Am.Collections
+        var field = CstInfer.box(CstMake.node(1))
+
+        static fun box<A>(a: A): CstBox<A> { return new CstBox<A>(a) }
+        static fun list<A>(a: A): List<A> {
+            var made = new List<A>()
+            made.add(a)
+            return made
+        }
+        fun own<A>(a: A): CstBox<A> { return new CstBox<A>(a) }
     }
 }
