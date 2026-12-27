@@ -133,6 +133,26 @@ namespace Tests {
             Assert.assertEquals("Float 420", WetKind.of(WetKind.same(WholeExpressionTypeTests.SIZE)))
         }
 
+        test castOfTheLastOperandLeavesTheSum() {
+            var sum = this.big + this.n as Int
+            Assert.assertEquals("Long 5000000005", WetKind.of(sum))
+            var f = () => WetKind.of(sum)
+            Assert.assertEquals("Long 5000000005", f())
+        }
+
+        test writtenNumberTypeIsTheLocalsType() {
+            var a: Long = this.ints[1]
+            Assert.assertEquals("Long 2", WetKind.of(a))
+            a = 5000000000L
+            Assert.assertEquals("Long 5000000000", WetKind.of(a))
+            var b: Long = this.n as Int
+            b = 5000000000L
+            Assert.assertEquals("Long 5000000000", WetKind.of(b))
+            var c: Float = this.n
+            c = c + 0.5F
+            Assert.assertEquals("Float 5.5", WetKind.of(c))
+        }
+
         test lambdaBodiesInferTheSame() {
             var i = 0
             var w = 5
