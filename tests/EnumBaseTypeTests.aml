@@ -28,6 +28,45 @@ namespace Tests {
         allOnes = 0xFFFF
     }
 
+    // #1660: hex in an Int enum, with and without the base type written.
+    enum EbHex {
+        import Am.Lang
+
+        zero = 0x0
+        a = 0x10
+        letters = 0xabCD
+        max = 0x7FFFFFFF
+        min = 0x80000000
+        ones = 0xFFFFFFFF
+        minus = -0x1F
+        wrapped = -0x80000001
+        cast = (0x100000001 as Int)
+        same = 16
+    }
+
+    enum EbHexInt<Int> {
+        import Am.Lang
+
+        a = 0x1B
+        ones = 0xffffffff as Int
+        thousand = 1e3 as Int
+        code = ('a' as Int)
+    }
+
+    enum EbHexLong<Long> {
+        import Am.Lang
+
+        plain = 5I
+        half = 1.5 as Long
+    }
+
+    class EbHexConst {
+        import Am.Lang
+
+        static const first: EbHex = EbHex.a
+        var kept: EbHex = EbHex.ones
+    }
+
     class EbHolder {
         import Am.Lang
 
@@ -66,6 +105,54 @@ namespace Tests {
             Assert.assertEquals(2151834955UL, back.getValue())
             Assert.assertTrue(back == EbAttribute.selected)
             Assert.assertFalse(back == EbAttribute.disabled)
+        }
+
+        static fun hexName(e: EbHex): String {
+            return when (e) {
+                EbHex.zero -> "zero"
+                EbHex.a -> "a"
+                EbHex.max -> "max"
+                EbHex.ones -> "ones"
+                else -> "other"
+            }
+        }
+
+        test hexInAnIntEnum() {
+            Assert.assertEquals(0, EbHex.zero.getValue())
+            Assert.assertEquals(16, EbHex.a.getValue())
+            Assert.assertEquals(43981, EbHex.letters.getValue())
+            Assert.assertEquals(2147483647, EbHex.max.getValue())
+            Assert.assertEquals("-2147483648", EbHex.min.toString())
+            Assert.assertEquals(-1, EbHex.ones.getValue())
+            Assert.assertEquals(-31, EbHex.minus.getValue())
+            Assert.assertEquals(2147483647, EbHex.wrapped.getValue())
+            Assert.assertEquals(1, EbHex.cast.getValue())
+            Assert.assertEquals(27, EbHexInt.a.getValue())
+            Assert.assertEquals(-1, EbHexInt.ones.getValue())
+            Assert.assertEquals(1000, EbHexInt.thousand.getValue())
+            Assert.assertEquals(97, EbHexInt.code.getValue())
+            Assert.assertEquals(5L, EbHexLong.plain.getValue())
+            Assert.assertEquals(1L, EbHexLong.half.getValue())
+        }
+
+        test hexEnumValuesInUse() {
+            Assert.assertTrue(EbHex.a == EbHex.same)
+            Assert.assertFalse(EbHex.a == EbHex.zero)
+            Assert.assertEquals("zero", EnumBaseTypeTests.hexName(EbHex.zero))
+            Assert.assertEquals("a", EnumBaseTypeTests.hexName(EbHex.same))
+            Assert.assertEquals("max", EnumBaseTypeTests.hexName(EbHex.wrapped))
+            Assert.assertEquals("ones", EnumBaseTypeTests.hexName(EbHex.ones))
+            Assert.assertEquals("other", EnumBaseTypeTests.hexName(EbHex.letters))
+            var names = new HashMap<EbHex, String>()
+            names.set(EbHex.a, "a")
+            names.set(EbHex.ones, "ones")
+            Assert.assertEquals("a", names.get(EbHex.same))
+            Assert.assertEquals("ones", names.get(EbHex.ones))
+            Assert.assertFalse(names.containsKey(EbHex.zero))
+            Assert.assertEquals(16, EbHexConst.first.getValue())
+            Assert.assertEquals(-1, new EbHexConst().kept.getValue())
+            var boxed: Any = EbHex.a
+            Assert.assertTrue((boxed as EbHex) == EbHex.same)
         }
 
         test narrowAndSignedBaseTypes() {
