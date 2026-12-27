@@ -96,6 +96,16 @@ namespace Tests {
             this.res = ArrayLiteralTargetTypeTests.si(a) + "/" + ArrayLiteralTargetTypeTests.si(this.ni) + "/" + ArrayLiteralTargetTypeTests.si(this.rows[0])
             this.finished = true
         }
+        var optNi: Int?[]? = null
+        static var soptLg: Long[]? = null
+        fun ownCoal(): String {
+            var a = optNi ?? [5, 6]
+            var q = (optNi ?? [7, 8])[1]
+            var b = this.optNi ?? [1, null]
+            var c = soptLg ?? [3, 4]
+            var d = (AltHold.soptLg ?? [9, 10])[1]
+            return ArrayLiteralTargetTypeTests.si(a) + "/" + q!!.toString() + "/" + ArrayLiteralTargetTypeTests.si(b) + "/" + ArrayLiteralTargetTypeTests.slg(c) + "/" + d.toString()
+        }
         suspend fun echoNi(n: Int?[]): Int?[] {
             var r = this.park(1)
             return n
@@ -641,6 +651,44 @@ namespace Tests {
             Assert.assertEquals("2,5,6", slg(z))
             var n = nulNi() ?? [5, null]
             Assert.assertEquals("2,5,n", si(n))
+        }
+
+        static var optAny: Any[]? = null
+        static fun maybeLg(b: Bool): Long[]? {
+            if (b) { return null }
+            return [7L]
+        }
+        static fun viaParam(f: (Bool) => Long[]?): String {
+            var y = f(true) ?? [1, 2]
+            return slg(y)
+        }
+
+        // #1642 review 2: the left side of `??` can also be a bare own or
+        // static property, or a call of a function VALUE (a local, a
+        // parameter, a list element, a captured one): the literal took none
+        // of their element types and stayed an Int[].
+        test aLiteralAfterCoalesceTakesAPropertysOrAFunctionValuesElementType() {
+            Assert.assertEquals("2,5,6/8/2,1,n/2,3,4/10", new AltHold().ownCoal())
+            var s = optAny ?? [5, "a"]
+            Assert.assertEquals("2,I5,Sa", sa(s))
+            var f: (Bool) => Long[]? = (b: Bool) => maybeLg(b)
+            var y = f(true) ?? [1, 2]
+            Assert.assertEquals("2,1,2", slg(y))
+            Assert.assertEquals("1,7", slg(f(false) ?? [1, 2]))
+            var q = (f(true) ?? [5, 6])[1]
+            Assert.assertEquals(6L, q)
+            Assert.assertEquals("2,1,2", viaParam((b: Bool) => maybeLg(b)))
+            var fs = new List<(Bool) => Long[]?>()
+            fs.add((b: Bool) => maybeLg(b))
+            var z = fs.get(0)(true) ?? [1, 2]
+            Assert.assertEquals("2,1,2", slg(z))
+            var g = () => f(true) ?? [3, 4]
+            Assert.assertEquals("2,3,4", slg(g()))
+            var fn: () => Int?[]? = () => nulNi()
+            var n = fn() ?? [5, 6]
+            Assert.assertEquals("2,5,6", si(n))
+            var m = (fn() ?? [5, 6])[1]
+            Assert.assertEquals(6, m!!)
         }
 
         // #1642 review 1: a literal as the argument of a SUSPEND call takes
