@@ -1,0 +1,173 @@
+namespace Tests {
+
+    // #1662: a local without an annotation, an overloaded call and a generic
+    // call take the type of the whole expression. V2 took the type its chain
+    // starts with: the element's for `arr[i] as Int`, the class for
+    // `this.x + this.arr[i]`, none for a bare member. The value was then
+    // rejected, cut to the wrong width or sent to another overload.
+    class WetRect(var x: Float, var y: Float, var w: Float, var h: Float) {
+        import Am.Lang
+        fun sum(): Float { return this.x + this.y + this.w + this.h }
+    }
+
+    class WetBox<T>(var v: T) {
+        import Am.Lang
+        fun get(): T { return this.v }
+    }
+
+    class WetKind {
+        import Am.Lang
+        static fun of(x: Int): String { return "Int " + x.toString() }
+        static fun of(x: Long): String { return "Long " + x.toString() }
+        static fun of(x: Float): String { return "Float " + x.toString() }
+        static fun of(x: UByte): String { return "UByte " + x.toString() }
+        static fun of(x: String): String { return "String " + x }
+        static fun same<T>(x: T): T { return x }
+    }
+
+    class WholeExpressionTypeTests {
+        import Am.Lang
+        import Am.Tests
+
+        private static const SIZE: Float = 420.0F
+        static var total: Long = 6000000000L
+
+        var at: Float = 3.5F
+        var n: Int = 5
+        var big: Long = 5000000000L
+        var name: String = "bob"
+        var steps: Float[] = [10.5F, 20.5F]
+        var ints: Int[] = [70000, 2]
+        var longs: Long[] = [5000000000L, 6L]
+        var bytes: UByte[] = [200UB, 3UB]
+        var strings: String[] = ["ab"]
+        var finished: Bool = false
+
+        fun getBytes(): UByte[] { return this.bytes }
+
+        test castOfAnElementDecidesTheLocalsType() {
+            var src = this.getBytes()
+            var i = 0
+            var size = 256
+            var index = src[i] as Int
+            Assert.assertTrue(index < size)
+            Assert.assertEquals("Int 200", WetKind.of(index))
+            var wide = src[i] as Int + 100
+            Assert.assertEquals("Int 300", WetKind.of(wide))
+            var floats = this.steps
+            var whole = floats[i] as Long
+            Assert.assertTrue(whole < 11L)
+            Assert.assertEquals("Long 10", WetKind.of(whole))
+            var field = this.bytes[i] as Int
+            Assert.assertTrue(field < size)
+            Assert.assertEquals("Int 200", WetKind.of(field))
+            var indexed = this.ints[this.bytes[1] as Int - 2] as Long
+            Assert.assertEquals("Long 2", WetKind.of(indexed))
+        }
+
+        test sumWithAnElementIsNoArrayOrClass() {
+            var i = 0
+            var cx = this.at + this.steps[i]
+            var half = WholeExpressionTypeTests.SIZE / 2.0F
+            var card = new WetRect(cx - half, half - half,
+                WholeExpressionTypeTests.SIZE, WholeExpressionTypeTests.SIZE)
+            Assert.assertEquals("Float 644", WetKind.of(card.sum()))
+            Assert.assertEquals("Float 14", WetKind.of(cx))
+            var text = this.name + this.strings[i]
+            Assert.assertEquals("String bobab", WetKind.of(text))
+        }
+
+        test widerOperandDecidesTheLocalsType() {
+            var i = 0
+            var a = this.n + this.longs[i]
+            Assert.assertEquals("Long 5000000005", WetKind.of(a))
+            var arr = this.ints
+            var b = arr[i] + this.longs[i]
+            Assert.assertEquals("Long 5000070000", WetKind.of(b))
+            var c = this.bytes[i] + 100000
+            Assert.assertEquals("Int 100200", WetKind.of(c))
+            var d = this.n + big
+            Assert.assertEquals("Long 5000000005", WetKind.of(d))
+            var e = this.n + -this.big
+            Assert.assertEquals("Long -4999999995", WetKind.of(e))
+            var f = n + (big)
+            Assert.assertEquals("Long 5000000005", WetKind.of(f))
+        }
+
+        test negatedElementIsANumber() {
+            var i = 0
+            var a = -this.ints[i]
+            Assert.assertTrue(a < 0)
+            Assert.assertEquals("Int -70000", WetKind.of(a))
+            var b = -this.ints[i] + this.longs[i]
+            Assert.assertEquals("Long 4999930000", WetKind.of(b))
+            Assert.assertEquals("Float -20.5", WetKind.of(-this.steps[1]))
+        }
+
+        test bareMemberPicksItsOwnOverload() {
+            Assert.assertEquals("Long 5000000000", WetKind.of(big))
+            Assert.assertEquals("Long 6000000000", WetKind.of(total))
+            Assert.assertEquals("String bob", WetKind.of(name))
+            Assert.assertEquals("Long -5000000000", WetKind.of(-big))
+            var a = (big)
+            Assert.assertEquals("Long 5000000000", WetKind.of(a))
+            var b = -big
+            Assert.assertEquals("Long -5000000000", WetKind.of(b))
+            Assert.assertEquals("5000000000 5000000005", "${(big)} ${n + big}")
+        }
+
+        test constructorChainPicksTheMembersOverload() {
+            Assert.assertEquals("Long 5000000000", WetKind.of(new WetBox<Long>(5000000000L).get()))
+            Assert.assertEquals("Float 1.5", WetKind.of(new WetBox<Float>(1.5F).get()))
+            Assert.assertEquals("String z", WetKind.of(new WetBox<String>("z").get()))
+        }
+
+        test genericCallInfersFromTheWholeArgument() {
+            var i = 0
+            var arr = this.longs
+            Assert.assertEquals("Long 5000000005", WetKind.of(WetKind.same(this.n + this.longs[i])))
+            Assert.assertEquals("Long 5000000000", WetKind.of(WetKind.same(arr[i])))
+            Assert.assertEquals("Float 10.5", WetKind.of(WetKind.same(this.steps[i])))
+            Assert.assertEquals("Int 200", WetKind.of(WetKind.same(this.bytes[i] as Int)))
+            Assert.assertEquals("Long 5000000000", WetKind.of(WetKind.same(big)))
+            Assert.assertEquals("Float 420", WetKind.of(WetKind.same(WholeExpressionTypeTests.SIZE)))
+        }
+
+        test lambdaBodiesInferTheSame() {
+            var i = 0
+            var w = 5
+            var longs = this.longs
+            var bytes = this.bytes
+            var f = () => {
+                var index = bytes[i] as Int
+                if (index < 1000) { return w + longs[i] }
+                return 0L
+            }
+            Assert.assertEquals("Long 5000000005", WetKind.of(f()))
+            var g = () => -this.longs[1]
+            Assert.assertEquals("Long -6", WetKind.of(g()))
+        }
+
+        suspend fun later(x: Long): Long {
+            suspend(cont) { cont.resume() }
+            return x
+        }
+
+        suspend fun runSuspend() {
+            var i = 0
+            var index = this.bytes[i] as Int
+            var sum = this.n + this.longs[i]
+            var got = this.later(sum)
+            Assert.assertEquals("Long 5000000005", WetKind.of(got))
+            Assert.assertTrue(index < 1000)
+            Assert.assertEquals("Long 5000000005", WetKind.of(sum))
+            this.finished = true
+        }
+
+        test suspendLocalsInferTheSame() {
+            var t = new WholeExpressionTypeTests()
+            t.runSuspend()
+            Assert.assertTrue(t.finished)
+        }
+    }
+}
