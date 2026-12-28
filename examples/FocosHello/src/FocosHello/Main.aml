@@ -1,0 +1,83 @@
+namespace FocosHello {
+    // Prints a few ticks with pauses, so that two of them interleave.
+    class Worker(var label: String, var ticks: Int, var pause: Long, var calls: Int) : Runnable {
+        import Am.Lang
+        import Am.Threading
+
+        override fun run() {
+            (this.label + " depth " + Main.depth(this.calls).toString()).println()
+            for (i = 1 to this.ticks) {
+                (this.label + " tick " + i.toString()).println()
+                Thread.sleep(this.pause)
+            }
+            (this.label + " done").println()
+        }
+    }
+
+    class Main {
+        import Am.Lang
+        import Am.Collections
+        import Am.Util
+        import Am.IO
+        import Am.Threading
+
+        // Recursion deep enough to need more than focOS's 8 KiB default
+        // stack. The string keeps a real frame per level: it is released
+        // after the inner call, so the compiler cannot turn this into a loop.
+        static fun depth(n: Int): Int {
+            if (n == 0) {
+                return 0
+            }
+            var s = "level " + n.toString()
+            return Main.depth(n - 1) + s.length() - s.length() + 1
+        }
+
+        static fun main() {
+            "Hello from AmLang on focOS".println()
+            ("main depth " + Main.depth(600).toString()).println()
+            var list = new List<String>()
+            for (i = 1 to 3) {
+                list.add("item " + i.toString())
+            }
+            each(list, s) {
+                s.println()
+            }
+            var map = new HashMap<String, Int>()
+            map.set("one", 1)
+            map.set("two", 2)
+            ("map two = " + map.get("two").toString()).println()
+
+            // Doubles: arithmetic, text and back, maths.
+            var x: Double = 1.5D
+            ("1.5 * 2 = " + (x * 2.0D).toString()).println()
+            ("1/3 = " + (1.0D / 3.0D).toString()).println()
+            ("parse 2.75e3 = " + Double.parse("2.75e3").toString()).println()
+            ("sin(pi/6) = " + Math.sin(3.141592653589793D / 6.0D).toString()).println()
+            ("atan2(1,1)*4 = " + (Math.atan2(1.0D, 1.0D) * 4.0D).toString()).println()
+            var big: Long = 1234567890123L
+            ("long / 7 = " + (big / 7L).toString()).println()
+
+            // A file on RAM:, written and read back.
+            var path = "RAM:amlang.txt"
+            var out = new FileStream(new File(path), FileAccess.writeOnly)
+            var writer = new TextStream(new BinaryStream(out))
+            writer.writeString("written on focOS")
+            out.close()
+            var stream = new FileStream(new File(path), FileAccess.readOnly)
+            var reader = new TextStream(stream)
+            ("read back: " + reader.readString()).println()
+            stream.close()
+            ("size " + new File(path).getSize().toString()).println()
+
+            // Two threads at once, then joined.
+            var a = new Thread(new Worker("A", 3, 100L, 600))
+            var b = new Thread(new Worker("B", 3, 150L, 1500))
+            b.stackSize = 128 * 1024
+            a.start()
+            b.start()
+            a.join()
+            b.join()
+            "done".println()
+        }
+    }
+}

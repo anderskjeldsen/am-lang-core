@@ -1,0 +1,33 @@
+id: "focos-hello"
+version: "1.0.0"
+type: "application"
+dependencies:
+  - id: am-lang-core
+    type: local
+    path: ../..
+    features: ["floatingPoint"]
+platforms:
+  - id: libc
+    abstract: true
+  - id: focos
+    abstract: true
+    extends: libc
+  - id: focos-m68k
+    extends: focos
+    gccCommand: "true"
+  - id: focos-arm64
+    extends: focos
+    gccCommand: gcc -Os
+buildTargets:
+  - id: focos-m68k
+    platform: focos-m68k
+    treeShake: true
+    features: ["floatingPoint"]
+    commands: ["true"]
+  - id: focos-arm64
+    platform: focos-arm64
+    treeShake: true
+    features: ["floatingPoint"]
+    dockerBuild:
+      image: focos-arm64-builder:trixie
+      buildPath: /host

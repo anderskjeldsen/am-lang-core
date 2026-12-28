@@ -53,6 +53,13 @@ platforms:
     additionalLinkerFlags:
       - -noixemul
 
+  # focOS on a 68k. The C library is that of the focOS SDK.
+  - id: focos
+    abstract: true
+    extends: libc
+  - id: focos-m68k
+    extends: focos
+    gccCommand: "true"
   - id: linux-x64
     extends: libc
     gccCommand: gcc -O3

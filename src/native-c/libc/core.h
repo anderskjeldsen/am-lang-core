@@ -594,7 +594,7 @@ struct _aisolate {
 // too: its threads get no thread-local storage of their own (every thread
 // shares r2's TLS block), so a __thread isolate pointer is one value for all
 // threads and an object made on a worker gets unlinked from main's list.
-#if defined(__AROS__) || defined(AM_PLATFORM_NINTENDO_PPC) || defined(AM_PLATFORM_XENON) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9)
+#if defined(__AROS__) || defined(AM_PLATFORM_NINTENDO_PPC) || defined(AM_PLATFORM_XENON) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9) || defined(AM_PLATFORM_FOCOS)
 aisolate * __amlc_isolate_current(void);
 #define __amlc_isolate() (__amlc_isolate_current())
 #elif defined(__WARPOS__)
@@ -1006,6 +1006,7 @@ __AMLC_ALWAYS_INLINE aobject * __create_array(unsigned int const size, unsigned 
 __AMLC_ALWAYS_INLINE aobject * __create_array_site(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype, void * const site_class, unsigned int const line_kind) {
     return __create_array_impl(size, item_size, array_class, ctype, site_class, line_kind);
 }
+aobject * __create_string_bytes(const char *str, size_t len, aclass *string_class);
 aobject * __create_exception(aobject * const message);
 void clear_allocated_objects();
 void print_allocated_objects();
