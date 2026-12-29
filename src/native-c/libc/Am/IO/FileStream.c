@@ -105,7 +105,8 @@ struct _file_holder {
 };
 
 #ifdef AM_PLATFORM_FOCOS
-#include <focos.h>
+#include <focos/libc.h>
+#include <focos/exec.h>
 /* Explicit completion for a transactional disk upload. The ordinary
    FileStream.close() API is noThrow and cannot signal a failed commit. */
 int am_focos_finish_upload(aobject *stream, bool commit)
@@ -115,7 +116,7 @@ int am_focos_finish_upload(aobject *stream, bool commit)
     FILE *file = holder->file;
     holder->file = NULL;
     int failed = ferror(file);
-    if (!commit || failed) am_focos_abort_write(fileno(file));
+    if (!commit || failed) focos_abort_write(fileno(file));
     int rc = fclose(file);
     return failed || rc;
 }

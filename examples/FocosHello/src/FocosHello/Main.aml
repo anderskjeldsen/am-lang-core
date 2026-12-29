@@ -72,7 +72,7 @@ namespace FocosHello {
             // Two threads at once, then joined.
             var a = new Thread(new Worker("A", 3, 100L, 600))
             var b = new Thread(new Worker("B", 3, 150L, 1500))
-            b.stackSize = 128 * 1024
+            b.stackSize = 640 * 1024   // 1500 levels of about 250 bytes, with room to spare
             a.start()
             b.start()
             a.join()

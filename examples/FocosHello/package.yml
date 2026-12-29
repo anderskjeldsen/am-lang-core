@@ -14,20 +14,10 @@ platforms:
     extends: libc
   - id: focos-m68k
     extends: focos
-    gccCommand: "true"
-  - id: focos-arm64
-    extends: focos
-    gccCommand: gcc -Os
+    gccCommand: am-cc --target focos-68k
+    linkerCommand: am-ld --focos -lfocosc -lfocos
 buildTargets:
   - id: focos-m68k
     platform: focos-m68k
     treeShake: true
     features: ["floatingPoint"]
-    commands: ["true"]
-  - id: focos-arm64
-    platform: focos-arm64
-    treeShake: true
-    features: ["floatingPoint"]
-    dockerBuild:
-      image: focos-arm64-builder:trixie
-      buildPath: /host

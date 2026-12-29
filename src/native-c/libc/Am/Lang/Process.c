@@ -14,7 +14,8 @@
 #include <unistd.h>
 #include <libc/core_inline_functions.h>
 #ifdef AM_PLATFORM_FOCOS
-#include <focos.h>
+#include <focos/libc.h>
+#include <focos/exec.h>
 static function_result focos_output(aobject *command, aobject *directory)
 {
     function_result r = { .has_return_value = true };
@@ -22,7 +23,7 @@ static function_result focos_output(aobject *command, aobject *directory)
     string_holder *dir = directory ? __unwrap(directory)->object_properties.class_object_properties.object_data.value.custom_value : NULL;
     size_t length;
     int code;
-    char *output = am_focos_capture(cmd->string_value, dir ? dir->string_value : NULL, &code, &length);
+    char *output = focos_capture(cmd->string_value, dir ? dir->string_value : NULL, &code, &length);
     if (!output) __throw_simple_exception("Cannot run command", __func__, &r);
     else {
         r.return_value.value.object_value = __create_string_bytes(output, length, &Am_Lang_String);

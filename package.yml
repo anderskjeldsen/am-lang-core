@@ -53,13 +53,23 @@ platforms:
     additionalLinkerFlags:
       - -noixemul
 
-  # focOS on a 68k. The C library is that of the focOS SDK.
+  # focOS. The C library is that of the focOS SDK. FOCOS_C_INCLUDE_PATH and
+  # FOCOS_LIBRARY_PATH tell am-cc and am-ld where the SDK is (the toolchain's
+  # env.sh sets them).
   - id: focos
     abstract: true
     extends: libc
+    additionalCSources:
+      - inputFilename: focos.c
+        outputFilename: focos.o
+    gccAdditionalOptions:
+      - -DAM_PLATFORM_FOCOS
+      - -DPATH_MAX=96
+      - -DAM_NO_SYMLINKS
   - id: focos-m68k
     extends: focos
-    gccCommand: "true"
+    gccCommand: am-cc --target focos-68k
+    linkerCommand: am-ld --focos -lfocosc -lfocos
   - id: linux-x64
     extends: libc
     gccCommand: gcc -O3

@@ -287,6 +287,11 @@ function_result Am_Threading_Thread_start_0(aobject * const this)
 #else
     pthread_attr_t attr;
     int rc = pthread_attr_init(&attr);
+#ifdef AM_PLATFORM_FOCOS
+    // focOS: the C library gives a thread 64 KB, far short of AmLang's call
+    // depth. The memory is taken in full, so not more than is needed.
+    if (requested_stack <= 0) requested_stack = 512 * 1024;
+#endif
     if (rc == 0) {
         if (requested_stack > 0) {
             long page = sysconf(_SC_PAGESIZE);
