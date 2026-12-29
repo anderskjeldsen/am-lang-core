@@ -5,6 +5,14 @@ with the compiler and carries the same version; changes that need a compiler
 change are also in the compiler's `docs/releases/CHANGELOG.md`. Redmine numbers
 are issues in the private tracker.
 
+## [0.20.0] - Unreleased
+
+Changes since v0.19.0.
+
+### Added
+
+- **focOS on m68k: the `focos-m68k` platform and build target.** (2026-12-29). Programs are built with am-cc and am-ld and the focOS SDK, in one step. focOS does not check stacks, so a program gets 1 MB (`-DAM_FOCOS_STACK=<bytes>` changes it) and a thread 512 KB unless it asks for a size. `examples/FocosHello` shows a program with threads.
+
 ## [0.19.0] - 2026-12-27
 
 Changes since v0.18.0.
