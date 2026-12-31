@@ -104,6 +104,23 @@ struct _file_holder {
 	FILE *file;
 };
 
+#ifdef AM_PLATFORM_FOCOS
+#include <focos.h>
+/* Explicit completion for a transactional disk upload. The ordinary
+   FileStream.close() API is noThrow and cannot signal a failed commit. */
+int am_focos_finish_upload(aobject *stream, bool commit)
+{
+    file_holder *holder = __unwrap(stream)->object_properties.class_object_properties.object_data.value.custom_value;
+    if (!holder || !holder->file) return -1;
+    FILE *file = holder->file;
+    holder->file = NULL;
+    int failed = ferror(file);
+    if (!commit || failed) am_focos_abort_write(fileno(file));
+    int rc = fclose(file);
+    return failed || rc;
+}
+#endif
+
 char * const get_file_access_mode(aobject * const this) {
 	// Get the FileAccess enum from the FileStream's access property (index 1, file is index 0)
 	property access_prop = this->object_properties.class_object_properties.properties[Am_IO_FileStream_P_access];
@@ -275,8 +292,13 @@ function_result Am_IO_FileStream_write_0(aobject * const this, aobject * buffer,
 
 	array_holder *a_holder = (array_holder *) ((char *) buffer + sizeof(aobject)); 
 	// buffer->object_properties.class_object_properties.object_data.value.custom_value;
+#ifdef AM_PLATFORM_FOCOS
+	if (fwrite(a_holder->array_data + offset, 1, length, holder->file) != length || fflush(holder->file))
+		__throw_simple_exception_copy("Cannot write file", __func__, &__result);
+#else
 	fwrite(a_holder->array_data + offset, 1, length, holder->file);
 	fflush(holder->file);
+#endif
 
 __exit: ;
 	return __result;

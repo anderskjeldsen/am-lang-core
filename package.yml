@@ -412,6 +412,146 @@ platforms:
       - ws2_32
     additionalLinkerFlags:
       - -static
+  # focOS (../amiga-inspired-os), the Amiga-inspired OS with its own
+  # Exec kernel. It has no C library, so the focos base brings one: the
+  # headers here and focos_libc.c on top of the focOS SDK (Exec memory and
+  # tasks, DOS files and standard streams). Per-CPU platforms add only their
+  # toolchain. A program links into one ELF relocatable object, a focOS
+  # command module, that imports nothing but the Exec calls the loader allows.
+  - id: focos
+    abstract: true
+    extends: libc
+    additionalHeaders:
+      - focos.h
+      - focos_compat.h
+      - ctype.h
+      - dirent.h
+      - errno.h
+      - fcntl.h
+      - limits.h
+      - malloc.h
+      - math.h
+      - pthread.h
+      - setjmp.h
+      - signal.h
+      - stdio.h
+      - stdlib.h
+      - string.h
+      - strings.h
+      - time.h
+      - unistd.h
+      - sys/stat.h
+      - sys/file.h
+      - sys/time.h
+      - sys/types.h
+      - sys/wait.h
+      # Empty. The maths is in focos_libc.c, and floatingPoint asks for -lm.
+      - libm.a
+      - lb1sf68.S
+      - fpgnulib.c
+      - focos_merge.ld
+      - focos_link.sh
+      - focos_slim.pl
+    additionalCSources:
+      - inputFilename: focos_libc.c
+        outputFilename: focos_libc.o
+      # libgcc's soft float, built without PIC (see focos_sf_double.S).
+      - inputFilename: focos_sf_double.S
+        outputFilename: focos_sf_double.o
+      - inputFilename: focos_sf_float.S
+        outputFilename: focos_sf_float.o
+      - inputFilename: focos_fp.c
+        outputFilename: focos_fp.o
+      - inputFilename: focos_libgcc.c
+        outputFilename: focos_libgcc.o
+  # The 68020 and up. Soft float, since tasks do not save FPU registers.
+  # The program links into one relocatable object, a command module for C:
+  # or any other directory. No libgcc: see focos_sf_double.S.
+  - id: focos-m68k
+    extends: focos
+    gccCommand: m68k-linux-gnu-gcc -m68020 -Os
+    gccAdditionalOptions:
+      # Ours come first; the build images have no C library, so the rest
+      # are the compiler's own (stddef.h, stdarg.h, stdint.h ...).
+      - -Iadditional/am-lang-core/focos
+      - -includefocos_compat.h
+      - -ffreestanding
+      - -fno-builtin
+      # A Linux compiler, so keep the natives off their Linux paths.
+      - -U__linux__
+      - -U__linux
+      - -U__gnu_linux__
+      - -Ulinux
+      - -U__unix__
+      - -U__unix
+      - -Uunix
+      - -DAM_PLATFORM_FOCOS
+      - -DAM_NO_SYMLINKS
+      - -fwrapv
+      - -fno-common
+      - -fno-pic
+      - -msoft-float
+      # Every function and variable in a section of its own, so that the link
+      # (focos_merge.ld, --gc-sections) leaves out what no one uses.
+      - -ffunction-sections
+      - -fdata-sections
+      - -fno-unwind-tables
+      - -fno-ident
+    additionalLinkerFlags:
+      - -nostdlib
+      - -r
+      - -Wl,--gc-sections
+      - -Wl,-e,am_focos_program
+      - -Wl,-T,additional/am-lang-core/focos/focos_merge.ld
+      # Every step of the link runs under focos_link.sh, which makes the
+      # module smaller when ld has written it (focos_slim.pl).
+      - -wrapper
+      - sh,additional/am-lang-core/focos/focos_link.sh
+      - -Ladditional/am-lang-core/focos
+  - id: focos-arm64
+    extends: focos
+    gccCommand: gcc -Os
+    gccAdditionalOptions:
+      # Ours come first; the build images have no C library, so the rest
+      # are the compiler's own (stddef.h, stdarg.h, stdint.h ...).
+      - -Iadditional/am-lang-core/focos
+      - -includefocos_compat.h
+      - -ffreestanding
+      - -fno-builtin
+      # A Linux compiler, so keep the natives off their Linux paths.
+      - -U__linux__
+      - -U__linux
+      - -U__gnu_linux__
+      - -Ulinux
+      - -U__unix__
+      - -U__unix
+      - -Uunix
+      - -DAM_PLATFORM_FOCOS
+      - -DAM_NO_SYMLINKS
+      - -fwrapv
+      - -fno-common
+      - -fno-pic
+      - -mno-outline-atomics
+      - -fno-asynchronous-unwind-tables
+      - -fno-stack-protector
+      - -fsigned-char
+      # Every function and variable in a section of its own, so that the link
+      # (focos_merge.ld, --gc-sections) leaves out what no one uses.
+      - -ffunction-sections
+      - -fdata-sections
+      - -fno-unwind-tables
+      - -fno-ident
+    additionalLinkerFlags:
+      - -nostdlib
+      - -r
+      - -Wl,--gc-sections
+      - -Wl,-e,am_focos_program
+      - -Wl,-T,additional/am-lang-core/focos/focos_merge.ld
+      # Every step of the link runs under focos_link.sh, which makes the
+      # module smaller when ld has written it (focos_slim.pl).
+      - -wrapper
+      - sh,additional/am-lang-core/focos/focos_link.sh
+      - -Ladditional/am-lang-core/focos
   # 32-bit Windows XP+ and ReactOS: the windows-x64 sources, built with
   # Debian's i686 mingw-w64 (tools/mingw-msvcrt), which links the old
   # msvcrt.dll every Windows since 95 ships -- Homebrew's mingw-w64 targets
@@ -513,6 +653,12 @@ buildTargets:
   # No floatingPoint: Double, Float and Math are left out of the build and the
   # value union loses its double/float members, so the generated C needs no
   # soft-float helpers at all. For a stock 68000 with no coprocessor.
+  - id: amigaos-wos_docker
+    platform: amigaos-wos
+    features: ["floatingPoint"]
+    dockerBuild:
+      image: warpos-dev:latest
+      buildPath: /host
   - id: amigaos-nofloat
     platform: amigaos
     features: []
@@ -522,6 +668,20 @@ buildTargets:
     dockerBuild:
       image: amiga-gcc:13
       buildPath: /host
+  # Generates the C and builds a focOS command module in the image of
+  # tools/focos/Dockerfile (docker build -t focos-m68k-builder:trixie tools/focos).
+  - id: focos-m68k
+    platform: focos-m68k
+    features: ["floatingPoint"]
+    dockerBuild:
+      image: focos-m68k-builder:trixie
+      buildPath: /host
+  - id: focos-arm64
+    platform: focos-arm64
+    features: ["floatingPoint"]
+    dockerBuild:
+      image: focos-arm64-builder:trixie
+      buildPath: /host
   - id: macos
     platform: macos
     features: ["floatingPoint"]
@@ -530,8 +690,6 @@ buildTargets:
   - id: macos-arm
     platform: macos-arm
     features: ["floatingPoint"]
-    commands:
-      - make -f macos-arm.makefile
   - id: linux-x64
     platform: linux-x64
     features: ["floatingPoint"]

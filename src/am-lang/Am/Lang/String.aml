@@ -343,6 +343,37 @@ namespace Am.Lang
         }
 
         /**
+         * Replaces every occurrence of a substring, scanning left to right; a replacement is not
+         * searched again, so replacing "a" with "aa" terminates. An empty target returns the
+         * string unchanged.
+         * @param target The substring to look for
+         * @param replacement What to put in its place
+         * @return A new string with every occurrence replaced
+         */
+        fun replace(target: String, replacement: String): String {
+            var targetLen = target.getLength()
+            if (targetLen == 0) {
+                return this
+            }
+            var at = this.indexOf(target)
+            if (at < 0) {
+                return this
+            }
+            var sb = new StringBuilder()
+            var from = 0
+            while (at >= 0) {
+                if (at > from) {
+                    sb.add(this.substring(from.toUInt(), (at - from).toUInt()))
+                }
+                sb.add(replacement)
+                from = at + targetLen
+                at = this.indexOfAfter(target, from)
+            }
+            sb.add(this.substringToEnd(from.toUInt()))
+            return sb.toString()
+        }
+
+        /**
          * Writes the string followed by a newline to standard output. This is the idiomatic way to
          * print in AmLang: call it on the string itself, as in "hello".println().
          */

@@ -1789,7 +1789,10 @@ aobject * __create_string_constant(char const * const str, aclass * const string
 }
 
 aobject * __create_string(char const * const str, aclass * const string_class) {
-    size_t len = strlen(str);
+    return __create_string_bytes(str, strlen(str), string_class);
+}
+
+aobject * __create_string_bytes(const char *str, size_t len, aclass *string_class) {
     aobject * str_obj = __allocate_object_with_extra_size(string_class, sizeof(string_holder) + len + 1);
     // See __create_string_constant above for the NULL propagation
     // contract — same reasoning applies. Callers are responsible for
@@ -1799,7 +1802,8 @@ aobject * __create_string(char const * const str, aclass * const string_class) {
     string_holder * const holder = (string_holder *) ((char *) str_obj + sizeof(aobject));
     str_obj->object_properties.class_object_properties.object_data.value.custom_value = holder;
     char * const newStr = (char * const) (holder + 1);
-    strcpy(newStr, str);
+    memcpy(newStr, str, len);
+    newStr[len] = 0;
     unsigned int units = 0;
     unsigned int hash = __string_hash_and_units(str, (unsigned int) len, &units);
     holder->is_string_constant = false;
@@ -2488,7 +2492,8 @@ static void __amlc_bind_isolate(aisolate * const iso) {
 static aisolate * volatile __amlc_iso_by_hwthread[AM_XENON_HW_THREADS];
 aisolate * __amlc_isolate_current(void) { return __amlc_iso_by_hwthread[am_xenon_thread_id()]; }
 static void __amlc_bind_isolate(aisolate * const iso) { __amlc_iso_by_hwthread[am_xenon_thread_id()] = iso; }
-#elif defined(__AROS__) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9)
+#elif defined(__AROS__) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9) || defined(AM_PLATFORM_FOCOS)
+// (focOS: the focos pthread shim keys data by Exec task.)
 // (Classic Mac OS: the macos9-ppc pthread shim keys data by Thread Manager thread.)
 // (PS3: PSL1GHT's pthread keys, rather than relying on __thread on lv2.)
 static pthread_key_t  __amlc_iso_key;
@@ -2805,7 +2810,14 @@ void __amlc_require_stack(unsigned long required) {
 static unsigned int __amlc_thread_stack_size(void) {
 #if defined(AMLC_AMIGA_FAMILY)
     unsigned long have = __amlc_stack_size();
+    unsigned long creator = have;
     if (have < AMLC_MIN_THREAD_STACK) have = AMLC_MIN_THREAD_STACK;
+    // Diagnostics: AMLC_TRACE_STACK set -> print the creating task's stack
+    // and what the new thread gets.
+    if (getenv("AMLC_TRACE_STACK") != NULL) {
+        printf("[stack] creator task %p has %lu bytes, new thread gets %lu\n", (void *) FindTask(NULL), creator, have);
+        fflush(stdout);
+    }
     return (unsigned int) have;
 #else
     return 4000 * 1024;
