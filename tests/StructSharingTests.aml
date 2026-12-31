@@ -17,6 +17,11 @@ namespace Tests {
             y += o.x
         }
         fun reset() { SshSetter.setX(&this, 8) }
+        fun resetAfter(change: () => void): Int {
+            change()
+            SshSetter.setX(&this, 8)
+            return x
+        }
         fun keepThis(): Int {
             var c = this
             c.x = 100
@@ -133,6 +138,17 @@ namespace Tests {
             }
             Assert.assertEquals(11, keep.x)
             Assert.assertEquals(0, keep.y)
+        }
+
+        // The method's struct is in an array that is replaced while it runs: the
+        // array lives until the method is done.
+        test aMethodOutlivesTheArrayItsStructIsIn() {
+            var h = new SshHolder()
+            var r = h.arr[1].resetAfter(() => { h.arr = new SshPt[2] })
+            Assert.assertEquals(8, r)
+            Assert.assertEquals(0, h.arr[1].x)
+            Assert.assertEquals(8, h.arr[1].resetAfter(() => { }))
+            Assert.assertEquals(8, h.arr[1].x)
         }
 
         test aLiteralMakesANewStruct() {
