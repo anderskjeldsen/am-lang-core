@@ -40,8 +40,9 @@ namespace Tests {
         }
 
         fun change(target: R4Leaf, amount: Int): Int {
-            target.x += amount
-            return target.x
+            var own = target
+            own.x += amount
+            return own.x
         }
 
         fun syncSafeNav(): Int {

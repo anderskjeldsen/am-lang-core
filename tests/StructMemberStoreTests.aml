@@ -115,14 +115,14 @@ namespace Tests {
             return p.x + p.y
         }
 
-        static fun clobber(p: SmsPoint): Int {
+        static fun clobber(p: &SmsPoint): Int {
             p.x = 99
             p.x += 1
             p.x++
             return p.x
         }
 
-        static fun reassign(p: SmsPoint): Int {
+        static fun reassign(p: &SmsPoint): Int {
             var other: SmsPoint
             other.x = 3
             p = other
@@ -130,14 +130,13 @@ namespace Tests {
             return other.x * 10 + p.x
         }
 
-        // A struct parameter is the caller's struct (#886).
         static fun readOnly(p: SmsPoint): Int {
             return p.x * 10 + p.y
         }
 
         // Passed on: clobber changes the caller's struct.
-        static fun passOn(p: SmsPoint): Int {
-            var r = SmsHolder.clobber(p)
+        static fun passOn(p: &SmsPoint): Int {
+            var r = SmsHolder.clobber(&p)
             return r + p.x
         }
 
@@ -148,7 +147,7 @@ namespace Tests {
             h.arr[0] = p
         }
 
-        static fun bump(p: SmsPoint): SmsPoint {
+        static fun bump(p: &SmsPoint): SmsPoint {
             p.x += 100
             return p
         }
@@ -287,21 +286,20 @@ namespace Tests {
             Assert.assertEquals(8, lq.p.x)
         }
 
-        // #886 (undoes #531's copies): a struct local shares the local or
-        // parameter it is assigned; a field, static or array element read is a
-        // copy, and so is a store into one.
-        test localsShareAndStoresCopy() {
+        // #1445: every struct assignment copies, from and to a local, a field, a
+        // static or an array element.
+        test localsAndStoresCopy() {
             var a: SmsPoint
             a.x = 1
             var b: SmsPoint = a
             b.x = 2
-            Assert.assertEquals(2, a.x)
+            Assert.assertEquals(1, a.x)
             Assert.assertEquals(2, b.x)
             var c: SmsPoint
             c = a
             c.x += 3
-            Assert.assertEquals(5, a.x)
-            Assert.assertEquals(5, c.x)
+            Assert.assertEquals(1, a.x)
+            Assert.assertEquals(4, c.x)
             var o = new SmsHolder()
             o.ipt.x = 20
             var f: SmsPoint = o.ipt
@@ -325,7 +323,7 @@ namespace Tests {
             Assert.assertEquals(70, np.x)
             o.arr[1] = a
             a.x = 9
-            Assert.assertEquals(5, o.arr[1].x)
+            Assert.assertEquals(1, o.arr[1].x)
             o.ipt = a
             a.x = 10
             Assert.assertEquals(9, o.ipt.x)
@@ -343,7 +341,6 @@ namespace Tests {
             var i = 0
             while (i < 3) {
                 var t: SmsPoint = { x: i, y: i * 10 }
-                // last is declared outside the loop body: a copy
                 last = t
                 t.x = 100
                 i++
@@ -352,8 +349,6 @@ namespace Tests {
             Assert.assertEquals(20, last.y)
         }
 
-        // A store into a local declared outside the block copies, so it keeps
-        // the value after the block.
         test anOuterLocalGetsACopyOfAnInnerOne() {
             var outer: SmsPoint
             if (outer.x == 0) {
@@ -367,25 +362,25 @@ namespace Tests {
             Assert.assertEquals(1, filler.x)
         }
 
-        test structParametersAreTheCallers() {
+        test referenceParametersAreTheCallers() {
             var o = new SmsHolder()
             o.ipt.x = 20
-            // a field argument is read out of its box: a copy
-            Assert.assertEquals(101, SmsHolder.clobber(o.ipt))
+            var own = o.ipt
+            Assert.assertEquals(101, SmsHolder.clobber(&own))
             Assert.assertEquals(20, o.ipt.x)
             var lp: SmsPoint
             lp.x = 20
-            Assert.assertEquals(101, SmsHolder.clobber(lp))
+            Assert.assertEquals(101, SmsHolder.clobber(&lp))
             Assert.assertEquals(101, lp.x)
-            // `p = other` points p at other; lp is left alone
-            Assert.assertEquals(44, SmsHolder.reassign(lp))
-            Assert.assertEquals(101, lp.x)
-            var r = SmsHolder.bump(lp)
-            Assert.assertEquals(201, r.x)
-            Assert.assertEquals(201, lp.x)
+            // `p = other` copies other into lp; other itself is left alone
+            Assert.assertEquals(34, SmsHolder.reassign(&lp))
+            Assert.assertEquals(4, lp.x)
+            var r = SmsHolder.bump(&lp)
+            Assert.assertEquals(104, r.x)
+            Assert.assertEquals(104, lp.x)
             // a returned struct is a copy
             r.x = 0
-            Assert.assertEquals(201, lp.x)
+            Assert.assertEquals(104, lp.x)
         }
 
         test structParametersPassedOnAndStored() {
@@ -393,7 +388,7 @@ namespace Tests {
             lp.x = 3
             lp.y = 4
             Assert.assertEquals(34, SmsHolder.readOnly(lp))
-            Assert.assertEquals(202, SmsHolder.passOn(lp))
+            Assert.assertEquals(202, SmsHolder.passOn(&lp))
             Assert.assertEquals(101, lp.x)
             var h = new SmsHolder()
             SmsHolder.keep(lp, h)

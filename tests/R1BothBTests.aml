@@ -214,16 +214,18 @@ namespace Tests {
         // No suspension inside: the parameter still arrives and the result
         // still comes back.
         suspend fun quick(a: R1dPt): R1dPt {
-            a.y = a.y * 2
-            return a
+            var own = a
+            own.y = own.y * 2
+            return own
         }
 
         suspend fun bump(a: R1dPt): R1dPt {
+            var own = a
             R1BothBSuspendStructTests.park()
-            a.x = a.x + 10
+            own.x = own.x + 10
             R1BothBSuspendStructTests.park()
-            a.y = a.y + 20
-            return a
+            own.y = own.y + 20
+            return own
         }
 
         suspend fun sum(a: R1dPt, n: Int, b: R1dPt): Int {

@@ -68,8 +68,9 @@ namespace Tests {
         }
 
         static fun bump(p: GsbPt): GsbPt {
-            p.x = p.x + 100
-            return p
+            var own = p
+            own.x = own.x + 100
+            return own
         }
     }
 

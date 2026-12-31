@@ -133,7 +133,7 @@ namespace Tests {
             return "<" + a.toString() + ">"
         }
 
-        inline fun clobber(p: InlinePoint): Int {
+        inline fun clobber(p: &InlinePoint): Int {
             p.x = 99
             p.x += 1
             return p.x
@@ -259,8 +259,8 @@ namespace Tests {
             var h = new InlineExprHelper()
             var p: InlinePoint
             p.x = 1
-            Assert.assertEquals("x100", "x" + h.clobber(p).toString())
-            // an inline function's struct parameter is the caller's too (#886)
+            Assert.assertEquals("x100", "x" + h.clobber(&p).toString())
+            // an inline function's `&` parameter is the caller's too (#1445)
             Assert.assertEquals(100, p.x)
             Assert.assertEquals(18, h.twice(h.twice(2)) + h.twice(3))
             Assert.assertEquals(3, h.calls)

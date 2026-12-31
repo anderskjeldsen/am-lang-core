@@ -70,7 +70,7 @@ namespace Tests {
             return a
         }
 
-        static fun withPt<T>(a: T, p: GfsPt): Int {
+        static fun withPt<T>(a: T, p: &GfsPt): Int {
             p.x = 1000
             return p.x
         }
@@ -128,15 +128,15 @@ namespace Tests {
             Assert.assertEquals(4, o.b)
         }
 
-        // #886: a struct parameter is the caller's struct; `a = b` points a at b.
-        test calleeChangesTheCallersStruct() {
+        // #1445: `a = b` changes the function's copy, `p: &GfsPt` the caller's struct.
+        test calleeChangesTheCallersStructThroughAReference() {
             var p: GfsPt = { x: 1, y: 2 }
             var r: GfsPt = { x: 50, y: 60 }
             var rr = GfsFns.reassign(p, r)
             Assert.assertEquals(50, rr.x)
             Assert.assertEquals(1, p.x)
             Assert.assertEquals(50, r.x)
-            Assert.assertEquals(1000, GfsFns.withPt(3, p))
+            Assert.assertEquals(1000, GfsFns.withPt(3, &p))
             Assert.assertEquals(1000, p.x)
         }
 

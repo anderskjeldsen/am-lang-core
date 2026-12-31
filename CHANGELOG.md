@@ -9,6 +9,8 @@ are issues in the private tracker.
 
 Changes since v0.19.0.
 
+Needs compiler V1 0.20.0 or V2 2.4.0. Structs are copied by assignments and calls, and a function changes the caller's struct through `p: &Point`, called `f(&a)` (Redmine #1445); `StructSharingTests` has the rules.
+
 ### Added
 
 - **focOS on m68k: the `focos-m68k` platform and build target.** (2026-12-29). Programs are built with am-cc and am-ld and the focOS SDK, in one step. focOS does not check stacks, so a program gets 1 MB (`-DAM_FOCOS_STACK=<bytes>` changes it) and a thread 512 KB unless it asks for a size. `examples/FocosHello` shows a program with threads.

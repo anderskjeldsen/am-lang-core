@@ -23,7 +23,6 @@ namespace Tests {
         fun sum(): Int { return x + this.y }
         fun twice(): Int { return sum() * 2 }
         fun copy(): SmtPoint { return this }
-        // `var r = this` would share `this` (#886): a literal makes a new one.
         fun moved(dx: Int): SmtPoint {
             var r: SmtPoint = { x: x, y: y }
             r.x += dx
@@ -76,9 +75,9 @@ namespace Tests {
             spt.bump()
         }
 
-        // A struct parameter is the caller's struct (#886; #531 copied it
-        // on entry), so a method call on it changes the caller's.
-        static fun onParam(p: SmtPoint): Int {
+        // `p: &SmtPoint` is the caller's struct (#1445), so a method call on
+        // it changes the caller's.
+        static fun onParam(p: &SmtPoint): Int {
             p.setX(99)
             return p.x
         }
@@ -234,22 +233,19 @@ namespace Tests {
             var a: SmtPoint
             a.x = 1
             a.y = 2
-            Assert.assertEquals(99, SmtHolder.onParam(a))
+            Assert.assertEquals(99, SmtHolder.onParam(&a))
             Assert.assertEquals(99, a.x)
             Assert.assertEquals(202, SmtHolder.readParam(a))
         }
 
-        // #886: `var b = a` shares a; a field read (`h.ipt`) is a copy.
-        test aLocalSharesButAFieldReadIsACopy() {
+        // #1445: `var b = a` copies a, and so does a field read (`h.ipt`).
+        test aLocalAndAFieldReadAreCopies() {
             var a: SmtPoint
             a.setX(1)
             var b = a
             b.setX(2)
-            Assert.assertEquals(2, a.x)
+            Assert.assertEquals(1, a.x)
             Assert.assertEquals(2, b.x)
-            var lit: SmtPoint = { x: a.x, y: a.y }
-            lit.setX(3)
-            Assert.assertEquals(2, a.x)
             var h = new SmtHolder()
             h.ipt.setX(5)
             var c = h.ipt
