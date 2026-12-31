@@ -1,0 +1,42 @@
+namespace Tests {
+    // Redmine #1405: a string's hash is over all of its bytes. It stopped at
+    // the first NUL, so every key that starts with one shared a bucket.
+    class StringHashNulTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        private fun fromBytes(first: UByte, second: UByte): String {
+            var sb = new StringBuilder()
+            sb.addChar(0US)
+            sb.addChar(first.toUShort())
+            sb.addChar(second.toUShort())
+            return sb.toString()
+        }
+
+        test keysAfterANulHaveTheirOwnHash() {
+            var hashes = new HashMap<String, Int>()
+            var different = new HashSet<Int>()
+            var i = 0
+            while (i < 200) {
+                var key = this.fromBytes((65 + i / 20).toUByte(), (65 + i % 20).toUByte())
+                hashes.set(key, i)
+                different.add(key.hash() as Int)
+                i++
+            }
+            Assert.assertEquals(200, hashes.getSize())
+            Assert.assertTrue(different.getSize() > 190)
+            Assert.assertEquals(45, hashes.get(this.fromBytes(67UB, 70UB)))
+        }
+
+        test aJoinHashesLikeTheSameTextBuiltAtOnce() {
+            var whole = this.fromBytes(66UB, 67UB)
+            var left = whole.substring(0UI, 2UI)
+            var right = whole.substringToEnd(2UI)
+            Assert.assertTrue((left + right).hash() == whole.hash())
+            Assert.assertEquals(whole, left + right)
+            Assert.assertTrue(("ab" + "cd").hash() == "abcd".hash())
+            Assert.assertTrue(("" + "abcd").hash() == ("abcd" + "").hash())
+        }
+    }
+}

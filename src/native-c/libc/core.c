@@ -21,6 +21,7 @@
     #include <exec/types.h>
     #include <exec/execbase.h>
     #include <exec/tasks.h>
+    #include <exec/semaphores.h>
     #include <proto/exec.h>
     #include <proto/dos.h>
 #else
@@ -611,10 +612,38 @@ void __string_wide_free(string_holder * const holder) {
 // same handful of buckets (10 of 32768 used for 20k paths, 2000-long chains).
 // Both entry points below must stay bit-for-bit identical: the hash is
 // compared directly in String.equals and keys every HashMap in the runtime.
-static inline unsigned int __amlc_hash_bytes(const char * const str) {
-    unsigned int hash = 2166136261u;
+// Over the whole length, NUL bytes included: a hash that stopped at the first
+// NUL gave every key that starts with one the same bucket (#1405).
+#ifdef FEATURE_RANDOM_STRING_HASH
+// A start value of the process's own, so that nobody outside it can work out
+// keys that share a bucket. Set by the first string, which the main thread
+// makes before any other thread exists.
+static unsigned int __amlc_hash_start_value = 0;
+
+static unsigned int __amlc_hash_pick_start(void) {
+    unsigned int seed = 0;
+    FILE * const random = fopen("/dev/urandom", "rb");
+    if (random != NULL) {
+        if (fread(&seed, sizeof seed, 1, random) != 1) seed = 0;
+        fclose(random);
+    }
+    seed ^= (unsigned int) time(NULL) * 2654435761u;
+    seed ^= (unsigned int) clock();
+    seed ^= (unsigned int) (size_t) &seed;
+    seed ^= 2166136261u;
+    __amlc_hash_start_value = seed != 0 ? seed : 2166136261u;
+    return __amlc_hash_start_value;
+}
+#define AMLC_HASH_START (__amlc_hash_start_value != 0 ? __amlc_hash_start_value : __amlc_hash_pick_start())
+#else
+#define AMLC_HASH_START 2166136261u
+#endif
+
+static inline unsigned int __amlc_hash_bytes(const char * const str, size_t const len) {
+    unsigned int hash = AMLC_HASH_START;
     const unsigned char *p = (const unsigned char *) str;
-    while (*p != 0) {
+    const unsigned char * const end = p + len;
+    while (p != end) {
         hash ^= (unsigned int) *p++;
         hash *= 16777619u;
     }
@@ -649,11 +678,12 @@ static inline unsigned int __amlc_hash_unfmix(unsigned int hash) {
     return hash;
 }
 
-// FNV-1a over bytes from `p` up to the first NUL, continuing from `state`
-// (2166136261 for a fresh string). No avalanche: __amlc_hash_fmix finishes it.
-static inline unsigned int __amlc_hash_continue(unsigned int state, const char * const p0) {
+// FNV-1a over `len` bytes, continuing from `state`. No avalanche:
+// __amlc_hash_fmix finishes it.
+static inline unsigned int __amlc_hash_continue(unsigned int state, const char * const p0, size_t const len) {
     const unsigned char *p = (const unsigned char *) p0;
-    while (*p != 0) {
+    const unsigned char * const end = p + len;
+    while (p != end) {
         state ^= (unsigned int) *p++;
         state *= 16777619u;
     }
@@ -664,7 +694,7 @@ unsigned int __string_hash_and_units(const char * const str, unsigned int const 
     if (out_units != NULL) {
         *out_units = __utf8_utf16_length(str, byte_len);
     }
-    return __amlc_hash_bytes(str);
+    return __amlc_hash_bytes(str, byte_len);
 }
 
 // Hash and unit count of left + right (byte buffers of the two operands,
@@ -673,9 +703,8 @@ unsigned int __string_hash_and_units(const char * const str, unsigned int const 
 // in a loop used to re-walk all of `s` every round -- the hashing, not the
 // copy, made such loops slow (#466). The result is bit-for-bit what
 // __string_hash_and_units(joined, ...) returns:
-//   * hash: FNV-1a stops at the first NUL. If `left` holds one, the join hashes
-//     exactly like `left`. Otherwise un-avalanche left's hash back to its FNV
-//     state and continue over `right`'s bytes.
+//   * hash: un-avalanche left's hash back to its FNV state and continue over
+//     `right`'s bytes.
 //   * units: UTF-8 is self-synchronising, so the join decodes as left then
 //     right unless right STARTS with a continuation byte (it could complete a
 //     truncated sequence at left's end); only then is the join recounted.
@@ -689,16 +718,12 @@ unsigned int __string_hash_and_units_joined(string_holder * const left, string_h
     } else {
         *out_units = __utf8_utf16_length(joined, total);
     }
-    if (left->length > 0 && memchr(left->string_value, 0, left->length) != NULL) {
-        hash = left->hash;
-    } else {
-        hash = __amlc_hash_fmix(__amlc_hash_continue(__amlc_hash_unfmix(left->hash), joined + left->length));
-    }
+    hash = __amlc_hash_fmix(__amlc_hash_continue(__amlc_hash_unfmix(left->hash), joined + left->length, right->length));
     return hash;
 }
 
 unsigned int __string_hash(const char * const str) {
-    return __amlc_hash_bytes(str);
+    return __amlc_hash_bytes(str, strlen(str));
 }
 
 // ── Slot watch (temporary debug aid) ──────────────────────────────────
@@ -2642,6 +2667,42 @@ aobject * __concatenate_strings(int count, ...) {
 // portable lifecycle, then messaging (deep copy + mailbox).
 // ===========================================================================
 
+// ---- stdout lock (see core.h) ----------------------------------------------
+#ifdef AMLC_AMIGA_FAMILY
+static struct SignalSemaphore __amlc_stdout_semaphore;
+static bool __amlc_stdout_semaphore_ready = false;
+
+void __amlc_stdout_lock(void) {
+    if (!__amlc_stdout_semaphore_ready) {
+        Forbid();
+        if (!__amlc_stdout_semaphore_ready) {
+            InitSemaphore(&__amlc_stdout_semaphore);
+            __amlc_stdout_semaphore_ready = true;
+        }
+        Permit();
+    }
+    ObtainSemaphore(&__amlc_stdout_semaphore);
+}
+
+void __amlc_stdout_unlock(void) {
+    ReleaseSemaphore(&__amlc_stdout_semaphore);
+}
+
+#ifdef TRACKOBJECTS
+#undef printf
+int __amlc_locked_printf(const char * const format, ...) {
+    va_list args;
+    __amlc_stdout_lock();
+    va_start(args, format);
+    int const written = vprintf(format, args);
+    va_end(args);
+    __amlc_stdout_unlock();
+    return written;
+}
+#define printf(...) __amlc_locked_printf(__VA_ARGS__)
+#endif
+#endif
+
 // ---- stdout hold (see core.h) ----------------------------------------------
 static int    __amlc_hold_depth = 0;
 static char  *__amlc_hold_buf = NULL;
@@ -3752,6 +3813,10 @@ static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) 
                 mem->lh_TailPred = (struct Node *) &mem->lh_Head;
                 RemTask(task);
                 removed = true;
+                // It may have been printing.
+                if (__amlc_stdout_semaphore_ready && __amlc_stdout_semaphore.ss_Owner == task) {
+                    InitSemaphore(&__amlc_stdout_semaphore);
+                }
             }
             stuck->mailbox->closed = true;
             stuck->mailbox->owner = NULL;

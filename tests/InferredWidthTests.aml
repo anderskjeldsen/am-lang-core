@@ -1,0 +1,126 @@
+namespace Tests {
+    class IwBox<T>(var v: T) { }
+
+    class IwVec(var v: Long) {
+        op - (o: IwVec): IwVec { return new IwVec(this.v - o.v) }
+    }
+
+    class IwOb(var n: Int) { }
+
+    class IwOver {
+        static fun o(x: Int): String { return "Int ${x}" }
+        static fun o(x: Byte): String { return "Byte ${x}" }
+        static fun o(x: Long): String { return "Long ${x}" }
+        static fun g<T>(x: T): T { return x }
+        fun m(x: Int): String { return "Int ${x}" }
+        fun m(x: Long): String { return "Long ${x}" }
+    }
+
+    class IwGen<T>(var t: T) {
+        fun add(gi: Int, gn: Long): String {
+            var x = gi + new IwBox<Long>(gn).v
+            return IwOver.o(x)
+        }
+    }
+
+    // Redmine #1698, #1705, #1700: a value keeps its own width and sign where
+    // its type is worked out, and `!=` on two nulls.
+    class InferredWidthTests {
+        import Am.Lang
+        import Am.Tests
+
+        var la: Long[] = [5000000000L, 7L]
+        var va: IwVec[] = [new IwVec(9L), new IwVec(1L)]
+        var nia: Int?[] = [1, null]
+        var ov: IwOver = new IwOver()
+        var v: Any
+        var q: IwOb?
+
+        test elementsReadInALambdaKeepTheirType() {
+            var la = this.la
+            var captured = () => {
+                var x = la[0]
+                return IwOver.o(x)
+            }
+            Assert.assertEquals("Long 5000000000", captured())
+            var member = () => {
+                var x = this.la[0]
+                return IwOver.o(x)
+            }
+            Assert.assertEquals("Long 5000000000", member())
+            var stepped = () => {
+                var t = la[0]
+                t -= 1L
+                return IwOver.o(t)
+            }
+            Assert.assertEquals("Long 4999999999", stepped())
+        }
+
+        test aCapturedLocalAsAGenericArgument() {
+            var x = this.la[0]
+            var f = () => { return IwOver.o(IwOver.g(x)) }
+            Assert.assertEquals("Long 5000000000", f())
+        }
+
+        test membersOfGroupsAndSumsInGenericClasses() {
+            var big = 5000000000L
+            var vv = new IwVec(2L)
+            Assert.assertEquals("Long 7", IwOver.o((this.va[0] - vv).v))
+            Assert.assertEquals("Long 5000000007", this.ov.m((this.va[0] - vv).v + big))
+            Assert.assertEquals("Long 5000000003", new IwGen<String>("s").add(3, 5000000000L))
+            var nn: Int? = 8
+            var y: Long = this.nia[1] ?? nn
+            Assert.assertEquals("Long 8", IwOver.o(y))
+        }
+
+        test loopBoundsWithBitOperators() {
+            var a = 6
+            var b = 3
+            var counts = 0
+            for (i = 0 until a & b) { counts++ }
+            Assert.assertEquals(2, counts)
+            counts = 0
+            for (i = 0 until a | b) { counts++ }
+            Assert.assertEquals(7, counts)
+            counts = 0
+            for (i = 0 to a ^ b) { counts++ }
+            Assert.assertEquals(6, counts)
+        }
+
+        test narrowValuesInWiderSlots() {
+            var by = -100B
+            var ub: UByte = 200
+            var l1: Long? = by
+            Assert.assertTrue(l1!! == -100L)
+            var l2: Long = -7UB
+            Assert.assertTrue(l2 == 249L)
+            var l3: Long = -(7UB)
+            Assert.assertTrue(l3 == 249L)
+            var l4: Long = -ub
+            Assert.assertTrue(l4 == 56L)
+            var l5: Long = -7
+            Assert.assertTrue(l5 == -7L)
+            var l6: Long = -7B
+            Assert.assertTrue(l6 == -7L)
+        }
+
+        test nullObjectAndNullAnyAreEqual() {
+            this.q = null
+            this.v = null as Any
+            var o = this.q
+            Assert.assertFalse(q != v)
+            Assert.assertTrue(q == v)
+            Assert.assertFalse(this.q != this.v)
+            Assert.assertFalse(o != this.v)
+            Assert.assertFalse(this.v != o)
+            this.q = new IwOb(1)
+            Assert.assertTrue(q != v)
+            this.v = this.q as Any
+            Assert.assertTrue(q == v)
+            this.v = 5
+            Assert.assertTrue(q != v)
+            this.q = null
+            Assert.assertTrue(q != v)
+        }
+    }
+}

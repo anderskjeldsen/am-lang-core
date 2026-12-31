@@ -17,6 +17,12 @@ features:
   # code's inline allocators link the objects.
   - name: releaseHeapOnExit
     global: true
+  # Redmine #1405: strings hash from a random start value, a new one each run,
+  # so nobody can send a program keys that all land in one bucket of a HashMap
+  # and make it crawl. For programs that take input from a network. Off by
+  # default: the order of a HashMap's keys then differs from run to run.
+  - name: randomStringHash
+    global: true
 dependencies:
   - id: am-tests
     testOnly: true

@@ -687,6 +687,22 @@ void __amlc_arenas_free_all(aisolate * const iso);
 
 // Small global lock for the few cross-isolate words: isolate handle counts
 // and mailbox queues. pthread mutex on POSIX, Forbid/Permit on the Amiga family.
+// stdout LOCK, for the Amiga family: tasks share one `stdout`, and libnix and
+// am-cc's C library do not lock a FILE as other systems do. Two threads that
+// print at once left lines twice, broken, or crashed the machine (#1710).
+// Nests. In a test build every printf of the runtime takes it too.
+#if defined(__MORPHOS__) || defined(__AMIGA__) || defined(AMIGA) || defined(PLATFORM_AMIGAOS)
+void __amlc_stdout_lock(void);
+void __amlc_stdout_unlock(void);
+#ifdef TRACKOBJECTS
+int __amlc_locked_printf(const char * const format, ...);
+#define printf(...) __amlc_locked_printf(__VA_ARGS__)
+#endif
+#else
+#define __amlc_stdout_lock() ((void) 0)
+#define __amlc_stdout_unlock() ((void) 0)
+#endif
+
 // stdout HOLD: while held, String.print appends to a memory buffer instead
 // of touching stdio; release writes it all out and flushes. For code that
 // takes the machine away from the OS (ctz-c2p's c2p_init kills the

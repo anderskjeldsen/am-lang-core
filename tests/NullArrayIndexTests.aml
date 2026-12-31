@@ -1,0 +1,129 @@
+namespace Tests {
+    class NaiOb(var n: Int) { }
+
+    class NaiHolder {
+        import Am.Lang
+        import Am.Collections
+
+        var a: Int[]?
+        var s: String[]?
+        var l: List<Int>?
+        static var st: Int[]?
+        var f: (k: Int) => NaiOb?
+        var fi: (k: Int) => Int?
+
+        init {
+            this.f = (k) => this.makeOb(k)
+            this.fi = (j) => this.makeInt(j)
+        }
+
+        fun makeOb(k: Int): NaiOb? {
+            if (k == 0) { return null }
+            return new NaiOb(k)
+        }
+
+        fun makeInt(k: Int): Int? {
+            if (k == 0) { return null }
+            return k
+        }
+
+        fun nothing(): Int[]? { return null }
+    }
+
+    // Redmine #1661, #1718, #1714: indexing a null `T[]?`, `each` over a null
+    // array or list and `f(k)!!` on a function-typed field throw. They crashed.
+    class NullArrayIndexTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        private fun expectNull(name: String, body: () => void) {
+            var message = ""
+            try { body() } catch (e: Exception) { message = e.message }
+            Assert.assertEquals("Null reference: ${name}", message)
+        }
+
+        test readsOfANullArrayThrow() {
+            var h = new NaiHolder()
+            var a: Int[]? = null
+            var s: String[]? = null
+            var i = 1
+            this.expectNull("a", () => { a[1].toString() })
+            this.expectNull("a", () => { a[i].toString() })
+            this.expectNull("s", () => { s[0].length() })
+            this.expectNull("a", () => { h.a[1].toString() })
+            this.expectNull("st", () => { NaiHolder.st[1].toString() })
+            this.expectNull("", () => { h.nothing()[1].toString() })
+        }
+
+        test readsOfANullLocalThrow() {
+            var a: Int[]? = null
+            var message = ""
+            try { "${a[1]}".length() } catch (e: Exception) { message = e.message }
+            Assert.assertEquals("Null reference: a", message)
+        }
+
+        test storesInANullArrayThrow() {
+            var a: Int[]? = null
+            var s: String[]? = null
+            var h = new NaiHolder()
+            var i = 0
+            var thrown = 0
+            try { a[1] = 5 } catch (e: Exception) { thrown++ }
+            try { a[i] += 5 } catch (e: Exception) { thrown++ }
+            try { a[i]++ } catch (e: Exception) { thrown++ }
+            try { s[0] = "x" } catch (e: Exception) { thrown++ }
+            try { s[0] += "x" } catch (e: Exception) { thrown++ }
+            try { h.a[1] = 5 } catch (e: Exception) { thrown++ }
+            try { h.a[1] += 5 } catch (e: Exception) { thrown++ }
+            try { h.nothing()[1] = 5 } catch (e: Exception) { thrown++ }
+            Assert.assertEquals(8, thrown)
+        }
+
+        test aNullableArrayWithAValueWorks() {
+            var h = new NaiHolder()
+            h.a = [4, 5]
+            h.a[0] += 3
+            h.a[1]++
+            var sum = 0
+            each (e in h.a) { sum += e }
+            Assert.assertEquals(13, sum)
+            var a: Int[]? = null
+            a = [1, 2, 3]
+            a[1] += 5
+            Assert.assertEquals(7, a[1])
+        }
+
+        test eachOverNullThrows() {
+            var h = new NaiHolder()
+            var a: Int[]? = null
+            var l: List<String>? = null
+            var messages = new List<String>()
+            try { each (e in a) { messages.add("ran") } } catch (e: Exception) { messages.add(e.message) }
+            try { each (e in l) { messages.add("ran") } } catch (e: Exception) { messages.add(e.message) }
+            try { each (e in h.l) { messages.add("ran") } } catch (e: Exception) { messages.add(e.message) }
+            try { each (e in h.nothing()) { messages.add("ran") } } catch (e: Exception) { messages.add(e.message) }
+            Assert.assertEquals(4, messages.getSize())
+            Assert.assertEquals("Null reference: a", messages.get(0))
+            Assert.assertEquals("Null reference: l", messages.get(1))
+            Assert.assertEquals("Null reference: l", messages.get(2))
+            Assert.assertEquals("Null reference: ", messages.get(3))
+        }
+
+        test assertedResultOfAFunctionFieldThrows() {
+            var h = new NaiHolder()
+            var asserted = 0
+            try {
+                var z = h.f(0)!!
+                asserted += 100
+            } catch (e: Exception) { if (e.message.startsWith("NullAssertionError: ")) { asserted++ } }
+            try {
+                var n = h.fi(0)!!
+                asserted += 100
+            } catch (e: Exception) { if (e.message.startsWith("NullAssertionError: ")) { asserted++ } }
+            Assert.assertEquals(2, asserted)
+            Assert.assertEquals(3, h.f(3)!!.n)
+            Assert.assertEquals(4, h.fi(4)!!)
+        }
+    }
+}

@@ -100,6 +100,7 @@ function_result Am_Lang_String_print_0(aobject * const this)
 	function_result __result = { .has_return_value = false };
 	bool __returning = false;
 	string_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
+	__amlc_stdout_lock();
 	if ( holder != NULL ) {
 		// fwrite of the known length, not printf("%s"): libnix (the
 		// AmigaOS -noixemul libc) caps a %s conversion at 32767 bytes,
@@ -128,6 +129,7 @@ function_result Am_Lang_String_print_0(aobject * const this)
 
 
 __exit: ;
+	__amlc_stdout_unlock();
 	return __result;
 };
 
