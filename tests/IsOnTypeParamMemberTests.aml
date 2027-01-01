@@ -13,12 +13,37 @@ namespace Tests {
         fun thisIsInt(): Bool { return this.v is Int }
         fun bareIsString(): Bool { return v is String }
         fun thisIsString(): Bool { return this.v is String }
+        fun parameterIsInt(p: T): Bool { return p is Int }
+        fun localIsInt(p: T): Bool {
+            var local: T = p
+            return local is Int
+        }
     }
 
     class IotIntBox<T>(var v: T) {
         import Am.Lang
         fun bareAsInt(): Int { return v as Int }
         fun thisAsInt(): Int { return this.v as Int }
+        fun parameterAsInt(p: T): Int { return p as Int }
+        fun localAsInt(p: T): Int {
+            var local: T = p
+            return local as Int
+        }
+    }
+
+    interface IotShape { fun area(): Int }
+    class IotSquare : IotShape { fun area(): Int { return 1 } }
+
+    class IotIsInt<T>(var v: T) {
+        import Am.Lang
+        fun isInt(): Bool { return v is Int }
+    }
+
+    enum IotColor { green = 2 }
+    enum IotOther { second = 2 }
+
+    class IotEnumBox<T>(var v: T) {
+        fun convert(): IotOther { return v as IotOther }
     }
 
     class IotIntSub<T>(a: Int) : IotBox<Int>(a) {
@@ -55,6 +80,46 @@ namespace Tests {
     class IsOnTypeParamMemberTests {
         import Am.Lang
         import Am.Tests
+        import Am.Collections
+
+        test unrelatedObjectTypeTestsFold() {
+            // The interface specialization unwraps an interface reference.
+            // The String and List specializations must never share that test.
+            var shape = new IotIsInt<IotShape>(new IotSquare())
+            var text = new IotIsInt<String>("s")
+            var list = new IotIsInt<List<Int>>(new List<Int>())
+            Assert.assertFalse(shape.isInt())
+            Assert.assertFalse(text.isInt())
+            Assert.assertFalse(list.isInt())
+        }
+
+        test enumCastInVariant() {
+            var colors = new IotEnumBox<IotColor>(IotColor.green)
+            Assert.assertEquals(2, colors.convert() as Int)
+        }
+
+        private static fun nullableCastMessage(box: IotIntBox<Int?>, form: Int): String {
+            try {
+                if (form == 0) { box.bareAsInt() }
+                if (form == 1) { box.thisAsInt() }
+                if (form == 2) { box.parameterAsInt(null) }
+                if (form == 3) { box.localAsInt(null) }
+            } catch (e: Exception) {
+                return e.message
+            }
+            return ""
+        }
+
+        test nullablePrimitiveCastsCheckNull() {
+            var absent = new IotIntBox<Int?>(null)
+            for (form = 0 until 4) {
+                Assert.assertEquals("NullCastError: cannot cast null Int? to non-null Int",
+                    IsOnTypeParamMemberTests.nullableCastMessage(absent, form))
+            }
+            var zero = new IotIntBox<Int?>(0)
+            Assert.assertEquals(0, zero.parameterAsInt(0))
+            Assert.assertEquals(0, zero.localAsInt(0))
+        }
 
         test ownMemberPerInstantiation() {
             var bi = new IotBox<Int>(1)
@@ -67,6 +132,21 @@ namespace Tests {
             Assert.assertFalse(bs.thisIsInt())
             Assert.assertTrue(bs.bareIsString())
             Assert.assertTrue(bs.thisIsString())
+        }
+
+        test nullablePrimitiveMember() {
+            var absent = new IotBox<Int?>(null)
+            Assert.assertFalse(absent.bareIsInt())
+            Assert.assertFalse(absent.thisIsInt())
+            Assert.assertFalse(absent.parameterIsInt(null))
+            Assert.assertFalse(absent.localIsInt(null))
+            var zero = new IotBox<Int?>(0)
+            Assert.assertTrue(zero.bareIsInt())
+            Assert.assertTrue(zero.thisIsInt())
+            Assert.assertTrue(zero.parameterIsInt(0))
+            Assert.assertTrue(zero.localIsInt(0))
+            Assert.assertFalse(zero.bareIsString())
+            Assert.assertFalse(zero.thisIsString())
         }
 
         test ownMemberTypedAny() {
@@ -83,6 +163,9 @@ namespace Tests {
             var bi = new IotIntBox<Int>(6)
             Assert.assertEquals(6, bi.bareAsInt())
             Assert.assertEquals(6, bi.thisAsInt())
+            var nz = new IotIntBox<Int?>(0)
+            Assert.assertEquals(0, nz.bareAsInt())
+            Assert.assertEquals(0, nz.thisAsInt())
             var ba = new IotIntBox<Any>(7)
             Assert.assertEquals(7, ba.bareAsInt())
             Assert.assertEquals(7, ba.thisAsInt())

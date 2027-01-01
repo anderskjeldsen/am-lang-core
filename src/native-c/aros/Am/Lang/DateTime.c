@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Lang/DateTime.h>
-#include <aros-x86-64/Am/Lang/DateTime.h>
+#include <aros/Am/Lang/DateTime.h>
 #include <Am/Lang/ClassRef.h>
 #include <Am/Lang/Object.h>
 #include <Am/Lang/ULong.h>

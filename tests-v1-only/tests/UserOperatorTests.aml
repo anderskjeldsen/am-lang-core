@@ -1,0 +1,40 @@
+namespace Tests {
+    // #1121: user op ++/-- disabled (Anders 2026-12-10); kept for possible value types later
+    // class StepCounter(var value: Int) {
+    //     op ++ (): Int { value += 2
+    //         return value }
+    //     op -- (): Int { value -= 3
+    //         return value }
+    // }
+
+    class UserOperatorTests {
+        import Am.Tests
+
+        static fun textFirst(s: String): String { return s }
+        static fun textFirst(f: () => String): String { return f() }
+        static fun callbackFirst(f: () => String): String { return f() }
+        static fun callbackFirst(s: String): String { return s }
+
+        test inferredCallbackOverload() {
+            var callback = () => "value"
+            Assert.assertEquals("value", UserOperatorTests.textFirst(callback))
+            Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
+        }
+
+        test declaredCallbackOverload() {
+            var callback: () => String = () => "value"
+            Assert.assertEquals("value", UserOperatorTests.textFirst(callback))
+            Assert.assertEquals("value", UserOperatorTests.callbackFirst(callback))
+        }
+
+        // #1121: user op ++/-- disabled (Anders 2026-12-10); kept for possible value types later
+        // test bothUserStepOperators() {
+        //     var counter = new StepCounter(10)
+        //     Assert.assertEquals(12, ++counter)
+        //     Assert.assertEquals(14, counter++)
+        //     Assert.assertEquals(11, --counter)
+        //     Assert.assertEquals(8, counter--)
+        //     Assert.assertEquals(8, counter.value)
+        // }
+    }
+}

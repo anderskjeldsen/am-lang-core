@@ -1,0 +1,420 @@
+namespace Tests {
+
+    struct GarPt { var x: Int var y: Int }
+
+    class GarK {
+        import Am.Lang
+        var v: Int = 0
+        var arr: Int[] = new Int[4]
+    }
+
+    // #1643: an element reached through a group, `(this.any as Int[])[i]` or
+    // `(this.arr)[i]`, takes its element type from the group: the cast's
+    // type, or what the grouped expression is. The plain store did; the
+    // read, the compound store and ++/-- took the element for an object
+    // pointer: `(this.arr)[1]++` and `(this.any as Int[])[1]++` incremented
+    // a copy and the element kept its value, `(this.any as Int[])[1] += 7`
+    // and `var r: Int = (this.any as Int[])[i]` did not get through the C
+    // compiler, and neither did any use of `var a: Any = new Int[3]`.
+    class GroupedArrayReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        var any: Any = new Int[4]
+        var arr: Int[] = new Int[4]
+        var anyL: Any = new Long[4]
+        var anyK: Any = new GarK[3]
+        var anyP: Any = new GarPt[3]
+        var anyS: Any = new String[3]
+        var anyD: Any = new Double[3]
+        var anyB: Any = new Bool[3]
+        var anyUb: Any = new UByte[3]
+        var anySh: Any = new Short[3]
+        var obj: Object = new Int[4]
+        var me: GroupedArrayReceiverTests? = null
+        var i: Int = 1
+        var big: Long = 4294967297L
+        var calls: Int = 0
+
+        fun setup() {
+            var a = this.any as Int[]
+            a[0] = 10
+            a[1] = 11
+            a[2] = 12
+            a[3] = 13
+            this.arr[1] = 21
+            this.arr[2] = 22
+            var l = this.anyL as Long[]
+            l[1] = 4294967297L
+            l[2] = 32L
+            var ks = this.anyK as GarK[]
+            ks[0] = new GarK()
+            ks[1] = new GarK()
+            ks[2] = new GarK()
+            ks[1].v = 41
+            var ps = this.anyP as GarPt[]
+            ps[1] = { x: 51, y: 52 }
+            var ss = this.anyS as String[]
+            ss[0] = "a"
+            ss[1] = "b"
+            ss[2] = "c"
+            var ds = this.anyD as Double[]
+            ds[1] = 1.5
+            var bs = this.anyB as Bool[]
+            bs[1] = true
+            var ub = this.anyUb as UByte[]
+            ub[1] = 200UB
+            var sh = this.anySh as Short[]
+            sh[1] = 300S
+            var o = this.obj as Int[]
+            o[1] = 61
+        }
+        fun at(k: Int): Int {
+            var a = this.any as Int[]
+            return a[k]
+        }
+        fun show(v: Int): String { return "v" + v.toString() }
+        fun id(v: Int): Int {
+            this.calls++
+            return v
+        }
+        fun nextI(): Int {
+            this.i = this.i + 1
+            return this.i - 1
+        }
+        fun getAny(): Any {
+            this.calls++
+            return this.any
+        }
+        fun rdParam(a: Any): Int { return (a as Int[])[1] }
+        fun rdObject(a: Object): Int { return (a as Int[])[1] }
+        fun wrParam(a: Any) {
+            (a as Int[])[1] = 4
+            (a as Int[])[2] += 6
+            (a as Int[])[3]++
+        }
+        fun rdRet(): Int { return (this.any as Int[])[2] }
+
+        test anElementReadThroughACastGroupHasTheCastsElementType() {
+            var t = new GroupedArrayReceiverTests()
+            t.setup()
+            Assert.assertEquals(11, t.readTyped())
+            Assert.assertEquals(12, t.readIndexed(2))
+            Assert.assertEquals(11, t.readInferred())
+            Assert.assertEquals("v11", t.show((t.any as Int[])[1]))
+            Assert.assertEquals(12, t.readExpr())
+            Assert.assertEquals(23, t.readExpr2())
+            Assert.assertEquals(4294967297L, t.readLong())
+            Assert.assertEquals("b", t.readString())
+            Assert.assertEquals(41, t.readObjectField())
+            Assert.assertEquals(51, t.readStructField())
+            Assert.assertTrue(t.readDouble() == 1.5)
+            Assert.assertTrue(t.readBool())
+            Assert.assertEquals(200, t.readUByte().toInt())
+            Assert.assertEquals(300, t.readShort().toInt())
+            Assert.assertEquals(11, t.rdParam(t.any))
+            Assert.assertEquals(61, t.rdObject(t.obj))
+            Assert.assertEquals(61, t.readObject())
+            Assert.assertEquals(12, t.rdRet())
+            Assert.assertEquals(21, t.readGroup())
+            Assert.assertEquals("v21", t.show((t.arr)[1]))
+            Assert.assertEquals(11, t.readDoubleGroup())
+            Assert.assertEquals(11, t.readCallReceiver())
+            Assert.assertEquals(1, t.calls)
+            Assert.assertEquals(12, t.readCallIndex())
+            Assert.assertEquals(12, t.readNested())
+            Assert.assertEquals(11, t.readLocalAny())
+            t.me = t
+            Assert.assertEquals(11, t.readThroughMe())
+            t.me = null
+        }
+        fun readTyped(): Int {
+            var r: Int = (this.any as Int[])[1]
+            return r
+        }
+        fun readIndexed(k: Int): Int {
+            var r: Int = (this.any as Int[])[k]
+            return r
+        }
+        fun readInferred(): Int {
+            var r = (this.any as Int[])[1]
+            return r
+        }
+        fun readExpr(): Int {
+            var r = (this.any as Int[])[1] + 1
+            return r
+        }
+        fun readExpr2(): Int {
+            var r = 1 + (this.any as Int[])[1] * 2
+            return r
+        }
+        fun readLong(): Long {
+            var r: Long = (this.anyL as Long[])[1]
+            return r
+        }
+        fun readString(): String {
+            var r: String = (this.anyS as String[])[1]
+            return r
+        }
+        fun readObjectField(): Int {
+            var r = (this.anyK as GarK[])[1].v
+            return r
+        }
+        fun readStructField(): Int {
+            var r = (this.anyP as GarPt[])[1].x
+            return r
+        }
+        fun readDouble(): Double {
+            var r: Double = (this.anyD as Double[])[1]
+            return r
+        }
+        fun readBool(): Bool {
+            var r: Bool = (this.anyB as Bool[])[1]
+            return r
+        }
+        fun readUByte(): UByte {
+            var r: UByte = (this.anyUb as UByte[])[1]
+            return r
+        }
+        fun readShort(): Short {
+            var r: Short = (this.anySh as Short[])[1]
+            return r
+        }
+        fun readObject(): Int {
+            var r: Int = (this.obj as Int[])[1]
+            return r
+        }
+        fun readGroup(): Int {
+            var r: Int = (this.arr)[1]
+            return r
+        }
+        fun readDoubleGroup(): Int {
+            var r: Int = ((this.any as Int[]))[1]
+            return r
+        }
+        fun readCallReceiver(): Int {
+            var r: Int = (this.getAny() as Int[])[1]
+            return r
+        }
+        fun readCallIndex(): Int {
+            var r: Int = (this.any as Int[])[this.id(2)]
+            return r
+        }
+        fun readNested(): Int {
+            var r = (this.any as Int[])[(this.any as Int[])[0] - 8]
+            return r
+        }
+        fun readLocalAny(): Int {
+            var a: Any = this.any
+            var r: Int = (a as Int[])[1]
+            return r
+        }
+        fun readThroughMe(): Int {
+            var r: Int = (this.me!!.any as Int[])[1]
+            return r
+        }
+
+        test aStoreThroughACastGroupStillStores() {
+            var t = new GroupedArrayReceiverTests()
+            t.setup()
+            (t.any as Int[])[1] = 4
+            Assert.assertEquals(4, t.at(1))
+            var a: Any = t.any
+            (a as Int[])[2] = 5
+            Assert.assertEquals(5, t.at(2))
+            (t.anyK as GarK[])[1].v = 3
+            Assert.assertEquals(3, (t.anyK as GarK[])[1].v)
+            var ak: Any = t.anyK
+            (ak as GarK[])[2].v = 6
+            Assert.assertEquals(6, (t.anyK as GarK[])[2].v)
+            (t.anyK as GarK[])[1].arr[1] = 8
+            Assert.assertEquals(8, (t.anyK as GarK[])[1].arr[1])
+            (t.anyP as GarPt[])[1].x = 9
+            Assert.assertEquals(9, (t.anyP as GarPt[])[1].x)
+            Assert.assertEquals(52, (t.anyP as GarPt[])[1].y)
+            (t.arr)[1] = 7
+            Assert.assertEquals(7, t.arr[1])
+            t.wrParam(t.any)
+            Assert.assertEquals(4, t.at(1))
+            Assert.assertEquals(11, t.at(2))
+            Assert.assertEquals(14, t.at(3))
+        }
+
+        test aCompoundStoreThroughAGroupUpdatesTheElement() {
+            var t = new GroupedArrayReceiverTests()
+            t.setup()
+            (t.any as Int[])[1] += 7
+            Assert.assertEquals(18, t.at(1))
+            (t.any as Int[])[1] -= 1
+            Assert.assertEquals(17, t.at(1))
+            (t.any as Int[])[1] *= 2
+            Assert.assertEquals(34, t.at(1))
+            (t.any as Int[])[1] <<= 1
+            Assert.assertEquals(68, t.at(1))
+            (t.any as Int[])[1] |= 3
+            Assert.assertEquals(71, t.at(1))
+            (t.arr)[1] += 9
+            Assert.assertEquals(30, t.arr[1])
+            ((t.any as Int[]))[2] += 2
+            Assert.assertEquals(14, t.at(2))
+            (t.obj as Int[])[1] += 6
+            Assert.assertEquals(67, (t.obj as Int[])[1])
+            var a: Any = t.any
+            (a as Int[])[2] += 6
+            Assert.assertEquals(20, t.at(2))
+            (t.anyL as Long[])[1] += 7L
+            Assert.assertEquals(4294967304L, (t.anyL as Long[])[1])
+            (t.anyS as String[])[1] += "x"
+            Assert.assertEquals("bx", (t.anyS as String[])[1])
+            (t.anyD as Double[])[1] += 1.5
+            Assert.assertTrue((t.anyD as Double[])[1] == 3.0)
+            (t.anySh as Short[])[1] += 7S
+            Assert.assertEquals(307, (t.anySh as Short[])[1].toInt())
+            (t.anyK as GarK[])[1].v += 3
+            Assert.assertEquals(44, (t.anyK as GarK[])[1].v)
+            (t.anyK as GarK[])[1].arr[1] += 3
+            Assert.assertEquals(3, (t.anyK as GarK[])[1].arr[1])
+            (t.anyP as GarPt[])[1].x += 3
+            Assert.assertEquals(54, (t.anyP as GarPt[])[1].x)
+            (t.any as Int[])[3] += t.id(4)
+            Assert.assertEquals(17, t.at(3))
+            Assert.assertEquals(1, t.calls)
+            // the index and the receiver are evaluated once
+            (t.any as Int[])[t.nextI()] += 100
+            Assert.assertEquals(171, t.at(1))
+            Assert.assertEquals(2, t.i)
+            (t.getAny() as Int[])[t.nextI()] += t.id(1000)
+            Assert.assertEquals(1020, t.at(2))
+            Assert.assertEquals(3, t.i)
+            Assert.assertEquals(3, t.calls)
+            (t.any as Int[])[0] += (t.any as Int[])[3]
+            Assert.assertEquals(27, t.at(0))
+        }
+
+        test incrementAndDecrementThroughAGroupUpdateTheElement() {
+            var t = new GroupedArrayReceiverTests()
+            t.setup()
+            (t.any as Int[])[1]++
+            Assert.assertEquals(12, t.at(1))
+            (t.any as Int[])[1]--
+            (t.any as Int[])[1]--
+            Assert.assertEquals(10, t.at(1))
+            ++(t.any as Int[])[1]
+            Assert.assertEquals(11, t.at(1))
+            --(t.any as Int[])[2]
+            Assert.assertEquals(11, t.at(2))
+            (t.arr)[1]++
+            Assert.assertEquals(22, t.arr[1])
+            (t.arr)[2]--
+            Assert.assertEquals(21, t.arr[2])
+            ((t.any as Int[]))[3]++
+            Assert.assertEquals(14, t.at(3))
+            (t.obj as Int[])[1]++
+            Assert.assertEquals(62, (t.obj as Int[])[1])
+            var a: Any = t.any
+            (a as Int[])[0]++
+            Assert.assertEquals(11, t.at(0))
+            (t.anyL as Long[])[1]++
+            Assert.assertEquals(4294967298L, (t.anyL as Long[])[1])
+            (t.anyD as Double[])[1]++
+            Assert.assertTrue((t.anyD as Double[])[1] == 2.5)
+            (t.anyUb as UByte[])[1]++
+            Assert.assertEquals(201, (t.anyUb as UByte[])[1].toInt())
+            (t.anySh as Short[])[1]--
+            Assert.assertEquals(299, (t.anySh as Short[])[1].toInt())
+            (t.anyK as GarK[])[1].v++
+            Assert.assertEquals(42, (t.anyK as GarK[])[1].v)
+            (t.anyK as GarK[])[1].arr[1]++
+            Assert.assertEquals(1, (t.anyK as GarK[])[1].arr[1])
+            (t.anyP as GarPt[])[1].x++
+            Assert.assertEquals(52, (t.anyP as GarPt[])[1].x)
+            var r = (t.any as Int[])[1]++
+            Assert.assertEquals(11, r)
+            Assert.assertEquals(12, t.at(1))
+            var p = ++(t.any as Int[])[1]
+            Assert.assertEquals(13, p)
+            var g = (t.arr)[1]++
+            Assert.assertEquals(22, g)
+            Assert.assertEquals(23, t.arr[1])
+            Assert.assertEquals("v13", t.show((t.any as Int[])[1]++))
+            Assert.assertEquals(14, t.at(1))
+            (t.any as Int[])[t.nextI()]++
+            Assert.assertEquals(15, t.at(1))
+            Assert.assertEquals(2, t.i)
+            (t.getAny() as Int[])[2]++
+            Assert.assertEquals(12, t.at(2))
+            Assert.assertEquals(1, t.calls)
+            var j = 0
+            while (j < 4) {
+                (t.any as Int[])[j]++
+                j++
+            }
+            Assert.assertEquals(12, t.at(0))
+            Assert.assertEquals(15, t.at(3))
+        }
+
+        test anIndexOutOfBoundsThroughAGroupThrows() {
+            var t = new GroupedArrayReceiverTests()
+            t.setup()
+            var caught = 0
+            try {
+                var r: Int = (t.any as Int[])[9]
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                var r: Int = (t.any as Int[])[t.big]
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                (t.any as Int[])[9] += 7
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                (t.any as Int[])[t.big] += 7
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                (t.any as Int[])[9]++
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                (t.any as Int[])[t.big]++
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            try {
+                var x = 4294967297L
+                (t.any as Int[])[x++] += 7
+                caught = caught + 100
+            } catch (e: Exception) { if (e.message == "Array index out of bounds") { caught++ } }
+            Assert.assertEquals(7, caught)
+            Assert.assertEquals(11, t.at(1))
+        }
+
+        // `var a: Any = new Int[3]` is an Any local like every other.
+        test anAnyLocalInitialisedWithANewArrayIsAnAny() {
+            var a: Any = new Int[3]
+            (a as Int[])[1] = 4
+            (a as Int[])[1] += 4
+            (a as Int[])[1]++
+            var aa = a as Int[]
+            Assert.assertEquals(9, aa[1])
+            Assert.assertTrue(a is Int[])
+            var e: Any = new String[2]
+            (e as String[])[0] = "x"
+            Assert.assertEquals("x", (e as String[])[0])
+            var f: Any = new GarK[2]
+            (f as GarK[])[1] = new GarK()
+            (f as GarK[])[1].v++
+            Assert.assertEquals(1, (f as GarK[])[1].v)
+            var g: Any = new Int[3]
+            g = new Long[2]
+            Assert.assertEquals(2, (g as Long[]).length().toInt())
+            var n = 0
+            while (n < 3) {
+                var loop: Any = new Int[n + 1]
+                Assert.assertEquals(n + 1, (loop as Int[]).length().toInt())
+                n++
+            }
+        }
+    }
+}

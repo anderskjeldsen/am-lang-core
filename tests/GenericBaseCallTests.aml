@@ -1,0 +1,35 @@
+namespace Tests {
+    open class GenericBaseCallParent<T> {
+        open fun format(label: String): String { return "base:" + label }
+        open fun keep(value: T): T { return value }
+    }
+
+    class GenericBaseCallChild<T> : GenericBaseCallParent<T> {
+        override fun format(label: String): String { return "child+" + base.format(label) }
+        override fun keep(value: T): T { return base.keep(value) }
+    }
+
+    class GenericBaseCallFixed : GenericBaseCallParent<Int> {
+        override fun format(label: String): String { return "fixed+" + base.format(label) }
+    }
+
+    class GenericBaseCallTests {
+        import Am.Lang
+        import Am.Tests
+
+        test baseCallsUseTheInheritedVariant() {
+            var objects = new GenericBaseCallChild<String>()
+            var ints = new GenericBaseCallChild<Int>()
+            var nullableInts = new GenericBaseCallChild<Int?>()
+            var fixed = new GenericBaseCallFixed()
+            Assert.assertEquals("child+base:text", objects.format("text"))
+            Assert.assertEquals("child+base:int", ints.format("int"))
+            Assert.assertEquals("child+base:nullable", nullableInts.format("nullable"))
+            Assert.assertEquals("fixed+base:fixed", fixed.format("fixed"))
+            Assert.assertEquals("text", objects.keep("text"))
+            Assert.assertEquals(7, ints.keep(7))
+            Assert.assertTrue(nullableInts.keep(null) == null)
+            Assert.assertTrue(nullableInts.keep(5) == 5)
+        }
+    }
+}

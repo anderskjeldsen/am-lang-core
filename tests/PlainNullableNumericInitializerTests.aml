@@ -1,0 +1,16 @@
+namespace Tests {
+    class PlainNullableNumericInitializerBox(var seed: Int?) {
+        var value: Double? = this.read()
+        fun read(): Int? { return this.seed }
+    }
+
+    class PlainNullableNumericInitializerTests {
+        import Am.Tests
+
+        test widensNullableFieldInitializer() {
+            Assert.assertEquals(7.toDouble(), new PlainNullableNumericInitializerBox(7).value ?? 9.toDouble())
+            Assert.assertEquals(0.toDouble(), new PlainNullableNumericInitializerBox(0).value ?? 9.toDouble())
+            Assert.assertEquals(9.toDouble(), new PlainNullableNumericInitializerBox(null).value ?? 9.toDouble())
+        }
+    }
+}

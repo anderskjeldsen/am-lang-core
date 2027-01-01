@@ -1,0 +1,148 @@
+namespace Tests {
+    class NullableReturnAssertionNode {}
+
+    class NullableReturnAssertionTests {
+        import Am.Lang
+        import Am.Tests
+
+        var intField: Int? = null
+
+        fun localInt(value: Int?): Int? {
+            var local: Int? = value
+            return local!!
+        }
+
+        fun paramInt(value: Int?): Int? { return value!! }
+        fun fieldInt(): Int? { return this.intField!! }
+
+        test assertedIntReturns() {
+            var present = 7
+            Assert.assertTrue(this.localInt(present) == present)
+            var localMessage = ""
+            try { this.localInt(null) } catch (e: Exception) { localMessage = e.message }
+            Assert.assertTrue(localMessage.startsWith("NullAssertionError:"))
+            Assert.assertTrue(this.paramInt(present) == present)
+            var paramMessage = ""
+            try { this.paramInt(null) } catch (e: Exception) { paramMessage = e.message }
+            Assert.assertTrue(paramMessage.startsWith("NullAssertionError:"))
+            this.intField = present
+            Assert.assertTrue(this.fieldInt() == present)
+            this.intField = null
+            var fieldMessage = ""
+            try { this.fieldInt() } catch (e: Exception) { fieldMessage = e.message }
+            Assert.assertTrue(fieldMessage.startsWith("NullAssertionError:"))
+        }
+
+        var longField: Long? = null
+
+        fun localLong(value: Long?): Long? {
+            var local: Long? = value
+            return local!!
+        }
+
+        fun paramLong(value: Long?): Long? { return value!! }
+        fun fieldLong(): Long? { return this.longField!! }
+
+        test assertedLongReturns() {
+            var present = 9L
+            Assert.assertTrue(this.localLong(present) == present)
+            var localMessage = ""
+            try { this.localLong(null) } catch (e: Exception) { localMessage = e.message }
+            Assert.assertTrue(localMessage.startsWith("NullAssertionError:"))
+            Assert.assertTrue(this.paramLong(present) == present)
+            var paramMessage = ""
+            try { this.paramLong(null) } catch (e: Exception) { paramMessage = e.message }
+            Assert.assertTrue(paramMessage.startsWith("NullAssertionError:"))
+            this.longField = present
+            Assert.assertTrue(this.fieldLong() == present)
+            this.longField = null
+            var fieldMessage = ""
+            try { this.fieldLong() } catch (e: Exception) { fieldMessage = e.message }
+            Assert.assertTrue(fieldMessage.startsWith("NullAssertionError:"))
+        }
+
+        var doubleField: Double? = null
+
+        fun localDouble(value: Double?): Double? {
+            var local: Double? = value
+            return local!!
+        }
+
+        fun paramDouble(value: Double?): Double? { return value!! }
+        fun fieldDouble(): Double? { return this.doubleField!! }
+
+        test assertedDoubleReturns() {
+            var present = 3.5
+            Assert.assertTrue(this.localDouble(present) == present)
+            var localMessage = ""
+            try { this.localDouble(null) } catch (e: Exception) { localMessage = e.message }
+            Assert.assertTrue(localMessage.startsWith("NullAssertionError:"))
+            Assert.assertTrue(this.paramDouble(present) == present)
+            var paramMessage = ""
+            try { this.paramDouble(null) } catch (e: Exception) { paramMessage = e.message }
+            Assert.assertTrue(paramMessage.startsWith("NullAssertionError:"))
+            this.doubleField = present
+            Assert.assertTrue(this.fieldDouble() == present)
+            this.doubleField = null
+            var fieldMessage = ""
+            try { this.fieldDouble() } catch (e: Exception) { fieldMessage = e.message }
+            Assert.assertTrue(fieldMessage.startsWith("NullAssertionError:"))
+        }
+
+        var stringField: String? = null
+
+        fun localString(value: String?): String? {
+            var local: String? = value
+            return local!!
+        }
+
+        fun paramString(value: String?): String? { return value!! }
+        fun fieldString(): String? { return this.stringField!! }
+
+        test assertedStringReturns() {
+            var present = "text"
+            Assert.assertTrue(this.localString(present) == present)
+            var localMessage = ""
+            try { this.localString(null) } catch (e: Exception) { localMessage = e.message }
+            Assert.assertTrue(localMessage.startsWith("NullAssertionError:"))
+            Assert.assertTrue(this.paramString(present) == present)
+            var paramMessage = ""
+            try { this.paramString(null) } catch (e: Exception) { paramMessage = e.message }
+            Assert.assertTrue(paramMessage.startsWith("NullAssertionError:"))
+            this.stringField = present
+            Assert.assertTrue(this.fieldString() == present)
+            this.stringField = null
+            var fieldMessage = ""
+            try { this.fieldString() } catch (e: Exception) { fieldMessage = e.message }
+            Assert.assertTrue(fieldMessage.startsWith("NullAssertionError:"))
+        }
+
+        var objectField: NullableReturnAssertionNode? = null
+
+        fun localObject(value: NullableReturnAssertionNode?): NullableReturnAssertionNode? {
+            var local: NullableReturnAssertionNode? = value
+            return local!!
+        }
+
+        fun paramObject(value: NullableReturnAssertionNode?): NullableReturnAssertionNode? { return value!! }
+        fun fieldObject(): NullableReturnAssertionNode? { return this.objectField!! }
+
+        test assertedObjectReturns() {
+            var present = new NullableReturnAssertionNode()
+            Assert.assertTrue(this.localObject(present) == present)
+            var localMessage = ""
+            try { this.localObject(null) } catch (e: Exception) { localMessage = e.message }
+            Assert.assertTrue(localMessage.startsWith("NullAssertionError:"))
+            Assert.assertTrue(this.paramObject(present) == present)
+            var paramMessage = ""
+            try { this.paramObject(null) } catch (e: Exception) { paramMessage = e.message }
+            Assert.assertTrue(paramMessage.startsWith("NullAssertionError:"))
+            this.objectField = present
+            Assert.assertTrue(this.fieldObject() == present)
+            this.objectField = null
+            var fieldMessage = ""
+            try { this.fieldObject() } catch (e: Exception) { fieldMessage = e.message }
+            Assert.assertTrue(fieldMessage.startsWith("NullAssertionError:"))
+        }
+    }
+}

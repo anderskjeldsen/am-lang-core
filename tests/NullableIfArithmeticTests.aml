@@ -1,0 +1,18 @@
+namespace Tests {
+    class NullableIfArithmeticSlot<T>(var stored: T) {
+        fun add(n: Int): Int {
+            return (if (T is nullable) 0 else this.stored) + n
+        }
+    }
+
+    class NullableIfArithmeticTests {
+        import Am.Lang
+        import Am.Tests
+
+        test specializedIfValueInArithmetic() {
+            Assert.assertEquals(2, new NullableIfArithmeticSlot<Int?>(null).add(2))
+            Assert.assertEquals(2, new NullableIfArithmeticSlot<Int?>(5).add(2))
+            Assert.assertEquals(7, new NullableIfArithmeticSlot<Int>(5).add(2))
+        }
+    }
+}

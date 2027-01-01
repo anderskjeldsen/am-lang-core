@@ -1,0 +1,242 @@
+namespace Tests {
+    class IntegerShiftBoundaryTests {
+        import Am.Tests
+
+        static fun runtimeCount(count: Int): Int { return count }
+
+        test literalCountsAndShiftAssignmentsAgree() {
+            var value = 7
+            Assert.assertEquals(0, value << -1)
+            value <<= 32
+            Assert.assertEquals(0, value)
+            value = -8
+            Assert.assertEquals(-1, value >> -1)
+            value >>= 32
+            Assert.assertEquals(-1, value)
+            var unsigned = 7UI
+            unsigned >>= 32
+            Assert.assertEquals(0UI, unsigned)
+            Assert.assertEquals(-2, -8 >> 2)
+        }
+
+        test compoundShiftUpdatesArrayElements() {
+            var values: Int[] = [7, -8]
+            values[0] <<= runtimeCount(32)
+            values[1] >>= runtimeCount(-1)
+            Assert.assertEquals(0, values[0])
+            Assert.assertEquals(-1, values[1])
+        }
+
+        test shiftsUseByteWidth() {
+            var width = runtimeCount(8)
+            var far = runtimeCount(13)
+            var negative = runtimeCount(-1)
+            var one: Byte = 1
+            var eight: Byte = 8
+            var zero: Byte = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1B << 8)
+            Assert.assertEquals(zero, 8B >> 8)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+            var minusEight: Byte = -8
+            var minusOne: Byte = -1
+            Assert.assertEquals(minusOne, minusEight >> width)
+            Assert.assertEquals(minusOne, minusEight >> negative)
+            Assert.assertEquals(minusOne, minusEight >> 8)
+            minusEight >>= far
+            Assert.assertEquals(minusOne, minusEight)
+        }
+
+        test shiftsUseUByteWidth() {
+            var width = runtimeCount(8)
+            var far = runtimeCount(13)
+            var negative = runtimeCount(-1)
+            var one: UByte = 1
+            var eight: UByte = 8
+            var zero: UByte = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1UB << 8)
+            Assert.assertEquals(zero, 8UB >> 8)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+        }
+
+        test shiftsUseShortWidth() {
+            var width = runtimeCount(16)
+            var far = runtimeCount(21)
+            var negative = runtimeCount(-1)
+            var one: Short = 1
+            var eight: Short = 8
+            var zero: Short = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1S << 16)
+            Assert.assertEquals(zero, 8S >> 16)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+            var minusEight: Short = -8
+            var minusOne: Short = -1
+            Assert.assertEquals(minusOne, minusEight >> width)
+            Assert.assertEquals(minusOne, minusEight >> negative)
+            Assert.assertEquals(minusOne, minusEight >> 16)
+            minusEight >>= far
+            Assert.assertEquals(minusOne, minusEight)
+        }
+
+        test shiftsUseUShortWidth() {
+            var width = runtimeCount(16)
+            var far = runtimeCount(21)
+            var negative = runtimeCount(-1)
+            var one: UShort = 1
+            var eight: UShort = 8
+            var zero: UShort = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1US << 16)
+            Assert.assertEquals(zero, 8US >> 16)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+        }
+
+        test shiftsUseIntWidth() {
+            var width = runtimeCount(32)
+            var far = runtimeCount(37)
+            var negative = runtimeCount(-1)
+            var one: Int = 1
+            var eight: Int = 8
+            var zero: Int = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1 << 32)
+            Assert.assertEquals(zero, 8 >> 32)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+            var minusEight: Int = -8
+            var minusOne: Int = -1
+            Assert.assertEquals(minusOne, minusEight >> width)
+            Assert.assertEquals(minusOne, minusEight >> negative)
+            Assert.assertEquals(minusOne, minusEight >> 32)
+            minusEight >>= far
+            Assert.assertEquals(minusOne, minusEight)
+        }
+
+        test shiftsUseUIntWidth() {
+            var width = runtimeCount(32)
+            var far = runtimeCount(37)
+            var negative = runtimeCount(-1)
+            var one: UInt = 1
+            var eight: UInt = 8
+            var zero: UInt = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1UI << 32)
+            Assert.assertEquals(zero, 8UI >> 32)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+        }
+
+        test shiftsUseLongWidth() {
+            var width = runtimeCount(64)
+            var far = runtimeCount(69)
+            var negative = runtimeCount(-1)
+            var one: Long = 1
+            var eight: Long = 8
+            var zero: Long = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1L << 64)
+            Assert.assertEquals(zero, 8L >> 64)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+            var minusEight: Long = -8
+            var minusOne: Long = -1
+            Assert.assertEquals(minusOne, minusEight >> width)
+            Assert.assertEquals(minusOne, minusEight >> negative)
+            Assert.assertEquals(minusOne, minusEight >> 64)
+            minusEight >>= far
+            Assert.assertEquals(minusOne, minusEight)
+        }
+
+        test shiftsUseULongWidth() {
+            var width = runtimeCount(64)
+            var far = runtimeCount(69)
+            var negative = runtimeCount(-1)
+            var one: ULong = 1
+            var eight: ULong = 8
+            var zero: ULong = 0
+            Assert.assertEquals(zero, one << width)
+            Assert.assertEquals(zero, one << far)
+            Assert.assertEquals(zero, one << negative)
+            Assert.assertEquals(zero, eight >> width)
+            Assert.assertEquals(zero, eight >> far)
+            Assert.assertEquals(zero, eight >> negative)
+            Assert.assertEquals(eight, one << 3)
+            Assert.assertEquals(one, eight >> 3)
+            Assert.assertEquals(zero, 1UL << 64)
+            Assert.assertEquals(zero, 8UL >> 64)
+            one <<= width
+            eight >>= negative
+            Assert.assertEquals(zero, one)
+            Assert.assertEquals(zero, eight)
+        }
+    }
+}

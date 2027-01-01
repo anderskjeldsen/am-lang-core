@@ -1,0 +1,22 @@
+namespace Tests {
+    class CoalescedField<T>(var required: T) {
+        var optional: T? = null
+
+        fun fromRequired(fallback: T): T { return this.required ?? fallback }
+        fun fromOptional(fallback: T): T { return this.optional ?? fallback }
+    }
+
+    class GenericNullableFieldCoalesceTests {
+        import Am.Tests
+
+        test coalescesNullAndPreservesZero() {
+            var missing = new CoalescedField<Int?>(null)
+            var zero = new CoalescedField<Int?>(0)
+            Assert.assertEquals(20, missing.fromRequired(20) ?? -1)
+            Assert.assertEquals(21, missing.fromOptional(21) ?? -1)
+            Assert.assertEquals(0, zero.fromRequired(20) ?? -1)
+            zero.optional = 0
+            Assert.assertEquals(0, zero.fromOptional(21) ?? -1)
+        }
+    }
+}

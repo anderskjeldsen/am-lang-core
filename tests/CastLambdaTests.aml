@@ -1,0 +1,123 @@
+namespace Am.Lang.Tests {
+    class CastLambdaBase {
+        var value: Int = 7
+        fun read(): Int { return this.value }
+    }
+
+    class CastLambdaChild : CastLambdaBase {}
+
+    interface CastLambdaNamed {
+        fun name(): String
+    }
+
+    class CastLambdaKid : CastLambdaNamed {
+        fun name(): String { return "kid" }
+    }
+
+    class CastLambdaDog : CastLambdaNamed {
+        fun name(): String { return "dog" }
+    }
+
+    class CastLambdaTests {
+        import Am.Tests
+
+        private static fun expressionLambda(o: Object?): String {
+            var f: () => String? = () => o as String?
+            return f() ?? "missing"
+        }
+
+        test expressionLambdaStopsAfterCast() {
+            Assert.assertEquals("hello", CastLambdaTests.expressionLambda("hello"))
+        }
+
+        private static fun value(o: Object?): String { return "value" }
+
+        private static fun invoke(label: String, callback: () => String): String {
+            return label + callback()
+        }
+
+        private fun invokeInstance(callback: () => String): String {
+            return callback()
+        }
+
+        private static fun bareStatement(label: Int, callback: () => Int) {
+            Assert.assertEquals(label, callback())
+        }
+
+        private static fun bareStatement(label: String, callback: () => String) {
+            Assert.assertEquals(label, callback())
+        }
+
+        private static fun invokeGeneric<T>(callback: () => T): T {
+            return callback()
+        }
+
+        test bareCallsInferLambdaReturnTypes() {
+            bareStatement("value", () => CastLambdaTests.value(null))
+            bareStatement(5, () => 5)
+            var nested: () => String = () => {
+                CastLambdaTests.bareStatement("value", () => CastLambdaTests.value(null))
+                return "nested"
+            }
+            Assert.assertEquals("nested", nested())
+            var inferred = invokeGeneric(() => CastLambdaTests.value(null))
+            Assert.assertEquals("value", inferred)
+            Assert.assertEquals("static value", invoke("static ", () => CastLambdaTests.value(null)))
+            Assert.assertEquals("value", invokeInstance(() => CastLambdaTests.value(null)))
+            Assert.assertEquals("qualified value", CastLambdaTests.invoke("qualified ", () => CastLambdaTests.value(null)))
+        }
+
+        private static fun downcastNamed(n: CastLambdaNamed?): String {
+            return (n as CastLambdaKid).name()
+        }
+
+        private static fun downcastObject(n: Object): CastLambdaKid {
+            return n as CastLambdaKid
+        }
+
+        private static fun downcastBase(n: CastLambdaBase): CastLambdaChild {
+            return n as CastLambdaChild
+        }
+
+        test downcastsCheckTheRuntimeClass() {
+            var namedError = ""
+            try {
+                CastLambdaTests.downcastNamed(new CastLambdaDog())
+            } catch (e: Exception) {
+                namedError = e.message
+            }
+            Assert.assertEquals("Can't cast CastLambdaNamed to CastLambdaKid", namedError)
+            Assert.assertEquals("kid", CastLambdaTests.downcastNamed(new CastLambdaKid()))
+
+            var baseError = ""
+            try {
+                CastLambdaTests.downcastBase(new CastLambdaBase())
+            } catch (e: Exception) {
+                baseError = e.message
+            }
+            Assert.assertEquals("Can't cast CastLambdaBase to CastLambdaChild", baseError)
+            Assert.assertEquals(7, CastLambdaTests.downcastBase(new CastLambdaChild()).value)
+
+            var objectError = ""
+            try {
+                CastLambdaTests.downcastObject(new CastLambdaDog())
+            } catch (e: Exception) {
+                objectError = e.message
+            }
+            Assert.assertEquals("Can't cast Object to CastLambdaKid", objectError)
+        }
+
+        private static fun safeLen(o: Object?): Int {
+            return (o as String?)?.length() ?? -1
+        }
+
+        private static fun groupedMembers(o: Object): Int {
+            return (o as CastLambdaBase).read() + ((o as CastLambdaBase?)?.value ?? -1)
+        }
+
+        test groupedCastsSupplyTheReceiverType() {
+            Assert.assertEquals(5, CastLambdaTests.safeLen("hello"))
+            Assert.assertEquals(14, CastLambdaTests.groupedMembers(new CastLambdaChild()))
+        }
+    }
+}

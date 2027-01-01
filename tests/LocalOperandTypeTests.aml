@@ -1,0 +1,19 @@
+namespace Tests {
+    class LocalOperandTypeConfig {
+        import Am.Lang
+
+        static var size: ULong = 2UL
+    }
+
+    class LocalOperandTypeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test declaredAndInferredLocalsKeepTheirOperandTypes() {
+            var declared: ULong = LocalOperandTypeConfig.size
+            var inferred = (LocalOperandTypeConfig.size)
+            Assert.assertTrue(declared < 3UL)
+            Assert.assertEquals(4UL, inferred + declared)
+        }
+    }
+}

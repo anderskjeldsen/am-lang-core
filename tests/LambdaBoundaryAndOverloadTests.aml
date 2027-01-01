@@ -1,0 +1,59 @@
+namespace LambdaOverloadExt {
+    class LambdaOverloadExtensions {
+        import Tests
+
+        ext fun chooseLambda(x: Int): Int { return LambdaBoundaryAndOverloadTests.use(() => 7) }
+        ext fun chooseLambda(x: String): Int { return LambdaBoundaryAndOverloadTests.use(() => 8) }
+    }
+}
+
+namespace Tests {
+    class LambdaBoundaryHolder {
+        var callback: (x: Int?) => Int = (x: Int?) => 0
+    }
+
+    class LambdaOverloadBox<T>(var value: T) {
+        fun choose(x: Int): Int { return LambdaBoundaryAndOverloadTests.use(() => 5) }
+        fun choose(x: String): Int { return LambdaBoundaryAndOverloadTests.use(() => 6) }
+    }
+
+    class LambdaBoundaryAndOverloadTests {
+        import Am.Tests
+        import LambdaOverloadExt
+
+        static fun useNullable(f: (x: Int?) => Int): Int { return f(5) }
+        static fun use(f: () => Int): Int { return f() }
+        static fun choose(x: Int): Int { return LambdaBoundaryAndOverloadTests.use(() => 1) }
+        static fun choose(x: String): Int { return LambdaBoundaryAndOverloadTests.use(() => 2) }
+        fun chooseMember(x: Int): Int { return LambdaBoundaryAndOverloadTests.use(() => 3) }
+        fun chooseMember(x: String): Int { return LambdaBoundaryAndOverloadTests.use(() => 4) }
+
+        test statementsAfterPostfixAssertions() {
+            var count = 0
+            var callback: (x: Int?) => Int = (x: Int?) => if (x == null) -7 else x!!
+            count = count + 1
+            Assert.assertEquals(2, callback(2))
+            var holder = new LambdaBoundaryHolder()
+            holder.callback = (x: Int?) => x!!
+            count = count + 1
+            Assert.assertEquals(3, holder.callback(3))
+            var result = LambdaBoundaryAndOverloadTests.useNullable((x: Int?) => x!!)
+            count = count + 1
+            Assert.assertEquals(5, result)
+            Assert.assertEquals(3, count)
+        }
+
+        test lambdaBodiesBelongToTheirOverloads() {
+            Assert.assertEquals(1, LambdaBoundaryAndOverloadTests.choose(0))
+            Assert.assertEquals(2, LambdaBoundaryAndOverloadTests.choose("x"))
+            Assert.assertEquals(3, this.chooseMember(0))
+            Assert.assertEquals(4, this.chooseMember("x"))
+            var box = new LambdaOverloadBox<String>("box")
+            Assert.assertEquals(5, box.choose(0))
+            Assert.assertEquals(6, box.choose("x"))
+            Assert.assertEquals(7, 0.chooseLambda())
+            Assert.assertEquals(8, "x".chooseLambda())
+            Assert.assertEquals("9", "${LambdaBoundaryAndOverloadTests.use(() => 9)}")
+        }
+    }
+}

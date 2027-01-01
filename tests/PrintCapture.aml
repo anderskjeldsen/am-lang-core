@@ -1,0 +1,8 @@
+namespace Tests {
+    native class PrintCapture {
+        import Am.Lang
+
+        native static fun begin()
+        native static fun matchesAndRelease(): Bool
+    }
+}

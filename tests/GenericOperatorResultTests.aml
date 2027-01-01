@@ -1,0 +1,38 @@
+namespace Tests {
+    class OperatorResult<T>(var value: T) {
+        op + (other: OperatorResult<T>): T { return this.value }
+    }
+
+    class OperatorResultCaller<T>(var field: OperatorResult<Long>) {
+        fun result(): OperatorResult<Long> { return this.field }
+
+        fun throughField(): Long {
+            var value = this.field + new OperatorResult<Long>(0L)
+            return value
+        }
+
+        fun throughResult(): Long {
+            var value = this.result() + new OperatorResult<Long>(0L)
+            return value
+        }
+    }
+
+    class GenericOperatorResultTests {
+        import Am.Tests
+
+        test infersResultInReceiverVariant() {
+            var value = new OperatorResult<Long>(5000000000L)
+            var result = value + new OperatorResult<Long>(0L)
+            Assert.assertEquals(5000000000L, result)
+            var caller = new OperatorResultCaller<String>(value)
+            Assert.assertEquals(5000000000L, caller.throughField())
+            Assert.assertEquals(5000000000L, caller.throughResult())
+            var zero = new OperatorResult<Long>(0L)
+            var zeroResult = zero + value
+            Assert.assertEquals(0L, zeroResult)
+            var missing = new OperatorResult<Int?>(null)
+            var nullableResult = missing + new OperatorResult<Int?>(0)
+            Assert.assertTrue(nullableResult == null)
+        }
+    }
+}

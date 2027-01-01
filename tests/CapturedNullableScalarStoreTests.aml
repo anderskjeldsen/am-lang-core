@@ -1,0 +1,41 @@
+namespace Tests {
+    class CapturedNullableScalarStoreTests {
+        import Am.Tests
+        static var value: Int = 0
+
+        static fun check(f: () => Int, expected: String) {
+            var message = ""
+            try { f() }
+            catch (e: Exception) { message = e.message }
+            Assert.assertEquals(expected, message)
+        }
+
+        test checksCapturedNullableScalarAtConsumption() {
+            var missing: Int? = null
+            var zero: Int? = 0
+            var array = new Int[1]
+            var store = () => {
+                CapturedNullableScalarStoreTests.value = zero
+                array[0] = zero
+                var x = 0
+                x += zero
+                return x
+            }
+            Assert.assertEquals(0, store())
+
+            CapturedNullableScalarStoreTests.check(() => {
+                CapturedNullableScalarStoreTests.value = missing
+                return 0
+            }, "NullAssignmentError: value at line 27 is null during non-null conversion")
+            CapturedNullableScalarStoreTests.check(() => {
+                array[0] = missing
+                return 0
+            }, "NullAssignmentError: value at line 31 is null during non-null conversion")
+            CapturedNullableScalarStoreTests.check(() => {
+                var x = 0
+                x += missing
+                return x
+            }, "NullAssignmentError: value at line 36 is null during non-null conversion")
+        }
+    }
+}

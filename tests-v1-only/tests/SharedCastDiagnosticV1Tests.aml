@@ -1,0 +1,26 @@
+namespace Tests {
+    open class DiagnosticCastBase {}
+    class DiagnosticCastChild : DiagnosticCastBase {}
+    class DiagnosticCastBox<T>(var value: T) {
+        fun make(): () => DiagnosticCastChild { return () => this.value as DiagnosticCastChild }
+    }
+
+    class SharedCastDiagnosticV1Tests {
+        import Am.Tests
+
+        test erasedCastNamesItsSource() {
+            var a = new DiagnosticCastBox<DiagnosticCastBase>(new DiagnosticCastBase())
+            var b = new DiagnosticCastBox<DiagnosticCastChild>(new DiagnosticCastChild())
+            var success = b.make()
+            Assert.assertTrue(success() != null)
+            var fail = a.make()
+            var message = ""
+            try {
+                fail()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("Can't cast T to DiagnosticCastChild", message)
+        }
+    }
+}

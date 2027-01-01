@@ -1,0 +1,414 @@
+namespace Tests {
+
+    // Nullable values crossing generic boundaries under V2. A `return null`
+    // from `fun getOrNull(key: K): V?` must carry the PRIMITIVE_NULL flag for
+    // a nullable primitive V (#1012). Collections accept null in a nullable
+    // key slot (#1126), while direct member access on a null receiver still
+    // raises a catchable exception (#1013/#1014).
+
+    struct NgPoint {
+        var x: Int
+        var y: Int
+    }
+
+    // Only ever instantiated as NgBox<NgPoint?>: the member access on the
+    // type-parameter property is checked per instantiation.
+    class NgBox<T>(var v: T) {
+        fun get(): T { return v }
+        fun sum(): Int { return v.x + v.y }
+        fun echo(d: T): String {
+            if (d == null) { return "null" }
+            return "nn"
+        }
+    }
+
+    struct NgReceiverPoint {
+        var x: Int
+        fun read(): Int { return x }
+    }
+
+    class NgPointOffset(var offset: Int) {
+        op + (p: NgReceiverPoint): Int { return offset + p.x }
+    }
+
+    class NgReceiverBox<T>(var value: T) {
+        fun readParameter(p: T): Int { return p.read() }
+        fun readLocal(p: T): Int {
+            var local: T = p
+            return local.x
+        }
+        fun callParameter(p: T) {
+            p.read()
+        }
+        fun readCaptured(p: T): Int {
+            var read: () => Int = () => { return p.read() }
+            return read()
+        }
+        fun readNestedCapture(p: T): Int {
+            var read: () => Int = () => {
+                var inner: () => Int = () => { return p.x }
+                return inner()
+            }
+            return read()
+        }
+        fun offsetParameter(p: T): Int {
+            var total = new NgPointOffset(10)
+            return total + p
+        }
+        fun writeParameter(p: T) {
+            p.x = 9
+        }
+    }
+
+    class NgAnyBox<T>(var v: T) {
+        fun get(): T { return v }
+    }
+
+    enum NgColor {
+        import Am.Lang
+
+        red = 1
+        green = 2
+    }
+
+    // `T?` return with T = a nullable enum / primitive: #1012 round 2.
+    class NgHashReceiver<T>(var value: T) {
+        fun get(): T { return this.value }
+        fun hashField(): UInt { return this.value.hash() }
+        fun hashResult(): UInt { return this.get().hash() }
+        fun hashLocal(p: T): UInt {
+            var key: T = p
+            return key.hash()
+        }
+    }
+
+    class NgRBox<T>(var d: Int) {
+        fun orNull(): T? { return null }
+        fun same(x: T?): T? { return x }
+    }
+
+    class NgHolder<T>(var v: T) {
+        fun get(): T { return v }
+    }
+
+    // Instantiated as NgOuter<String?> and NgOuter<NgPoint?>: member access on
+    // ANOTHER generic receiver (NgHolder<Int>/Long/Bool) must not pick up
+    // this class's nullable T (#1012/#1013/#1014 round 2, review f1/f3).
+    class NgOuter<T>(var o: T) {
+        fun viaProp(h: NgHolder<Int>): String { return h.v.toString() }
+        fun viaCall(h: NgHolder<Int>): String { return h.get().toString() }
+        fun viaLong(h: NgHolder<Long>): String { return h.v.toString() }
+        fun viaBool(h: NgHolder<Bool>): String { return h.v.toString() }
+        fun viaLongCall(h: NgHolder<Long>): String { return h.get().toString() }
+    }
+
+    class NullableGenericRuntimeTests {
+        import Am.Collections
+        import Am.Lang
+        import Am.Tests
+
+        test nullableStructGenericParameterAndLocalMembers() {
+            var point: NgReceiverPoint = { x: 7 }
+            var box = new NgReceiverBox<NgReceiverPoint?>(null)
+            Assert.assertEquals(7, box.readParameter(point))
+            Assert.assertEquals(7, box.readLocal(point))
+            Assert.assertEquals(7, box.readCaptured(point))
+            Assert.assertEquals(7, box.readNestedCapture(point))
+            Assert.assertEquals(17, box.offsetParameter(point))
+            box.callParameter(point)
+            box.writeParameter(point)
+            var caught = 0
+            try {
+                box.readParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.readLocal(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.callParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.writeParameter(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.readCaptured(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            try {
+                box.readNestedCapture(null)
+            } catch (e: Exception) {
+                Assert.assertTrue(e.message.startsWith("NullAssertionError: "))
+                caught++
+            }
+            Assert.assertEquals(6, caught)
+        }
+
+        static fun ngId<T>(v: T): T { return v }
+
+        static fun ngGive<T>(v: T): T { return v }
+
+        static fun ngMkPoint(): NgPoint? {
+            var p: NgPoint = { x: 1, y: 2 }
+            return p
+        }
+
+        // #1012: getOrNull on a missing key is null in every form, also when
+        // V itself is a nullable primitive (V? = Int?? = Int?).
+        test getOrNullMissingIsNullNullablePrimitiveValue() {
+            var m = new HashMap<String, Int?>()
+            m.set("a", 1)
+            m.set("b", null)
+            Assert.assertTrue(m.getOrNull("missing") == null)
+            Assert.assertTrue(!(m.getOrNull("missing") != null))
+            var g = m.getOrNull("missing")
+            Assert.assertTrue(g == null)
+            Assert.assertFalse(g != null)
+            Assert.assertEquals(-7, m.getOrNull("missing") ?? -7)
+            Assert.assertTrue(m.get("b") == null)
+            Assert.assertTrue(m.getOrNull("a") == 1)
+        }
+
+        test getOrNullMissingIsNullOtherPrimitives() {
+            var mb = new HashMap<String, Bool?>()
+            mb.set("t", true)
+            Assert.assertTrue(mb.getOrNull("missing") == null)
+            Assert.assertEquals(false, mb.getOrNull("missing") ?? false)
+            var ml = new HashMap<Int, Long?>()
+            ml.set(1, 2L)
+            Assert.assertTrue(ml.getOrNull(9) == null)
+            Assert.assertEquals(5L, ml.getOrNull(9) ?? 5L)
+        }
+
+        test listAndUserGenericNullableReturns() {
+            var l = new List<Int?>()
+            l.add(null)
+            l.add(3)
+            Assert.assertTrue(l.get(0) == null)
+            Assert.assertTrue(l.get(1) == 3)
+            var b = new NgAnyBox<Int?>(null)
+            Assert.assertTrue(b.get() == null)
+            Assert.assertEquals(-3, b.get() ?? -3)
+            var s = new NgAnyBox<String?>(null)
+            Assert.assertTrue(s.get() == null)
+        }
+
+        test hashMapStoresNullKeyAlongsideString() {
+            var m = new HashMap<String?, Int>()
+            m.set("a", 1)
+            m.set(null, 5)
+            Assert.assertEquals(5, m.get(null))
+            Assert.assertEquals(1, m.get("a"))
+            Assert.assertEquals(2, m.getSize())
+        }
+
+        test hashMapNullablePrimitiveGetOrNullDistinguishesZero() {
+            var map = new HashMap<Int?, Int>()
+            map.set(0, 17)
+            Assert.assertTrue(map.getOrNull(null) == null)
+            map.set(null, 5)
+            Assert.assertTrue(map.getOrNull(null) == 5)
+            Assert.assertEquals(17, map.get(0))
+            Assert.assertEquals(2, map.getSize())
+        }
+
+        test nullablePrimitiveGenericReceiversReportTheirNames() {
+            var empty = new NgHashReceiver<Int?>(null)
+            var fieldMessage = ""
+            var resultMessage = ""
+            var localMessage = ""
+            try {
+                empty.hashField()
+            } catch (e: Exception) {
+                fieldMessage = e.message
+            }
+            try {
+                empty.hashResult()
+            } catch (e: Exception) {
+                resultMessage = e.message
+            }
+            try {
+                empty.hashLocal(null)
+            } catch (e: Exception) {
+                localMessage = e.message
+            }
+            Assert.assertEquals("Null reference: value", fieldMessage)
+            Assert.assertEquals("Null reference: ", resultMessage)
+            Assert.assertEquals("Null reference: key", localMessage)
+        }
+
+        test hashMapContainsKeyTracksNullEntry() {
+            var m = new HashMap<String?, Int>()
+            m.set("a", 1)
+            Assert.assertFalse(m.containsKey(null))
+            m.set(null, 5)
+            Assert.assertTrue(m.containsKey(null))
+            Assert.assertTrue(m.remove(null))
+            Assert.assertFalse(m.containsKey(null))
+            Assert.assertTrue(m.containsKey("a"))
+        }
+
+        test hashSetAddsNullAlongsideString() {
+            var hs = new HashSet<String?>()
+            hs.add("x")
+            hs.add(null)
+            Assert.assertTrue(hs.contains(null))
+            Assert.assertTrue(hs.contains("x"))
+            Assert.assertEquals(2, hs.getSize())
+        }
+
+        test hashSetContainsTracksNullElement() {
+            var hs = new HashSet<String?>()
+            hs.add("x")
+            Assert.assertFalse(hs.contains(null))
+            hs.add(null)
+            Assert.assertTrue(hs.contains(null))
+            Assert.assertTrue(hs.remove(null))
+            Assert.assertFalse(hs.contains(null))
+            Assert.assertTrue(hs.contains("x"))
+        }
+
+        // #1014: T = Pt? is a Struct<Pt> box; null through it must not crash.
+        test nullableStructBoxOfNull() {
+            var b = new NgBox<NgPoint?>(null)
+            Assert.assertTrue(b.get() == null)
+            var r = NullableGenericRuntimeTests.ngId<NgPoint?>(null)
+            Assert.assertTrue(r == null)
+            var bi = new NgAnyBox<Int?>(null)
+            Assert.assertTrue(bi.get() == null)
+            var bs = new NgAnyBox<String?>(null)
+            Assert.assertTrue(bs.get() == null)
+            var l = new List<NgPoint?>()
+            l.add(null)
+            Assert.assertTrue(l.get(0) == null)
+            var m = new HashMap<String, NgPoint?>()
+            m.set("k", null)
+            Assert.assertTrue(m.getOrNull("k") == null)
+            Assert.assertTrue(m.getOrNull("missing") == null)
+        }
+
+        test nullableStructBoxMemberAccessOnNullThrows() {
+            var b = new NgBox<NgPoint?>(null)
+            var msg = ""
+            try {
+                var s = b.sum()
+                Assert.fail("Expected an exception for member access on null T = NgPoint?")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            // v1 throws NullAssertionError ("value at line N is null during
+            // non-null conversion"); V2 must throw the same exception type.
+            Assert.assertTrue(msg.startsWith("NullAssertionError"))
+        }
+
+        // #1012 round 2: a `T?` return with T itself nullable (enum, primitive).
+        test nullableEnumAndPrimitiveTypeParamOrNull() {
+            Assert.assertTrue(new NgRBox<NgColor?>(0).orNull() == null)
+            Assert.assertTrue(new NgRBox<NgColor>(0).orNull() == null)
+            Assert.assertTrue(new NgRBox<Int?>(0).orNull() == null)
+            Assert.assertEquals(-9, new NgRBox<Int?>(0).orNull() ?? -9)
+            Assert.assertTrue(new NgRBox<NgColor?>(0).same(null) == null)
+            Assert.assertTrue(new NgRBox<NgColor?>(0).same(NgColor.red) == NgColor.red)
+            Assert.assertTrue(new NgRBox<Int?>(0).same(5) == 5)
+        }
+
+        // Round 2 review f1/f3: inside NgOuter<String?> / NgOuter<NgPoint?>,
+        // member access on an NgHolder<Int>/Long/Bool receiver must NOT get a
+        // null check from the enclosing class's nullable T (a valid 0/false
+        // must not throw).
+        test otherGenericReceiverKeepsItsOwnVariant() {
+            var os = new NgOuter<String?>(null)
+            var op = new NgOuter<NgPoint?>(null)
+            var hi = new NgHolder<Int>(0)
+            var hl = new NgHolder<Long>(0L)
+            var hb = new NgHolder<Bool>(false)
+            Assert.assertEquals("0", os.viaProp(hi))
+            Assert.assertEquals("0", os.viaCall(hi))
+            Assert.assertEquals("0", op.viaProp(hi))
+            Assert.assertEquals("0", op.viaCall(hi))
+            Assert.assertEquals("0", os.viaLong(hl))
+            Assert.assertEquals("0", os.viaLongCall(hl))
+            Assert.assertEquals("false", os.viaBool(hb))
+        }
+
+        // Round 2 review f1 B1/B2, f8: an EXTERNAL receiver bound to a nullable
+        // argument gets v1's check too (was a segfault).
+        test externalReceiverNullMemberThrows() {
+            var hs = new NgHolder<String?>(null)
+            var msg = ""
+            try {
+                var n = hs.v.length()
+                Assert.fail("Expected an exception for hs.v.length() on null")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: v", msg)
+            var msg2 = ""
+            try {
+                var n2 = hs.get().length()
+                Assert.fail("Expected an exception for hs.get().length() on null")
+            } catch (e: Exception) {
+                msg2 = e.message
+            }
+            Assert.assertEquals("Null reference: ", msg2)
+        }
+
+        // #1014 round 3 (review p10): a null `S?` VARIABLE passed to a `T`
+        // parameter with T = S? must not be converted to non-null
+        // (NullArgumentError) — ctor arg, method param, field assignment and
+        // return through T all accept it, as in v1.
+        test nullStructVarIntoTypeParamSlots() {
+            var np: NgPoint? = null
+            var b = new NgBox<NgPoint?>(np)
+            Assert.assertTrue(b.get() == null)
+            Assert.assertEquals("null", b.echo(np))
+            var pp: NgPoint? = NullableGenericRuntimeTests.ngMkPoint()
+            Assert.assertEquals("nn", b.echo(pp))
+            b.v = np
+            Assert.assertTrue(b.v == null)
+            var r = NullableGenericRuntimeTests.ngGive<NgPoint?>(np)
+            Assert.assertTrue(r == null)
+        }
+
+        // The same with a nullable primitive and a nullable enum argument.
+        test nullPrimitiveAndEnumVarsIntoTypeParamArg() {
+            var ni: Int? = null
+            var bi = new NgAnyBox<Int?>(ni)
+            Assert.assertTrue(bi.get() == null)
+            var ri = NullableGenericRuntimeTests.ngId<Int?>(ni)
+            Assert.assertTrue(ri == null)
+            Assert.assertEquals(-4, NullableGenericRuntimeTests.ngId<Int?>(ni) ?? -4)
+            var ne: NgColor? = null
+            var be = new NgAnyBox<NgColor?>(ne)
+            Assert.assertTrue(be.get() == null)
+            var re = NullableGenericRuntimeTests.ngId<NgColor?>(ne)
+            Assert.assertTrue(re == null)
+            Assert.assertTrue(NullableGenericRuntimeTests.ngId<NgColor?>(NgColor.red) == NgColor.red)
+        }
+
+        test nestedGenericReceiverNullMemberThrows() {
+            var hh = new NgHolder<NgHolder<String?>>(new NgHolder<String?>(null))
+            var msg = ""
+            try {
+                var n = hh.v.v.length()
+                Assert.fail("Expected an exception for hh.v.v.length() on null")
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("Null reference: v", msg)
+        }
+    }
+}

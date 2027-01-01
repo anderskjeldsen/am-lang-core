@@ -1,0 +1,30 @@
+namespace Tests {
+    class MultiParameterExtensions {
+        ext fun extensionSecond<Receiver, Result>(receiver: Receiver, result: Result): Result {
+            return result
+        }
+
+        ext fun extensionFirst<Result, Receiver>(receiver: Receiver, result: Result): Receiver {
+            return receiver
+        }
+    }
+
+    class ExtensionArgumentContainer<T>(var item: T) {
+        fun get(): T { return this.item }
+    }
+
+    class MultiParameterExtensionTests {
+        import Am.Tests
+
+        test infersReceiverAndArgumentIndependently() {
+            var zero = 0
+            Assert.assertEquals("ok", zero.extensionSecond("ok"))
+            var message = "object"
+            Assert.assertEquals("object", message.extensionFirst(5000000000L))
+            Assert.assertEquals(5000000000L, message.extensionSecond(5000000000L))
+            var container = new ExtensionArgumentContainer<Long>(5000000000L)
+            var result = zero.extensionSecond(container)
+            Assert.assertEquals(5000000000L, result.get())
+        }
+    }
+}

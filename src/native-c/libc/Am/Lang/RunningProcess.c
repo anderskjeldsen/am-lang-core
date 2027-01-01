@@ -1,4 +1,4 @@
-#if defined(AM_PLATFORM_NINTENDO_PPC) || defined(AM_PLATFORM_XENON) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9) || defined(AM_PLATFORM_WINDOWS) || defined(AM_PLATFORM_3DS)
+#if defined(AM_PLATFORM_NINTENDO_PPC) || defined(AM_PLATFORM_XENON) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9) || defined(AM_PLATFORM_FOCOS) || defined(AM_PLATFORM_WINDOWS) || defined(AM_PLATFORM_3DS)
 
 #include <libc/core.h>
 #include <Am/Lang/RunningProcess.h>
@@ -573,7 +573,7 @@ function_result Am_Lang_RunningProcess_writeInputBytes_0(aobject * const this, a
     unsigned int wrote = 0;
     if (d != NULL && d->stdin_writer_fd >= 0 && data != NULL && !d->child_exited) {
         array_holder * ah = (array_holder *) ((char *) data + sizeof(aobject));
-        if ((unsigned long long) offset + length <= ah->size) {
+        if (offset >= 0 && (unsigned long long) offset + length <= ah->size) {
             ssize_t w = write(d->stdin_writer_fd, (unsigned char *) ah->array_data + offset, length);
             if (w > 0) wrote = (unsigned int) w;
         }

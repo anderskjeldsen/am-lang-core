@@ -67,4 +67,78 @@ namespace Tests {
             Assert.assertEquals(0, g.m.getSize())
         }
     }
+
+    class LargeBaseCtorArgs(var first: String, var second: String) {
+        import Am.Lang
+    }
+
+    class LargeBaseCtorDerived : LargeBaseCtorArgs(
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word() +
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word(),
+        LargeBaseCtorArgsTests.word() + LargeBaseCtorArgsTests.word()
+    ) {}
+
+    class LargeBaseCtorArgsTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun word(): String { return "x" }
+
+        test largeBaseConstructorArgumentsKeepIndependentTemporaries() {
+            var derived = new LargeBaseCtorDerived()
+            Assert.assertEquals("xxxxxxxxxxxxxxxx", derived.first)
+            Assert.assertEquals("xx", derived.second)
+        }
+    }
+
+    class GuardedThrowInInit(var fail: Bool) {
+        import Am.Lang
+
+        init {
+            if (fail) { throw new Exception("init failed") }
+        }
+    }
+
+    class GuardedThrowInInitTests {
+        import Am.Lang
+        import Am.Tests
+
+        test constructorPropagatesGuardedThrow() {
+            new GuardedThrowInInit(false)
+            var message = ""
+            try {
+                new GuardedThrowInInit(true)
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("init failed", message)
+        }
+    }
+
+    class ConditionalPropertyBase<T> {
+        import Am.Lang
+        #if T is String
+        var a: Int = 8
+        #endif
+    }
+
+    class InactivePropertyChild(var a: Int) : ConditionalPropertyBase<Int> { import Am.Lang }
+    class ForwardPropertyType<U> : ConditionalPropertyBase<U> {}
+    class GenericPropertyChild<T>(var a: Int) : ForwardPropertyType<T> { import Am.Lang }
+
+    class ConditionalCtorPropertyTests {
+        import Am.Lang
+        import Am.Tests
+
+        test inactiveBasePropertyLeavesConstructorNameAvailable() {
+            Assert.assertEquals(2, new InactivePropertyChild(2).a)
+            Assert.assertEquals(3, new GenericPropertyChild<Int>(3).a)
+        }
+    }
 }

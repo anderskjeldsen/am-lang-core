@@ -1,0 +1,22 @@
+namespace Tests {
+    struct GenericAssertionPoint { var x: Int }
+
+    class GenericAssertionHolder<T>(var value: T?) {
+        fun get(): T { return this.value!! }
+        fun getter(): () => T { return () => this.value!! }
+    }
+
+    class GenericNullableStructAssertionTests {
+        import Am.Lang
+        import Am.Tests
+
+        test unwrapsStructInMethodAndClosure() {
+            var point: GenericAssertionPoint = { x: 0 }
+            var holder = new GenericAssertionHolder<GenericAssertionPoint>(point)
+            Assert.assertEquals(0, holder.get().x)
+            Assert.assertEquals(0, holder.getter()().x)
+            holder.value = null
+            Assert.assertTrue(holder.value == null)
+        }
+    }
+}

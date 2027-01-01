@@ -1,0 +1,128 @@
+namespace Tests {
+
+    // Redmine #1630b: an enum argument must not pick an Object overload by
+    // inheritance distance. `ov(c)` with `ov(Object)` + `ov(Any)` used to
+    // select Object (score 500 minus the distance) and then report its
+    // conversion — v1 errored, V2 reached gcc — instead of taking the Any
+    // overload, and with `ov(Object)` + `ov(Int)` it never took the numeric
+    // one. Object is not a candidate for an enum (#1550), so the overload
+    // the remaining candidates give is picked: Any, or the numeric one,
+    // consistent with what `ov(5)` picks. All values below are v1's and now
+    // V2's too.
+
+    enum EocCol {
+        red = 1
+        blue = 2
+    }
+
+    class EocFoo {
+        import Am.Lang
+        var n: Int = 7
+    }
+
+    class EnumOverloadChoiceTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun ovOA(x: Object): String { return "ov-obj" }
+        static fun ovOA(x: Any): String { return "ov-any" }
+        static fun ovOI(x: Object): String { return "ov-obj" }
+        static fun ovOI(x: Int): String { return "ov-int" }
+        static fun ovAI(x: Any): String { return "ov-any" }
+        static fun ovAI(x: Int): String { return "ov-int" }
+        static fun ovIL(x: Int): String { return "ov-int" }
+        static fun ovIL(x: Long): String { return "ov-long" }
+        // Review finding 2 on #1630b: the fallback must not depend on
+        // declaration order — the candidate the enum can actually convert to
+        // (its plain backing type here) wins in every order.
+        static fun ovSI(x: String): String { return "ov-str" }
+        static fun ovSI(x: Int): String { return "ov-int" }
+        static fun ovIS(x: Int): String { return "ov-int" }
+        static fun ovIS(x: String): String { return "ov-str" }
+        static fun ovLI(x: Long): String { return "ov-long" }
+        static fun ovLI(x: Int): String { return "ov-int" }
+        static fun ovOLI(x: Object): String { return "ov-obj" }
+        static fun ovOLI(x: Long): String { return "ov-long" }
+        static fun ovOLI(x: Int): String { return "ov-int" }
+        static fun ovSOI(x: String): String { return "ov-str" }
+        static fun ovSOI(x: Object): String { return "ov-obj" }
+        static fun ovSOI(x: Int): String { return "ov-int" }
+        static fun ovOSI(x: Object): String { return "ov-obj" }
+        static fun ovOSI(x: String): String { return "ov-str" }
+        static fun ovOSI(x: Int): String { return "ov-int" }
+        static fun ovOIS(x: Object): String { return "ov-obj" }
+        static fun ovOIS(x: Int): String { return "ov-int" }
+        static fun ovOIS(x: String): String { return "ov-str" }
+        static fun ovOSA(x: Object): String { return "ov-obj" }
+        static fun ovOSA(x: String): String { return "ov-str" }
+        static fun ovOSA(x: Any): String { return "ov-any" }
+        // Two arguments: the ordinary scoring pass comes first, so the
+        // overload that scores (Any, Long) wins over the one that would only
+        // take the enum through its backing type; with no scoring overload
+        // the other argument breaks the tie.
+        static fun ovTwo(x: Int, y: Int): String { return "ov-int-int" }
+        static fun ovTwo(x: Any, y: Long): String { return "ov-any-long" }
+        static fun ovTie(x: Int, y: Int): String { return "ov-int-int" }
+        static fun ovTie(x: Int, y: String): String { return "ov-int-str" }
+
+        test enumArgPicksAnyOverObject() {
+            var c = EocCol.blue
+            var nc: EocCol? = EocCol.red
+            var o: Object = new EocFoo()
+            Assert.assertEquals("ov-any", ovOA(c))
+            Assert.assertEquals("ov-any", ovOA(nc))
+            Assert.assertEquals("ov-obj", ovOA(o))
+            Assert.assertEquals("ov-any", ovOA(5))
+            Assert.assertEquals("ov-obj", ovOA("s"))
+        }
+
+        test enumArgPicksNumericOverObject() {
+            var c = EocCol.blue
+            Assert.assertEquals("ov-int", ovOI(c))
+            Assert.assertEquals("ov-int", ovOI(5))
+        }
+
+        test enumArgOverloadGuardsUnchanged() {
+            var c = EocCol.blue
+            // No Object in the set: unchanged behaviour.
+            Assert.assertEquals("ov-any", ovAI(c))
+            Assert.assertEquals("ov-int", ovAI(5))
+            Assert.assertEquals("ov-int", ovIL(c))
+        }
+
+        test enumArgPicksBackingRegardlessOfDeclarationOrder() {
+            var c = EocCol.blue
+            var nc: EocCol? = EocCol.red
+            Assert.assertEquals("ov-int", ovSI(c))
+            Assert.assertEquals("ov-int", ovIS(c))
+            Assert.assertEquals("ov-int", ovLI(c))
+            Assert.assertEquals("ov-int", ovSI(nc))
+            Assert.assertEquals("ov-int", ovLI(nc))
+            // ov(5) keeps picking Int over Long by score, as before.
+            Assert.assertEquals("ov-int", ovLI(5))
+            Assert.assertEquals("ov-int", ovSI(5))
+        }
+
+        test enumArgPicksBackingOverObjectAndLong() {
+            var c = EocCol.blue
+            Assert.assertEquals("ov-int", ovOLI(c))
+            Assert.assertEquals("ov-int", ovSOI(c))
+            Assert.assertEquals("ov-int", ovOSI(c))
+            Assert.assertEquals("ov-int", ovOIS(c))
+            Assert.assertEquals("ov-any", ovOSA(c))
+            // The other arguments keep their overloads.
+            Assert.assertEquals("ov-str", ovOSI("s"))
+            Assert.assertEquals("ov-int", ovOIS(5))
+            Assert.assertEquals("ov-str", ovOSA("s"))
+            Assert.assertEquals("ov-any", ovOSA(5))
+        }
+
+        test enumArgWithASecondArgument() {
+            var c = EocCol.blue
+            Assert.assertEquals("ov-any-long", ovTwo(c, 5))
+            Assert.assertEquals("ov-int-str", ovTie(c, "q"))
+            Assert.assertEquals("ov-int-int", ovTie(c, 5))
+            Assert.assertEquals("ov-int-int", ovTwo(5, 5))
+        }
+    }
+}

@@ -1,0 +1,40 @@
+namespace Tests {
+    class RuntimeVerdictItem {}
+    open class RuntimeVerdictTarget<T> {}
+    class RuntimeVerdictSubtype<T> : RuntimeVerdictTarget<T> {}
+
+    class RuntimeVerdictCheck<T> {
+        var field: RuntimeVerdictTarget<Int> = new RuntimeVerdictSubtype<Int>()
+
+        fun fromParameter(value: RuntimeVerdictTarget<Int>): Bool {
+            return value is RuntimeVerdictTarget<T>
+        }
+
+        fun fromFieldInLambda(): Bool {
+            var check: () => Bool = () => this.field is RuntimeVerdictTarget<T>
+            return check()
+        }
+
+        fun fromSubtype(value: RuntimeVerdictSubtype<Int>): Bool {
+            if (value is RuntimeVerdictTarget<T>) { return true }
+            return false
+        }
+    }
+
+    class GenericTypeVerdictTests {
+        import Am.Lang
+        import Am.Tests
+
+        test checksGenericArgumentsBeforeReturningOrBranching() {
+            var value = new RuntimeVerdictSubtype<Int>()
+            var correct = new RuntimeVerdictCheck<Int>()
+            var different = new RuntimeVerdictCheck<RuntimeVerdictItem>()
+            Assert.assertTrue(correct.fromParameter(value))
+            Assert.assertFalse(different.fromParameter(value))
+            Assert.assertTrue(correct.fromSubtype(value))
+            Assert.assertFalse(different.fromSubtype(value))
+            Assert.assertTrue(correct.fromFieldInLambda())
+            Assert.assertFalse(different.fromFieldInLambda())
+        }
+    }
+}

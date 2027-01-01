@@ -1,0 +1,223 @@
+namespace Tests {
+    class PropertyArgumentItem {
+        var value: Int = 42
+    }
+
+    class AnyPropertyArgumentHolder {
+        import Am.Lang.Diagnostics
+
+        var item: Any
+        var objectItem: Object?
+        static var staticItem: Any
+
+        fun forwardItem(): Int { return this.clearAndRead(item) }
+
+        fun clearAndRead(value: Any): Int {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            // Detect an early free without reading the released object.
+            if (Arc.getAllocationCount() != before) { return -999 }
+            if (value == null) { return -1 }
+            if (value is Int) { return value as Int }
+            return (value as PropertyArgumentItem).value
+        }
+
+        static fun clearStaticAndRead(value: Any): Int {
+            var before = Arc.getAllocationCount()
+            AnyPropertyArgumentHolder.staticItem = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return (value as PropertyArgumentItem).value
+        }
+
+        fun clearAnyAndReadCast(value: PropertyArgumentItem): Int {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return value.value
+        }
+
+        fun clearObjectAndReadCast(value: PropertyArgumentItem): Int {
+            var before = Arc.getAllocationCount()
+            this.objectItem = null
+            if (Arc.getAllocationCount() != before) { return -999 }
+            return value.value
+        }
+    }
+
+    class PropertyArgumentHolder {
+        import Am.Lang.Diagnostics
+
+        var item: PropertyArgumentItem?
+
+        var items: PropertyArgumentItem[] = new PropertyArgumentItem[1]
+        var callback: (h: PropertyArgumentHolder, v: PropertyArgumentItem?) => Long =
+            (h: PropertyArgumentHolder, v: PropertyArgumentItem?) => { return h.clearAndObserve(v) }
+
+        fun peek(value: PropertyArgumentItem?): Bool { return value != null }
+
+        fun replaceElement(value: PropertyArgumentItem?): Long {
+            var before = Arc.getAllocationCount()
+            this.items[0] = new PropertyArgumentItem()
+            return before + 1L - Arc.getAllocationCount()
+        }
+
+        fun fill() { this.item = new PropertyArgumentItem() }
+
+        fun clearAndObserve(value: PropertyArgumentItem?): Long {
+            var before = Arc.getAllocationCount()
+            this.item = null
+            return before - Arc.getAllocationCount()
+        }
+    }
+
+    struct LifetimePoint { var x: Int }
+
+    class LifetimeSource {
+        static var holder: PropertyArgumentHolder = new PropertyArgumentHolder()
+        static fun getHolder(): PropertyArgumentHolder { return LifetimeSource.holder }
+        static fun freshHolder(): PropertyArgumentHolder { return new PropertyArgumentHolder() }
+        static fun withNumber(v: PropertyArgumentItem?, n: Int): Int { return n }
+        static fun point(v: PropertyArgumentItem?): LifetimePoint {
+            var p: LifetimePoint = { x: 7 }
+            return p
+        }
+        static fun fail(v: PropertyArgumentItem?): Int { throw new Exception("initializer") }
+    }
+
+    class LifetimeStructInit {
+        var p: LifetimePoint = LifetimeSource.point(LifetimeSource.holder.item)
+    }
+
+    class LifetimeFreshStructInit {
+        var p: LifetimePoint = LifetimeSource.point(LifetimeSource.freshHolder().item)
+    }
+
+    class LifetimeThrowArgInit {
+        var n: Int = LifetimeSource.withNumber(LifetimeSource.holder.item, LifetimeSource.fail(null))
+    }
+
+    class LifetimeThrowInit {
+        var n: Int = LifetimeSource.fail(LifetimeSource.holder.item)
+    }
+
+    class PropertyArgumentLifetimeTests {
+        import Am.Tests
+        import Am.Lang.Diagnostics
+
+        test anyArgumentKeepsObjectAndPreservesZeroAndNull() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            var result = holder.clearAndRead(holder.item)
+            Assert.assertEquals(42, result)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+            holder.item = new PropertyArgumentItem()
+            Assert.assertEquals(42, holder.forwardItem())
+            holder.item = 0
+            Assert.assertEquals(0, holder.forwardItem())
+            Assert.assertEquals(-1, holder.forwardItem())
+        }
+
+        test staticAnyArgumentKeepsObject() {
+            AnyPropertyArgumentHolder.staticItem = new PropertyArgumentItem()
+            Assert.assertEquals(42, AnyPropertyArgumentHolder.clearStaticAndRead(AnyPropertyArgumentHolder.staticItem))
+        }
+
+        test castPropertyArgumentsStayAliveDuringCall() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            var anyResult = holder.clearAnyAndReadCast(holder.item as PropertyArgumentItem)
+            Assert.assertEquals(42, anyResult)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+
+            holder.objectItem = new PropertyArgumentItem()
+            before = Arc.getAllocationCount()
+            var objectResult = holder.clearObjectAndReadCast(holder.objectItem as PropertyArgumentItem)
+            Assert.assertEquals(42, objectResult)
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test castPropertyArgumentStaysAliveInStringExpression() {
+            var holder = new AnyPropertyArgumentHolder()
+            holder.item = new PropertyArgumentItem()
+            var before = Arc.getAllocationCount()
+            if (true) {
+                var result = "value: " + holder.clearAnyAndReadCast(holder.item as PropertyArgumentItem).toString()
+                Assert.assertEquals("value: 42", result)
+            }
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test argumentSurvivesClearingItsOnlyOwningProperty() {
+            var holder = new PropertyArgumentHolder()
+            holder.fill()
+            var freedDuringCall = holder.clearAndObserve(holder.item)
+            Assert.assertEquals(0L, freedDuringCall)
+        }
+
+        test argumentReleasedBeforeNextStatement() {
+            var h = new PropertyArgumentHolder()
+            h.fill()
+            var before = Arc.getAllocationCount()
+            h.peek(h.item)
+            h.item = null
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test functionValueArgumentsSurviveTheCall() {
+            var h = new PropertyArgumentHolder()
+            h.fill()
+            Assert.assertEquals(0L, h.callback(h, h.item))
+            var f = h.callback
+            h.fill()
+            Assert.assertEquals(0L, f(h, h.item))
+        }
+
+        test indexedAndCallChainArgumentsSurviveTheCall() {
+            var h = LifetimeSource.holder
+            h.fill()
+            Assert.assertEquals(0L, h.clearAndObserve(LifetimeSource.getHolder().item))
+            h.items[0] = new PropertyArgumentItem()
+            Assert.assertEquals(0L, h.replaceElement(h.items[0]))
+        }
+
+        test structFieldInitializerReleasesArguments() {
+            var h = LifetimeSource.holder
+            h.fill()
+            var u = new LifetimeStructInit()
+            Assert.assertEquals(7, u.p.x)
+            var before = Arc.getAllocationCount()
+            h.item = null
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test structInitializerReleasesIntermediateCallResult() {
+            var before = Arc.getAllocationCount()
+            if (true) { var u = new LifetimeFreshStructInit() }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test throwingLaterArgumentReleasesEarlierArgument() {
+            var h = LifetimeSource.holder
+            h.fill()
+            var caught = false
+            try { var u = new LifetimeThrowArgInit() } catch (e: Exception) { caught = true }
+            Assert.assertEquals(true, caught)
+            var before = Arc.getAllocationCount()
+            h.item = null
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+
+        test throwingFieldInitializerReleasesArguments() {
+            var h = LifetimeSource.holder
+            h.fill()
+            var caught = false
+            try { var u = new LifetimeThrowInit() } catch (e: Exception) { caught = true }
+            Assert.assertEquals(true, caught)
+            var before = Arc.getAllocationCount()
+            h.item = null
+            Assert.assertEquals(1L, before - Arc.getAllocationCount())
+        }
+    }
+}

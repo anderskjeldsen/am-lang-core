@@ -1,0 +1,44 @@
+namespace Tests {
+    class GroupedStringItem {
+        import Am.Lang
+        var text: String = "a"
+    }
+
+    class GroupedStringCounter {
+        import Am.Lang
+        var item: GroupedStringItem = new GroupedStringItem()
+        var calls: Int = 0
+        var rhsCalls: Int = 0
+
+        fun next(): GroupedStringItem {
+            this.calls++
+            return this.item
+        }
+
+        fun right(): String {
+            this.rhsCalls++
+            return "b"
+        }
+    }
+
+    class GroupedStringCompoundTests {
+        import Am.Lang
+        import Am.Tests
+
+        test updatesTheSelectedFieldOncePerOperation() {
+            var receiver = new GroupedStringCounter()
+            (receiver.next().text) += receiver.right()
+            Assert.assertEquals("ab", receiver.item.text)
+            Assert.assertEquals(1, receiver.calls)
+            Assert.assertEquals(1, receiver.rhsCalls)
+            ((receiver.next().text)) += receiver.right()
+            Assert.assertEquals("abb", receiver.item.text)
+            Assert.assertEquals(2, receiver.calls)
+            Assert.assertEquals(2, receiver.rhsCalls)
+            (((receiver.next().text))) += receiver.right()
+            Assert.assertEquals("abbb", receiver.item.text)
+            Assert.assertEquals(3, receiver.calls)
+            Assert.assertEquals(3, receiver.rhsCalls)
+        }
+    }
+}

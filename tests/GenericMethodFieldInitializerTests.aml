@@ -1,0 +1,18 @@
+namespace Tests {
+    class GenericMethodFieldInitializerBox<T>(var seed: T) {
+        var value: T = this.input()
+        fun input(): T { return this.seed }
+        fun get(fallback: T): T { return this.value ?? fallback }
+    }
+
+    class GenericMethodFieldInitializerTests {
+        import Am.Tests
+
+        test initializersCallMethodsInTheirClassVariant() {
+            Assert.assertEquals(7, new GenericMethodFieldInitializerBox<Int?>(null).get(7) ?? -1)
+            Assert.assertEquals(0, new GenericMethodFieldInitializerBox<Int?>(0).get(7) ?? -1)
+            Assert.assertEquals(5000000000L, new GenericMethodFieldInitializerBox<Long?>(null).get(5000000000L) ?? -1L)
+            Assert.assertEquals("seed", new GenericMethodFieldInitializerBox<String>("seed").get("fallback"))
+        }
+    }
+}

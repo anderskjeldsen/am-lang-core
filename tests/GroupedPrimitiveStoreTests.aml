@@ -1,0 +1,32 @@
+namespace Tests {
+    class GroupedPrimitiveSlots {
+        import Am.Lang
+        var ni: Int? = null
+        var b: Byte = 3 as Byte
+        var l: Long = 10L
+    }
+
+    class GroupedPrimitiveStoreTests {
+        import Am.Lang
+        import Am.Tests
+
+        var slots: GroupedPrimitiveSlots = new GroupedPrimitiveSlots()
+        var calls: Int = 0
+
+        fun next(): GroupedPrimitiveSlots {
+            this.calls++
+            return this.slots
+        }
+
+        test storesIntoTheFieldWithItsOriginalType() {
+            var receiver = new GroupedPrimitiveStoreTests()
+            (receiver.next().ni) = 7
+            ((receiver.next().b)) += 1 as Byte
+            (((receiver.next().l))) += 5L
+            Assert.assertEquals(7, receiver.slots.ni!!)
+            Assert.assertEquals(4 as Byte, receiver.slots.b)
+            Assert.assertEquals(15L, receiver.slots.l)
+            Assert.assertEquals(3, receiver.calls)
+        }
+    }
+}

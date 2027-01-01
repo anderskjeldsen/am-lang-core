@@ -61,7 +61,10 @@ namespace Tests {
             PathStyleTests.check("a//b", PathStyleTests.unixToAmiga("a/../b"))
             PathStyleTests.check("a//", PathStyleTests.unixToAmiga("a/.."))
             PathStyleTests.check(":", PathStyleTests.unixToAmiga("/"))
-            PathStyleTests.check(":c/s", PathStyleTests.unixToAmiga("/c/s"))
+            PathStyleTests.check("c:s", PathStyleTests.unixToAmiga("/c/s"))
+            PathStyleTests.check("DH1:", PathStyleTests.unixToAmiga("/DH1"))
+            PathStyleTests.check("DH1:work/x", PathStyleTests.unixToAmiga("/DH1/work/x"))
+            PathStyleTests.check("DH1:a//b", PathStyleTests.unixToAmiga("/DH1/a/../b"))
             PathStyleTests.check("file.txt", PathStyleTests.unixToAmiga("file.txt"))
         }
 
@@ -73,10 +76,13 @@ namespace Tests {
             PathStyleTests.check("../a", PathStyleTests.amigaToUnix("/a"))
             PathStyleTests.check("../../a", PathStyleTests.amigaToUnix("//a"))
             PathStyleTests.check("a/../b", PathStyleTests.amigaToUnix("a//b"))
-            PathStyleTests.check("/", PathStyleTests.amigaToUnix(":"))
-            PathStyleTests.check("/c/s", PathStyleTests.amigaToUnix(":c/s"))
-            PathStyleTests.check(null, PathStyleTests.amigaToUnix("Work:x"))
-            PathStyleTests.check(null, PathStyleTests.amigaToUnix("RAM:"))
+            PathStyleTests.check(null, PathStyleTests.amigaToUnix(":"))
+            PathStyleTests.check("/Work/x", PathStyleTests.amigaToUnix("Work:x"))
+            PathStyleTests.check("/RAM", PathStyleTests.amigaToUnix("RAM:"))
+            PathStyleTests.check("/Work/a/../b", PathStyleTests.amigaToUnix("Work:a//b"))
+            PathStyleTests.check("/Ram Disk/x", PathStyleTests.amigaToUnix("Ram Disk:x"))
+            // The current volume has no name, so no Unix form.
+            PathStyleTests.check(null, PathStyleTests.amigaToUnix(":c/s"))
         }
 
         test unixToWindowsSwapsSeparators() {
@@ -109,6 +115,43 @@ namespace Tests {
         test sameStyleIsUntouched() {
             PathStyleTests.check("./a//b", File.convertPath("./a//b", File.PathStyleUnix, File.PathStyleUnix))
             PathStyleTests.check("Work:x", File.convertPath("Work:x", File.PathStyleAmiga, File.PathStyleAmiga))
+        }
+
+        // toNativePath: on an Amiga host only a path with a "." or ".." part is
+        // converted; the AmigaDOS forms keep their meaning. Checked on every host
+        // through toNativePathFor.
+        test toNativePathOnAnAmigaHost() {
+            var a = File.PathStyleAmiga
+            PathStyleTests.check("//framework", File.toNativePathFor("../../framework", a))
+            PathStyleTests.check("/sibling", File.toNativePathFor("../sibling", a))
+            PathStyleTests.check("sub", File.toNativePathFor("./sub", a))
+            PathStyleTests.check("", File.toNativePathFor(".", a))
+            PathStyleTests.check("/", File.toNativePathFor("..", a))
+            PathStyleTests.check("sub//sub", File.toNativePathFor("sub/../sub", a))
+            PathStyleTests.check("x//", File.toNativePathFor("x/..", a))
+            PathStyleTests.check("a/b", File.toNativePathFor("a/./b", a))
+            PathStyleTests.check("RAM:/x", File.toNativePathFor("RAM:../x", a))
+            PathStyleTests.check("RAM:a/b", File.toNativePathFor("RAM:a/./b", a))
+            PathStyleTests.check("//x", File.toNativePathFor("/../x", a))
+            PathStyleTests.check("//framework", File.toNativePathFor("//framework", a))
+            PathStyleTests.check(":framework", File.toNativePathFor(":framework", a))
+            PathStyleTests.check("DH1:work/x", File.toNativePathFor("/DH1/work/x", a))
+            PathStyleTests.check("DH1:", File.toNativePathFor("/DH1", a))
+            PathStyleTests.check("FW:x", File.toNativePathFor("/FW/x", a))
+            PathStyleTests.check("Ram Disk:x", File.toNativePathFor("/Ram Disk/x", a))
+            PathStyleTests.check("DH1:/x", File.toNativePathFor("/DH1/../x", a))
+            PathStyleTests.check("DH1:work/x", File.toNativePathFor("DH1:work/x", a))
+            PathStyleTests.check("FW:", File.toNativePathFor("FW:", a))
+            PathStyleTests.check("a//b", File.toNativePathFor("a//b", a))
+            PathStyleTests.check("...", File.toNativePathFor("...", a))
+            PathStyleTests.check("a/.hidden", File.toNativePathFor("a/.hidden", a))
+        }
+
+        test toNativePathOnOtherHosts() {
+            PathStyleTests.check("../a/./b", File.toNativePathFor("../a/./b", File.PathStyleUnix))
+            PathStyleTests.check(PathStyleTests.win("..|a"), File.toNativePathFor("../a", File.PathStyleWindows))
+            PathStyleTests.check(PathStyleTests.win("C:|x"), File.toNativePathFor(PathStyleTests.win("C:|x"), File.PathStyleWindows))
+            PathStyleTests.check(File.toNativePathFor("../a", File.getPathStyle()), File.toNativePath("../a"))
         }
 
         test hostHelpersMatchTheHostStyle() {

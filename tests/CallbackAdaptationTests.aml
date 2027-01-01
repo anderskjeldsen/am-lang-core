@@ -1,0 +1,67 @@
+namespace Tests {
+    open class CallbackAnimal {
+        fun name(): String { return "animal" }
+    }
+
+    class CallbackDog : CallbackAnimal {}
+
+    class CallbackAdaptationTests {
+        import Am.Tests
+
+        static var calls: Int = 0
+
+        static fun runUnit(f: () => Unit): String { f()  return "unit" }
+        static fun runUnit(value: String): String { return value }
+        static fun runStringUnit(f: (String) => Unit): String { f("x")  return "string unit" }
+        static fun runStringUnit(value: String): String { return value }
+        static fun animal(f: () => CallbackAnimal): String { return f().name() }
+        static fun animal(value: String): String { return value }
+        static fun widen(f: () => Long): Long { return f() + 4000000000L }
+        static fun widen(value: String): Long { return 0L }
+        static fun maybeString(f: () => String?): Bool { return f() != null }
+        static fun maybeString(value: String): Bool { return false }
+
+        static fun count(): Int {
+            CallbackAdaptationTests.calls = CallbackAdaptationTests.calls + 1
+            return 5
+        }
+
+        test overloadedUnitAcceptsBlockAndDiscardsValue() {
+            CallbackAdaptationTests.calls = 0
+            Assert.assertEquals("unit", CallbackAdaptationTests.runUnit(() => { var z = 1 }))
+            Assert.assertEquals("unit", CallbackAdaptationTests.runUnit(() => { CallbackAdaptationTests.count() }))
+            Assert.assertEquals("string unit", CallbackAdaptationTests.runStringUnit((s: String) => { var z = s }))
+            Assert.assertEquals("unit", CallbackAdaptationTests.runUnit(() => CallbackAdaptationTests.count()))
+            Assert.assertEquals(2, CallbackAdaptationTests.calls)
+        }
+
+        test inlineResultCanUpcastWidenAndBecomeNullable() {
+            Assert.assertEquals("animal", CallbackAdaptationTests.animal(() => new CallbackDog()))
+            Assert.assertEquals(4000000005L, CallbackAdaptationTests.widen(() => 5))
+            Assert.assertEquals(3999999995L, CallbackAdaptationTests.widen(() => -5))
+            Assert.assertTrue(CallbackAdaptationTests.maybeString(() => "x"))
+        }
+    }
+
+    struct CallbackArgumentPoint { var x: Int }
+
+    interface CallbackArgumentInterface<T> {
+        fun nested(f: ((T) => String) => String, value: T): String
+    }
+
+    class CallbackArgumentImpl<U> : CallbackArgumentInterface<U> {
+        fun nested(f: ((U) => String) => String, value: U): String {
+            return f((q: U) => "value")
+        }
+    }
+
+    class CallbackArgumentTests {
+        import Am.Tests
+
+        test structArgumentWithNestedCallbackDispatchesThroughInterface() {
+            var point: CallbackArgumentPoint = { x: 5 }
+            var receiver: CallbackArgumentInterface<CallbackArgumentPoint> = new CallbackArgumentImpl<CallbackArgumentPoint>()
+            Assert.assertEquals("value", receiver.nested((g: (CallbackArgumentPoint) => String) => g(point), point))
+        }
+    }
+}

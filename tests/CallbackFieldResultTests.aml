@@ -1,0 +1,17 @@
+namespace Tests {
+    struct CallbackFieldPoint { var x: Int }
+    class CallbackFieldBox<T>(var value: T) {}
+    class CallbackFieldReader<T>(var callback: () => CallbackFieldBox<T>) {
+        fun read(): T { return this.callback().value }
+    }
+
+    class CallbackFieldResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        test callbackFieldUsesItsReceiverSpecialization() {
+            var reader = new CallbackFieldReader<CallbackFieldPoint>(() => new CallbackFieldBox<CallbackFieldPoint>({ x: 7 }))
+            Assert.assertEquals(7, reader.read().x)
+        }
+    }
+}

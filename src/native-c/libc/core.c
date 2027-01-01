@@ -291,7 +291,10 @@ sweep_result __sweep_object(aobject * const obj) {
 //            obj->marked = false;
 //            printf("Don't sweep marked object %s, m: %d, rc: %d\n", obj->class_ptr->name, obj->marked, obj->reference_count);
         } else {
-            if (obj->reference_count == 0 && !obj->pending_deallocation) {
+            // release_queued: stacked on the #1448 work list by a cascade
+            // in progress — a GC inside a release hook must not free one
+            // out from under that list; the drain frees it.
+            if (obj->reference_count == 0 && !obj->pending_deallocation && !obj->release_queued) {
                 #ifdef DEBUG
                 #ifdef CONDLOG 
                 if (__conditional_logging_on) {
@@ -338,41 +341,73 @@ void __register_class(class_static * const __class_static) {
     __first_class_static = __class_static;
 }
 
-aobject * __allocate_iface_object(aclass * const __class, aobject * const implementation_object) {
-    aobject * iface_object = __allocate_object(__class);
-//    iface_reference * ref = (iface_reference *) malloc(sizeof(iface_reference)); // TODO: Uhm, what is this actually used for?
+// A generic interface exists at runtime only as its variant aclasses
+// (`<Ns>.<Name>_ta_<args>` in `name` — both v1 and v2 name them that way).
+static bool is_generic_variant(aclass const * const c) {
+    return c->name != NULL && strstr(c->name, "_ta_") != NULL;
+}
 
-    __increase_reference_count(implementation_object); // decreased when this iface object is deallocted
-
-    iface_implementation * impl = NULL;
-    for(int i = 0; i < implementation_object->class_ptr->iface_implementation_count; i++) {
-        iface_implementation * impl2 = &implementation_object->class_ptr->iface_implementations[i];
-        if (impl2->iface_class == __class) {
-            impl = impl2;
-            break;
+static iface_implementation *find_iface_implementation(aclass *iface, aclass *cls) {
+    for (int i = 0; i < cls->iface_implementation_count; i++) {
+        iface_implementation *impl = &cls->iface_implementations[i];
+        if (impl->iface_class == iface) {
+            return impl;
         }
     }
 
-    // Fallback: match by iface CLASS (same class_static) when the exact
-    // variant pointer misses — e.g. shared generic code wrapping against
-    // one variant of an interface while the object's table names another
-    // variant of the SAME interface. Safe: the table found is the object's
-    // OWN implementation table, so dispatch stays self-consistent.
-    if (impl == NULL) {
-        for(int i = 0; i < implementation_object->class_ptr->iface_implementation_count; i++) {
-            iface_implementation * impl2 = &implementation_object->class_ptr->iface_implementations[i];
-            if (impl2->iface_class != NULL && impl2->iface_class->statics == __class->statics) {
-                impl = impl2;
-                break;
+    // Shared generic bodies can wrap a different variant of the same
+    // interface class. Use the concrete object's own dispatch table —
+    // but ONLY when the requested interface is the base (erased) aclass.
+    // When it is itself a variant (#1099), every variant shares the base's
+    // statics, so a statics match would hand out the WRONG variant's table
+    // (its methods take and return the wrong types: silent wrong values or
+    // a crash on use). Exact match above is the only correct answer there.
+    if (!is_generic_variant(iface)) {
+        for (int i = 0; i < cls->iface_implementation_count; i++) {
+            iface_implementation *impl = &cls->iface_implementations[i];
+            if (impl->iface_class != NULL && impl->iface_class->statics == iface->statics) {
+                return impl;
             }
         }
     }
+    return NULL;
+}
 
-    iface_reference ref_t = { .implementation_object = implementation_object, .iface_implementation = impl };
-    memcpy(&iface_object->object_properties.iface_reference, &ref_t, sizeof(iface_reference));
+static aobject *allocate_iface_object(aclass *iface, aobject *object, iface_implementation *impl) {
+    aobject *wrapper = __allocate_object(iface);
+    if (wrapper == NULL) return NULL;
+    __increase_reference_count(object);
+    iface_reference reference = { .implementation_object = object, .iface_implementation = impl };
+    memcpy(&wrapper->object_properties.iface_reference, &reference, sizeof(reference));
+    return wrapper;
+}
 
-//    iface_object->object_properties.iface_reference = ref_t;
-    return iface_object;
+// A matching wrapper carries this table already. A raw object or wrapper
+// for a different interface needs the table of its implementation class.
+__anonymous_function * __get_iface_functions(aclass *iface, aobject *object) {
+    if (object != NULL && object->class_ptr == iface) {
+        const iface_implementation *impl = object->object_properties.iface_reference.iface_implementation;
+        if (impl != NULL) return impl->functions;
+    }
+    aobject *raw = __interface_implementation_object(object);
+    iface_implementation *impl = raw == NULL ? NULL : find_iface_implementation(iface, raw->class_ptr);
+    return impl == NULL ? NULL : impl->functions;
+}
+
+void __missing_iface_dispatch(aclass *iface) {
+    fprintf(stderr, "AmLang: missing interface dispatch table for %s\n", iface->name);
+    abort();
+}
+
+aobject * __allocate_iface_object(aclass * const iface, aobject * const object) {
+    aobject *raw = __interface_implementation_object(object);
+    return allocate_iface_object(iface, raw, find_iface_implementation(iface, raw->class_ptr));
+}
+
+aobject * __try_allocate_iface_object(aclass *iface, aobject *object) {
+    aobject *raw = __interface_implementation_object(object);
+    iface_implementation *impl = find_iface_implementation(iface, raw->class_ptr);
+    return impl == NULL ? NULL : allocate_iface_object(iface, raw, impl);
 }
 
 unsigned int __utf8_decode(const char * const s, unsigned int const len, unsigned int const i, unsigned int * const out_cp) {
@@ -744,9 +779,16 @@ void __amlc_watch_check(const char * where, const char * cls, void * site) {
     __amlc_watch_reported = 0;
 }
 
-static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls);
+static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls, void * site_class, unsigned int line_kind);
 
-aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra_size) {
+// #448: the implementation both public entry points share (the wrappers are
+// static inline in core.h, so every call site compiles to a direct call
+// here — no extra call on the allocation path). The plain
+// __allocate_object_with_extra_size passes no site; the _site twin passes
+// the generated site's class and packed line so the out-of-memory message
+// can name them. The jump on failure still happens in here, inside the
+// allocator, so generated sites without a NULL check stay safe.
+aobject * __allocate_object_with_extra_size_impl(aclass * const __class, size_t extra_size, void * const site_class, unsigned int const line_kind) {
     __amlc_watch_probe("allocate", __class != NULL ? __class->name : NULL, __builtin_return_address(0));
     // One thread-local lookup per allocation: on macOS __thread access is a
     // call (_tlv_get_addr), and this path is the hottest in the runtime.
@@ -755,7 +797,7 @@ aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra
     if (__builtin_expect(__iso->fail_alloc_after >= 0, 0)) {
         if (__iso->fail_alloc_after == 0) {
             if (!__iso->fail_alloc_sticky) __iso->fail_alloc_after = -1;
-            __amlc_allocation_failed(__iso, __class);
+            __amlc_allocation_failed(__iso, __class, site_class, line_kind);
             return NULL;
         }
         __iso->fail_alloc_after--;
@@ -850,17 +892,43 @@ aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra
         // corrupting the neighbouring globals and eventually the heap.
         // Objects beyond capacity simply aren't tracked (shutdown dump
         // misses them) — a debug-feature limitation, not a correctness one.
-        // (The registry is process-global and unsynchronised: concurrent
-        // isolates may lose entries — again diagnostic only.)
-        if (allocation_index < MAX_ALLOCATIONS) {
-            allocations[allocation_index] = __obj;
-            __obj->object_properties.class_object_properties.registry_slot = allocation_index + 1;
-        } else if (allocation_index == MAX_ALLOCATIONS) {
+        //
+        // #1208 review 1: take the index ONCE, atomically. The old code read
+        // the unsynchronised global up to five times —
+        // `allocations[allocation_index] = obj` and then
+        // `obj->registry_slot = allocation_index + 1` — so a second thread
+        // incrementing in between gave the object a slot that did not match
+        // where it was stored (or stored two objects at one index).
+        // __amlc_unregister_object then failed its allocations[s] == obj
+        // test, the dangling pointer stayed in the registry and
+        // print_allocated_objects dereferenced it at exit (probe t1: ASAN
+        // use-after-free 6/6, plain -O0 36/40 runs crashed). Each index is
+        // now taken by exactly one thread, so a slot has one writer; the
+        // unregister and the exit report only ever see a slot after the
+        // registrant published the object (mailbox/join ordering), and the
+        // report additionally never runs while workers may still be alive
+        // (the generated startup guards the call with
+        // __amlc_exit_teardown_pending).
+        // The Amiga family has no __atomic builtins (68000/libnix): Forbid
+        // around the take, as __amlc_global_lock does for other counters.
+#ifdef AMLC_AMIGA_FAMILY
+        Forbid();
+        int const idx = allocation_index;
+        allocation_index = idx + 1;
+        Permit();
+#else
+        int const idx = __atomic_fetch_add(&allocation_index, 1, __ATOMIC_RELAXED);
+#endif
+        // idx >= 0: the counter is never reset, so it wraps after 2^31
+        // allocations; a negative index must not be stored through.
+        if (idx >= 0 && idx < MAX_ALLOCATIONS) {
+            allocations[idx] = __obj;
+            __obj->object_properties.class_object_properties.registry_slot = idx + 1;
+        } else if (idx == MAX_ALLOCATIONS) {
             printf("TRACKOBJECTS: allocation registry full (%d) — further objects untracked\n", MAX_ALLOCATIONS);
         }
-        allocation_index++;
-        if (allocation_index % 1000 == 0) {
-            printf("Another 1000 allocations: %d\n", allocation_index);
+        if ((idx + 1) % 1000 == 0) {
+            printf("Another 1000 allocations: %d\n", idx + 1);
         }
 
         __obj->object_properties.class_object_properties.object_id = __last_object_id;
@@ -880,7 +948,7 @@ aobject * __allocate_object_with_extra_size(aclass * const __class, size_t extra
         #ifdef TRACKOBJECTS
         if (__class != NULL) __class->instance_count--;
         #endif
-        __amlc_allocation_failed(__iso, __class);   // jumps when the isolate has a target
+        __amlc_allocation_failed(__iso, __class, site_class, line_kind);   // jumps when the isolate has a target
     }
 
     return __obj;
@@ -970,10 +1038,46 @@ void __deallocate_detached_object(aobject * const __obj) {
     __amlc_free_object(__obj);
 }
 
-void __deallocate_object(aobject * const __obj) {
+// #1448: the bounded-stack cascade machinery, defined after
+// __deallocate_object, which drives it. noinline keeps them out of
+// __deallocate_object: inlined, they bloat its frame and push the plain
+// death path onto more cache lines, and the plain path must stay as cheap
+// as it was.
+static void __amlc_release_push(aisolate * const __iso, aobject * const __obj) __attribute__((noinline));
+static void __amlc_release_drain(aisolate * const __iso) __attribute__((noinline));
+// The non-plain teardown, called after the pending check. Returns the
+// isolate for the caller's tail (one TLS read here; the push check above
+// scoped its own). The death cascade used to recurse — __deallocate_object
+// → __detach_object → __amlc_drop_edges → __decrease_property_reference_count
+// → __deallocate_object — one C frame set per graph level, so releasing a
+// chain deeper than roughly 25-50k objects overflowed the C stack (exit
+// 139) under v1 and V2 alike, mid-run and at exit. A death triggered while
+// a cascade drains stacks on the isolate's work list instead (the push
+// check in __deallocate_object), and the outermost death drains the list
+// in a loop here (the mark_stack pattern, #447), bounding the C stack
+// whatever the graph depth.
+static aisolate * __amlc_cascade_finish(aobject * const __obj) __attribute__((noinline));
+
+__attribute__((aligned(64))) void __deallocate_object(aobject * const __obj) {
     __amlc_watch_probe("deallocate",
         (__obj != NULL && __obj->class_ptr != NULL) ? __obj->class_ptr->name : NULL,
         __builtin_return_address(0));
+
+    // #1448 push check, BEFORE the counters below: a non-plain death
+    // triggered while a cascade drains stacks on the isolate's work list
+    // and returns here touching no counter — the drain's own call re-enters
+    // and runs them exactly once (they used to run at the top, so a stacked
+    // death decremented `instances(Class)` twice). The isolate stays
+    // block-scoped so the plain path below keeps its baseline registers.
+    aclass * const __cls = __obj->class_ptr;
+    bool const __plain = __cls->release == NULL && __cls->object_property_count == 0 && __cls->statics->type == class;
+    if (!__plain && !__obj->pending_deallocation) {
+        aisolate * const __ciso = __amlc_isolate();
+        if (__ciso->release_draining && __obj != __ciso->release_draining_obj) {
+            __amlc_release_push(__ciso, __obj);
+            return;   // stacked; the drain finishes it
+        }
+    }
 
     #ifdef TRACKOBJECTS
     // Balance the increment in __allocate_object_with_extra_size so the
@@ -1012,11 +1116,15 @@ void __deallocate_object(aobject * const __obj) {
 
     // A plain class with no release hook and no object-typed slot has
     // nothing to detach: skip the call (and its class-metadata loads).
-    aclass * const __cls = __obj->class_ptr;
-    if (__cls->release == NULL && __cls->object_property_count == 0 && __cls->statics->type == class) {
+    // Plain deaths never join the #1448 work list either — their teardown
+    // drops no edge and runs no hook, so they cannot recurse — and they
+    // pay nothing for the cascade machinery beyond the check above.
+    aisolate * __iso;
+    if (__plain) {
         __obj->pending_deallocation = true;
+        __iso = __amlc_isolate();
     } else {
-        __detach_object(__obj);
+        __iso = __amlc_cascade_finish(__obj);
     }
 
     #ifdef DEBUG
@@ -1029,7 +1137,6 @@ void __deallocate_object(aobject * const __obj) {
     #endif
     #endif
 
-    aisolate * const __iso = __amlc_isolate();
     __iso->allocation_count--;
 
     #if defined(DEBUG) || defined(TRACKOBJECTS)
@@ -1056,6 +1163,93 @@ void __deallocate_object(aobject * const __obj) {
     #endif
     #endif
 
+}
+
+// #1448: the non-plain teardown, out of line so __deallocate_object stays
+// compact (see the forward declaration). Reached only after the push check
+// and the pending check, so a drain in progress here means this object is
+// the drain's current one (release_draining_obj) — anything else stacked
+// and returned already.
+static aisolate * __amlc_cascade_finish(aobject * const __obj) {
+    aisolate * const __iso = __amlc_isolate();
+    if (__iso->release_draining) {
+        // The drain loop is tearing down this very object.
+        __detach_object(__obj);
+        return __iso;
+    }
+    // The outermost death of a cascade: mark the drain, tear this object
+    // down (every death its detach triggers stacks), then drain the work
+    // list in a loop before the caller's tail.
+    __iso->release_draining = true;
+    __detach_object(__obj);
+    __amlc_release_drain(__iso);
+    __iso->release_draining = false;
+    return __iso;
+}
+
+// #1448: stack a death triggered while a cascade drains, instead of
+// recursing into it. Mirrors __mark_object's mark_stack growth. Only
+// non-plain objects are ever stacked (plain deaths never reach the cascade
+// branch of __deallocate_object), so the drain runs their full teardown
+// through __deallocate_object itself.
+static void __amlc_release_push(aisolate * const __iso, aobject * const __obj) {
+    if (__obj->release_queued) return;   // already stacked; the drain re-checks its counts
+    if (__iso->release_count == __iso->release_capacity) {
+        unsigned int const ncap = __iso->release_capacity == 0 ? 256 : __iso->release_capacity * 2;
+        aobject ** const nstack = (aobject **) realloc(__iso->release_stack, sizeof(aobject *) * ncap);
+        if (nstack == NULL) {
+            // No memory to grow the work list: run this death now through
+            // the drain's own entry rather than recursing deeper. Under
+            // sustained allocation failure this degrades towards the old
+            // recursion only as far as realloc keeps failing.
+            aobject * const __saved = __iso->release_draining_obj;
+            __iso->release_draining_obj = __obj;
+            __deallocate_object(__obj);
+            __iso->release_draining_obj = __saved;
+            return;
+        }
+        __iso->release_stack = nstack;
+        __iso->release_capacity = ncap;
+    }
+    __obj->release_queued = true;
+    __iso->release_stack[__iso->release_count++] = __obj;
+}
+
+// #1448: the death cascade used to recurse — __deallocate_object →
+// __detach_object → __amlc_drop_edges → __decrease_property_reference_count
+// → __deallocate_object — one C frame set per graph level, so releasing a
+// chain deeper than roughly 25-50k objects overflowed the C stack (exit
+// 139) under v1 and V2 alike, mid-run and at exit. A death triggered while
+// a cascade drains is now stacked on the isolate's explicit work list (the
+// same pattern as __mark_object's mark_stack, #447) instead of recursing,
+// and the outermost death drains the list in a loop, so the C stack use is
+// bounded at a constant depth whatever the graph depth.
+//
+// Popped objects get the full teardown through __deallocate_object itself,
+// entered as the drain's current object (release_draining_obj): the entry
+// check lets that one through while every death its own detach triggers
+// stacks. An object whose counts reached zero is unreachable from every
+// slot, local and static, so nothing can revive it between the push and
+// the pop; the pop re-checks the counts anyway and skips — leaks rather
+// than frees — anything that changed, the safe direction. release_queued
+// keeps the same object from being stacked twice, and __sweep_object skips
+// stacked objects so a GC inside a release hook cannot free one out from
+// under the list. The exit-time release (__amlc_release_heap,
+// releasing_heap) keeps its own queue (#447), unchanged. A cascade that an
+// out-of-memory jump cuts short is cleared in __amlc_jump so no later
+// drain pops a stale pointer.
+static void __amlc_release_drain(aisolate * const __iso) {
+    while (__iso->release_count > 0) {
+        aobject * const __obj = __iso->release_stack[--__iso->release_count];
+        __obj->release_queued = false;
+        if (__obj->pending_deallocation || __obj->reference_count != 0 || __obj->property_reference_count != 0) {
+            continue;   // changed while stacked: leave it allocated
+        }
+        aobject * const __saved = __iso->release_draining_obj;
+        __iso->release_draining_obj = __obj;
+        __deallocate_object(__obj);
+        __iso->release_draining_obj = __saved;
+    }
 }
 
 void __decrease_property_reference_count(aobject * const __obj) {
@@ -1248,8 +1442,33 @@ static bool __amlc_releasable_root(aobject * const o) {
 
 #endif
 
+static void __amlc_release_heap_body(aisolate * const iso);
+
+// See core.h: heap_ending spans the whole release, mark and sweep included.
+static void __amlc_suspend_states_free_all(aisolate * iso);   // #1468 review 1, defined with the suspend tracking below
+
 void __amlc_release_heap(void) {
+    // #1446 (review 1): main exiting while workers may still run skips the
+    // release — they may still be reading what it frees. A worker's own
+    // teardown never skips (the predicate is main-only).
+    if (__amlc_exit_teardown_pending()) return;
     aisolate * const iso = __amlc_isolate();
+    iso->heap_ending = true;
+    __amlc_release_heap_body(iso);
+    // #1468 review 1: free the suspend states the unwinds left behind
+    // (see __amlc_suspend_track). After the heap pass no continuation can
+    // drive a chain any more: their orphan cancellation is suppressed
+    // while the heap ends, and no user code runs on this thread after.
+    __amlc_suspend_states_free_all(iso);
+    iso->heap_ending = false;
+}
+
+bool __amlc_heap_ending(void) {
+    aisolate * const iso = __amlc_isolate();
+    return iso != NULL && iso->heap_ending;
+}
+
+static void __amlc_release_heap_body(aisolate * const iso) {
     __mark_root_objects();
     __sweep_unmarked_objects();
 #ifndef AMLC_RELEASE_HEAP_ON_EXIT
@@ -1379,6 +1598,11 @@ void __amlc_release_heap(void) {
 }
 
 void __dereference_static_properties() {
+    // #1446 (review 1): main exiting while workers may still run skips the
+    // dereference — it releases static properties a live worker may still be
+    // reading. A worker's own teardown never skips (the predicate is
+    // main-only); the generated startup also guards its call site.
+    if (__amlc_exit_teardown_pending()) return;
     // Releases the CALLING isolate's roots: its cached Thread handle to
     // itself (getCurrent) and its copy of every static property.
     aisolate * const iso = __amlc_isolate();
@@ -1622,6 +1846,55 @@ int __suspend_root_rendezvous(suspend_state *st) {
     return st->root_handoff++;
 }
 
+// ---- live suspend-state tracking (#1468 review 1) -------------------------
+// A suspend_state and its state_objects are raw mallocs owned by the C
+// frames of the suspend call chain. A stop or out-of-memory unwind
+// (__amlc_jump) skips those frames, so their frees never run and the heap
+// release — which only walks heap objects — never saw them: they leaked.
+// Generated code therefore tracks every live state on its isolate
+// (__amlc_suspend_track at the call site, __amlc_suspend_untrack before
+// the owner's free), and __amlc_release_heap frees whatever is still
+// listed when the isolate ends. Parked chains stay listed until their
+// continuation resumes them (the resume drives the chain, whose normal
+// exits untrack and free), so a chain is never freed while a continuation
+// can still re-enter it: continuations are released during the heap
+// release itself, where their orphan cancellation is suppressed
+// (releasing_heap), and afterwards no code runs on the isolate's thread.
+
+void __amlc_suspend_track(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    st->track_next = iso->suspend_states;
+    iso->suspend_states = st;
+}
+
+void __amlc_suspend_untrack(suspend_state * const st) {
+    if (st == NULL) return;
+    aisolate * const iso = __amlc_isolate();
+    if (iso == NULL) return;
+    for (suspend_state ** p = &iso->suspend_states; *p != NULL; p = &(*p)->track_next) {
+        if (*p == st) {
+            *p = st->track_next;
+            st->track_next = NULL;
+            return;
+        }
+    }
+}
+
+// Free every suspend state still tracked on iso. Runs at the end of
+// __amlc_release_heap, on iso's own thread, after the heap pass.
+static void __amlc_suspend_states_free_all(aisolate * const iso) {
+    suspend_state * st = iso->suspend_states;
+    iso->suspend_states = NULL;
+    while (st != NULL) {
+        suspend_state * const next = st->track_next;
+        free(st->state_objects);
+        free(st);
+        st = next;
+    }
+}
+
 bool __any_null(const nullable_value a) {
     if (__is_primitive_nullable(a)) {
         return __is_primitive_null(a);
@@ -1740,7 +2013,10 @@ bool __any_equals(const nullable_value a, const nullable_value b) {
 
 /* From constant */
 aobject * __create_string_constant(char const * const str, aclass * const string_class) {
-    size_t len = strlen(str);
+    return __create_sized_string_constant(str, strlen(str), string_class);
+}
+
+aobject * __create_sized_string_constant(char const * const str, size_t len, aclass * const string_class) {
     aobject * str_obj = __allocate_object_with_extra_size(string_class, sizeof(string_holder));
     // Propagate the OOM cleanly. Callers that have a `function_result *`
     // in scope should check the return and route through
@@ -1765,7 +2041,10 @@ aobject * __create_string_constant(char const * const str, aclass * const string
 }
 
 aobject * __create_string(char const * const str, aclass * const string_class) {
-    size_t len = strlen(str);
+    return __create_string_bytes(str, strlen(str), string_class);
+}
+
+aobject * __create_string_bytes(const char *str, size_t len, aclass *string_class) {
     aobject * str_obj = __allocate_object_with_extra_size(string_class, sizeof(string_holder) + len + 1);
     // See __create_string_constant above for the NULL propagation
     // contract — same reasoning applies. Callers are responsible for
@@ -1775,7 +2054,8 @@ aobject * __create_string(char const * const str, aclass * const string_class) {
     string_holder * const holder = (string_holder *) ((char *) str_obj + sizeof(aobject));
     str_obj->object_properties.class_object_properties.object_data.value.custom_value = holder;
     char * const newStr = (char * const) (holder + 1);
-    strcpy(newStr, str);
+    memcpy(newStr, str, len);
+    newStr[len] = 0;
     unsigned int units = 0;
     unsigned int hash = __string_hash_and_units(str, (unsigned int) len, &units);
     holder->is_string_constant = false;
@@ -1814,7 +2094,7 @@ aobject * __create_string(char const * const str, aclass * const string_class) {
 _Static_assert(object_type == 0, "any_type arrays rely on object_type==0 for zero-init slots to read as absent");
 _Static_assert((PRIMITIVE & 0xFC) != 0, "every PRIMITIVE_X tag must have a non-zero high bit so flags=0 reads as object_type");
 
-aobject * __create_array(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype) {
+aobject * __create_array_impl(unsigned int const size, unsigned char const item_size, aclass * const array_class, ctype const ctype, void * const site_class, unsigned int const line_kind) {
     // Overflow-safe size computation. Before this: `size * item_size`
     // did the multiply in `unsigned int * unsigned int` (item_size
     // promotes) which wraps modulo 2^32 on ANY host. Then `size_t
@@ -1838,7 +2118,7 @@ aobject * __create_array(unsigned int const size, unsigned char const item_size,
         return NULL;
     }
     size_t extra_size = sizeof(array_holder) + (size_z * item_size_z);
-    aobject * array_obj = __allocate_object_with_extra_size(array_class, extra_size);
+    aobject * array_obj = __allocate_object_with_extra_size_impl(array_class, extra_size, site_class, line_kind);
     if (array_obj == NULL) {
         return NULL;
     }
@@ -1856,14 +2136,6 @@ aobject * __create_array(unsigned int const size, unsigned char const item_size,
     // arrays it also touched every page that calloc had left lazily zeroed.
     // The zero-init contract above still holds; it is just not paid twice.
     return array_obj;
-}
-
-array_holder * get_array_holder(aobject * const array_obj) {
-    return (array_holder *) ((char *) array_obj + sizeof(aobject));
-}
-
-char * get_array_data(array_holder * holder) {
-    return (char *) ((char *) holder + sizeof(array_holder));
 }
 
 // The emergency object and message are reserved at startup and retained forever.
@@ -2191,22 +2463,37 @@ void __amlc_reflection_teardown(void) {
     while (node != NULL) {
         aobject * const ref = node->ref;
         aclass * const cls = (aclass *) ref->object_properties.class_object_properties.object_data.value.custom_value;
+        // Capture every child before any free: freeing a parent frees the
+        // memory its slots live in.
+        aobject * const className = ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_className].nullable_value.value.object_value;
         aobject * const props = ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_properties].nullable_value.value.object_value;
+        // Parent before child (#1208): __amlc_free_immortal runs the object's
+        // release hook and edge drop, and both read every held child's
+        // immortal flag. The old order freed the children first, so the
+        // parent's drop read freed memory (ASAN: heap-use-after-free in
+        // __decrease_property_reference_count). Immortal children are never
+        // property-counted, so a parent freed while its children are alive
+        // just sees them and early-returns; each child is still freed
+        // explicitly below.
+        __amlc_free_immortal(ref);
+        if (cls != NULL) cls->class_ref_singleton = NULL;
         if (props != NULL) {
             array_holder * const ah = (array_holder *) ((char *) props + sizeof(aobject));
             aobject ** const items = (aobject **) ah->array_data;
             for (unsigned int i = 0; i < ah->size; i++) {
                 aobject * const pi = items[i];
                 if (pi == NULL) continue;
+                // NULL the item first: the array's own release hook
+                // (Am_Lang_Array__native_release_0) walks the elements when
+                // props is freed below and must not read a freed pi.
+                items[i] = NULL;
                 aobject * const pname = pi->object_properties.class_object_properties.properties[Am_Lang_PropertyInfo_P_name].nullable_value.value.object_value;
                 __amlc_free_immortal(pi);
                 __amlc_free_immortal(pname);
             }
             __amlc_free_immortal(props);
         }
-        __amlc_free_immortal(ref->object_properties.class_object_properties.properties[Am_Lang_ClassRef_P_className].nullable_value.value.object_value);
-        __amlc_free_immortal(ref);
-        if (cls != NULL) cls->class_ref_singleton = NULL;
+        __amlc_free_immortal(className);
         __amlc_cr_node * const next = node->next;
         free(node);
         node = next;
@@ -2382,6 +2669,15 @@ int __amlc_stdout_held_write(const char *text, size_t n) {
     return 1;
 }
 
+#ifdef TRACKOBJECTS
+// Compare and consume the captured test output before release flushes it.
+bool __amlc_test_stdout_matches(const unsigned char *expected, size_t length) {
+    bool matches = __amlc_hold_len == length && memcmp(__amlc_hold_buf, expected, length) == 0;
+    __amlc_hold_len = 0;
+    return matches;
+}
+#endif
+
 void __amlc_stdout_release(void) {
     if (__amlc_hold_depth <= 0) return;
     if (--__amlc_hold_depth > 0) return;
@@ -2464,7 +2760,8 @@ static void __amlc_bind_isolate(aisolate * const iso) {
 static aisolate * volatile __amlc_iso_by_hwthread[AM_XENON_HW_THREADS];
 aisolate * __amlc_isolate_current(void) { return __amlc_iso_by_hwthread[am_xenon_thread_id()]; }
 static void __amlc_bind_isolate(aisolate * const iso) { __amlc_iso_by_hwthread[am_xenon_thread_id()] = iso; }
-#elif defined(__AROS__) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9)
+#elif defined(__AROS__) || defined(AM_PLATFORM_PS3) || defined(AM_PLATFORM_MACOS9) || defined(AM_PLATFORM_FOCOS)
+// (focOS: the focos pthread shim keys data by Exec task.)
 // (Classic Mac OS: the macos9-ppc pthread shim keys data by Thread Manager thread.)
 // (PS3: PSL1GHT's pthread keys, rather than relying on __thread on lv2.)
 static pthread_key_t  __amlc_iso_key;
@@ -2491,7 +2788,43 @@ static void __amlc_bind_isolate(aisolate * const iso) { __amlc_tls_isolate = iso
 aisolate * __amlc_main_isolate_ptr = NULL;
 int __amlc_isolate_count = 1;
 void __amlc_isolate_count_inc(void) { __amlc_global_lock(); __amlc_isolate_count++; __amlc_global_unlock(); }
-void __amlc_isolate_count_dec(void) { __amlc_global_lock(); __amlc_isolate_count--; __amlc_global_unlock(); }
+void __amlc_isolate_count_dec(void) { __amlc_global_lock(); __amlc_isolate_count--; __amlc_global_broadcast(); __amlc_global_unlock(); }
+
+// #1446 (review 1): a raw Thread still running when main returns used to
+// crash the exit — the teardown after the #runOnExit hooks releases the
+// PROCESS-GLOBAL string constants, the class annotation and reflection
+// objects and the static properties while the worker is still reading them
+// (ASan: heap-use-after-free in the worker's String.length, freed by main's
+// __deallocate_object; plain builds: SEGV on the NULLed constant).
+// TaskScheduler's runners are joined by its #runOnExit stopAll hook; raw
+// threads had no such join. The first fix waited here for every worker's
+// last runtime action — which hung the exit forever when a worker never
+// returns (review 1: an ordinary background loop must not hold the process).
+// The decision now: main ends promptly with its own exit code whether or
+// not workers are still running; when they are, the teardown that frees or
+// NULLs process-global state is SKIPPED (the OS reclaims it at process
+// exit) and only the flush and the exit run. When no worker is alive the
+// full teardown runs as before, so the #1442 leak-free exit stays.
+//
+// The check is on __amlc_isolate_count, not on the live-isolate list: the
+// count is raised under the global lock before a worker thread is created
+// and lowered under the same lock by the worker's last runtime action (and
+// by a failed create), so reading it under that lock cannot race a worker
+// ending or starting — count > 1 means a worker may still run (skip), and
+// count == 1 means no thread will touch program state again (full teardown
+// is safe). A worker isolate's own teardown never skips: the caller is not
+// the main isolate. Residual, pre-existing on compiler-next too: a release
+// hook that starts a raw thread during the teardown itself can still race
+// the frees that follow it; the generated guards before the constant
+// cleanup narrow that window but do not close it.
+static aisolate * __amlc_main_isolate;   // defined with the isolate registry below
+bool __amlc_exit_teardown_pending(void) {
+    if (__amlc_isolate() != __amlc_main_isolate) return false;   // a worker's own teardown never skips
+    __amlc_global_lock();
+    int const n = __amlc_isolate_count;
+    __amlc_global_unlock();
+    return n > 1;
+}
 
 // ---- mailbox --------------------------------------------------------------
 // A FIFO of amessage owned by one isolate. Any isolate may post; only the
@@ -2544,8 +2877,10 @@ static bool __amlc_mailbox_post(amailbox * const mb, amessage * const msg) {
     mb->tail = msg;
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit: once Permit runs, the owner can close its
+    // mailbox and exit, and a Signal after that writes into a freed Task.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
     return true;
 #else
     pthread_mutex_lock(&mb->lock);
@@ -2756,7 +3091,14 @@ void __amlc_require_stack(unsigned long required) {
 #if defined(AMLC_AMIGA_FAMILY)
     unsigned long have = __amlc_stack_size();
     if (have < required) {
+#if defined(__MORPHOS__)
+        // The Shell's Stack does not size a PowerPC program's stack: it is
+        // fixed when the program is built (__stack in morphos-ppc/morphos.c,
+        // from requiredStack), so only a rebuild can help (#904).
+        printf("This program needs a stack of at least %lu bytes but has %lu. It was built without its requiredStack; rebuild it with amlc 0.18.0 or later.\n", required, have);
+#else
         printf("This program needs a stack of at least %lu bytes but has %lu. Use: Stack %lu\n", required, have, required);
+#endif
         exit(20);
     }
 #else
@@ -2772,7 +3114,14 @@ void __amlc_require_stack(unsigned long required) {
 static unsigned int __amlc_thread_stack_size(void) {
 #if defined(AMLC_AMIGA_FAMILY)
     unsigned long have = __amlc_stack_size();
+    unsigned long creator = have;
     if (have < AMLC_MIN_THREAD_STACK) have = AMLC_MIN_THREAD_STACK;
+    // Diagnostics: AMLC_TRACE_STACK set -> print the creating task's stack
+    // and what the new thread gets.
+    if (getenv("AMLC_TRACE_STACK") != NULL) {
+        printf("[stack] creator task %p has %lu bytes, new thread gets %lu\n", (void *) FindTask(NULL), creator, have);
+        fflush(stdout);
+    }
     return (unsigned int) have;
 #else
     return 4000 * 1024;
@@ -2907,6 +3256,7 @@ static void __amlc_isolate_free(aisolate * const iso) {
     free(iso->statics);
     free(iso->name);
     free(iso->native);
+    free(iso->release_stack);   // #1448 work list
     aisolate * parent = iso->parent;
     free(iso);
     if (parent != NULL) {
@@ -3001,6 +3351,14 @@ static void __amlc_reap_isolates(void) {
 // See core.h. Nothing on these paths allocates: the messages go straight to
 // the console, the wake-ups are a condvar broadcast or an Exec Signal.
 volatile int __amlc_shutdown_requested = 0;
+// #449: a fatal out-of-memory fails the process exit status even when it
+// happens on a worker AFTER main has started its normal exit sequence —
+// main's exit_code local never sees the worker's shutdown request then
+// (main does not stop once the shutdown phase has begun, and the request
+// only reached the setjmp switch main has already passed). Set under the
+// global lock in __amlc_oom_fatal_at; read by the generated startup just
+// before it exits. 0 = no override.
+volatile int __amlc_exit_status_override = 0;
 // 0 running, 1 main is shutting down (exit hooks), 2 out of memory during
 // that shutdown: only the sweep, class shutdowns and exit are left.
 static volatile int __amlc_shutdown_phase = 0;
@@ -3023,6 +3381,24 @@ static bool __amlc_oom_fatal_mode = false;
 #define AMLC_OOM_JOIN_TIMEOUT_MS 3000
 #endif
 #endif
+// How long main's NORMAL exit waits for the other threads to stop (#1468)
+// before falling back to the #1446 skip. One place for the constant, next
+// to the out-of-memory one. A worker that is woken (receive, join) or
+// reaches an allocation stops within one 10 ms poll and a sleeping one
+// within one slice (50 ms; 100 ms on the Amiga family), so the bound is
+// only felt by a worker that never reaches a stop point — where today's
+// behavior is an immediate exit. 500 ms keeps that fallback near-prompt
+// while leaving ample time for a stopping worker's unwind (its finalizers,
+// its heap). The Amiga family waits longer, as in the out-of-memory path:
+// its tasks are slower to unwind, and what follows the wait there is
+// drastic (a stuck task is removed, see __amlc_remove_stuck_workers).
+#ifndef AMLC_EXIT_JOIN_TIMEOUT_MS
+#ifdef AMLC_AMIGA_FAMILY
+#define AMLC_EXIT_JOIN_TIMEOUT_MS 3000
+#else
+#define AMLC_EXIT_JOIN_TIMEOUT_MS 500
+#endif
+#endif
 
 // The console the emergency messages go to: stdout on the Amiga family (the
 // OS 3 Shell cannot redirect stderr), stderr elsewhere.
@@ -3038,8 +3414,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
     Forbid();
     struct Task * owner = mb->owner;
     ULONG mask = mb->sigmask;
-    Permit();
+    // Signal before Permit, as in __amlc_mailbox_post.
     if (owner != NULL && mask != 0) Signal(owner, mask);
+    Permit();
 #else
     pthread_mutex_lock(&mb->lock);
     pthread_cond_broadcast(&mb->cond);
@@ -3049,6 +3426,9 @@ static void __amlc_mailbox_wake(amailbox * const mb) {
 
 static bool __amlc_should_stop_iso(aisolate * const iso) {
     if (!__amlc_shutdown_requested || iso == NULL || iso->oom_jump == NULL) return false;
+    // #1484: a stop request never cuts a Thread finalizer short — the
+    // finalizer phase arms oom_jump only so an out of memory can still jump.
+    if (iso->in_finalizer_phase) return false;
     if (iso == __amlc_main_isolate) return __amlc_shutdown_phase == 0;
     return iso->stop_requested;
 }
@@ -3063,6 +3443,14 @@ bool __amlc_should_stop(void) {
 static void __amlc_jump(aisolate * const iso, int const value) {
     jmp_buf * const j = (jmp_buf *) iso->oom_jump;
     if (iso != __amlc_main_isolate) iso->oom_jump = NULL;
+    // #1448: a jump out of a release cascade leaves the work list stale —
+    // the shutdown that follows may free the stacked objects — so clear it
+    // before the longjmp; no later drain may pop a dead pointer.
+    while (iso->release_count > 0) {
+        iso->release_stack[--iso->release_count]->release_queued = false;
+    }
+    iso->release_draining = false;
+    iso->release_draining_obj = NULL;
     // The skipped frames' scratch/fast blocks and no-jump sections are over.
     iso->fast_depth = 0;
     iso->oom_no_jump = 0;
@@ -3145,13 +3533,16 @@ static bool __amlc_in_critical_section(aisolate * const iso) {
 static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line_kind, const char * const text, aclass * const alloc_class);
 
 // Every failed object allocation comes here (generated code and natives
-// alike, so a native that would not check NULL never sees one).
-static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls) {
+// alike, so a native that would not check NULL never sees one). #448:
+// site_class/line_kind are the generated site's packed class and line when
+// the call came through a _site entry point, NULL/0 otherwise — the message
+// names the site as well as the allocated class then.
+static void __amlc_allocation_failed(aisolate * const iso, aclass * const cls, void * const site_class, unsigned int const line_kind) {
     if (iso == NULL) return;
     if (iso->oom_no_jump > 0) { iso->oom_suppressed = true; return; }
     if (__amlc_in_critical_section(iso)) return;
     if (iso->oom_jump == NULL && !__amlc_oom_fatal_mode) return;
-    __amlc_oom_fatal_at(NULL, 0, NULL, cls);
+    __amlc_oom_fatal_at(site_class, line_kind, NULL, cls);
 }
 
 void __amlc_oom_fatal(void * const site_class, unsigned int const line_kind, const char * const text) {
@@ -3172,10 +3563,17 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     __amlc_global_lock();
     void * reserve = __oom_report_reserve;
     __oom_report_reserve = NULL;
+    // #449: any fatal out-of-memory fails the exit status, including one on
+    // a worker after main started its normal exit (see the variable).
+    __amlc_exit_status_override = AMLC_EXIT_FAIL;
     __amlc_global_unlock();
     free(reserve);
     fflush(stdout);
-    if (site_class != NULL) {
+    if (site_class != NULL && alloc_class != NULL) {
+        // #448: a generated allocation site that carries its line — name
+        // both the allocated class and the site.
+        fprintf(AMLC_OOM_OUT, "Out of memory allocating %s at %s line %u", alloc_class->name != NULL ? alloc_class->name : "an object", ((aclass *) site_class)->name, line_kind >> 3);
+    } else if (site_class != NULL) {
         fprintf(AMLC_OOM_OUT, "Out of memory at %s line %u", ((aclass *) site_class)->name, line_kind >> 3);
     } else if (alloc_class != NULL) {
         fprintf(AMLC_OOM_OUT, "Out of memory allocating %s", alloc_class->name != NULL ? alloc_class->name : "an object");
@@ -3228,7 +3626,56 @@ void __amlc_worker_run(aisolate * const iso, void (* const body)(aisolate * cons
     }
     if (__amlc_oom_fatal_mode) iso->oom_jump = &jump;
     // Told to stop before it got going (main is already shutting down).
+    // #1468: a shutdown requested after this isolate was created but before
+    // it started counts too — a worker started late (by an exit hook or by
+    // a finalizer during the teardown) must not run user code while main
+    // frees the program's state. This hole existed in the out-of-memory
+    // path as well: such a worker never saw a stop request, because
+    // __amlc_should_stop_iso reads the per-isolate flag, which only
+    // __amlc_stop_workers sets on the isolates that existed when it ran.
+    if (__amlc_shutdown_requested) iso->stop_requested = true;
     if (!(iso->oom_jump != NULL && iso->stop_requested)) body(iso);
+    iso->oom_jump = NULL;
+#else
+    body(iso);
+#endif
+}
+
+// #1484: the worker's Thread finalizers run here, after __amlc_worker_run
+// has disarmed the run body's target. Today an out of memory in a finalizer
+// found oom_jump NULL and took __amlc_oom_fatal_at's exit_now path — a
+// direct exit(AMLC_EXIT_FAIL) from the worker thread while main was still
+// running, so main's later output and its #runOnExit hooks never happened.
+// This phase arms its OWN target instead, with two rules:
+//   (a) a stop request never cuts a finalizer short: in_finalizer_phase
+//       makes every stop point inert (exactly what oom_jump == NULL did
+//       before, so the stop behaviour is unchanged), and
+//   (b) an out of memory inside a finalizer ends THIS worker and reaches
+//       main through the normal out-of-memory shutdown: __amlc_oom_fatal_at
+//       posts the shutdown request and sets the exit-status override before
+//       it jumps, so landing here simply ends the worker — main wakes, runs
+//       its hooks and exits with AMLC_EXIT_FAIL.
+// The remaining finalizers are skipped after an out of memory, as the run
+// body is; the worker's teardown still releases its whole heap. Without
+// the out-of-memory shutdown support (no setjmp startup) this runs the body
+// directly, exactly as the old inline code did.
+void __amlc_worker_run_finalizers(aisolate * const iso, void (* const body)(aisolate * const)) {
+#ifdef AMLC_OOM_SHUTDOWN
+    jmp_buf jump;
+    if (setjmp(jump) != 0) {
+        // Landed from an out of memory inside a finalizer (a stop request
+        // cannot jump here — see __amlc_should_stop_iso). The shutdown
+        // request is already posted; end the worker.
+        iso->oom_jump = NULL;
+        iso->in_finalizer_phase = false;
+        return;
+    }
+    if (__amlc_oom_fatal_mode) {
+        iso->oom_jump = &jump;
+        iso->in_finalizer_phase = true;
+    }
+    body(iso);
+    iso->in_finalizer_phase = false;
     iso->oom_jump = NULL;
 #else
     body(iso);
@@ -3280,7 +3727,14 @@ static struct Task * __amlc_find_isolate_task(aisolate * const iso) {
 //     locked until reboot).
 // Its mailbox is closed and unbound, so no Signal() goes to the removed task;
 // a join on it gives up (main has stopped waiting) and it is never `done`.
-static void __amlc_remove_stuck_workers(void) {
+// `timeout_ms` is the wait that preceded the removal, for the message: the
+// out-of-memory path and the normal exit (#1468) wait different bounds.
+// `out` is the console the notice goes to: the out-of-memory path keeps
+// AMLC_OOM_OUT (stdout on the Amiga family, where the OS 3 Shell cannot
+// redirect stderr), but at a NORMAL exit the notice must not pollute the
+// program's stdout — Anders decided 2026-12-21 (review 1 MEDIUM-2) that it
+// goes to stderr there.
+static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) {
     for (;;) {
         aisolate * stuck = NULL;
         bool removed = false;
@@ -3306,9 +3760,9 @@ static void __amlc_remove_stuck_workers(void) {
         Permit();
         if (stuck == NULL) break;
         // The task is gone, so its name (freed only with the isolate) is safe to read.
-        fprintf(AMLC_OOM_OUT, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
-            stuck->name != NULL ? stuck->name : "thread", AMLC_OOM_JOIN_TIMEOUT_MS / 1000);
-        fflush(AMLC_OOM_OUT);
+        fprintf(out, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
+            stuck->name != NULL ? stuck->name : "thread", timeout_ms / 1000);
+        fflush(out);
     }
 }
 #endif
@@ -3350,13 +3804,134 @@ static void __amlc_stop_workers(void) {
     }
     if (n > 0) {
 #ifdef AMLC_AMIGA_FAMILY
-        __amlc_remove_stuck_workers();
+        __amlc_remove_stuck_workers(AMLC_OOM_JOIN_TIMEOUT_MS, AMLC_OOM_OUT);
 #else
         fprintf(AMLC_OOM_OUT, "%d thread(s) did not stop within %d ms; exiting without them\n", n, AMLC_OOM_JOIN_TIMEOUT_MS);
         fflush(AMLC_OOM_OUT);
 #endif
     }
     __amlc_workers_stopped = true;
+}
+
+// #1468: main returning tells the other threads to stop — the same request
+// the out-of-memory shutdown makes (__amlc_stop_workers) — and waits a
+// bounded time for them. The generated startup calls this after the
+// #runOnExit hooks and before the exit teardown guards. A worker that stops
+// lowers __amlc_isolate_count as its last runtime action, so when this
+// returns with the count back at 1 the guards let the FULL teardown run; a
+// worker still running keeps the count above 1 and the #1446 skip applies,
+// exactly as today. The wait is bounded (AMLC_EXIT_JOIN_TIMEOUT_MS), so the
+// exit never hangs. Unlike the out-of-memory path this is a normal exit:
+// main's exit code is kept and nothing is printed on POSIX; on the Amiga
+// family a task that never stopped is removed, as there (a task left
+// running in the unloaded code is a guru). Without the stop machinery
+// (AMLC_NO_OOM_SHUTDOWN) workers cannot see a stop request at all, so this
+// is a no-op and the #1446 guard alone decides.
+void __amlc_exit_stop_workers(void) {
+#ifdef AMLC_OOM_SHUTDOWN
+    __amlc_global_lock();
+    bool const any = __amlc_isolate_count > 1;
+    // Phase 1 already (the shutdown label ran __amlc_shutdown_begin before
+    // the hooks), but main must never see its own stop request. Written
+    // under the lock like the surrounding accesses (review 1 LOW-2); the
+    // write still happens only when a worker is alive, as before.
+    if (any && __amlc_shutdown_phase == 0) __amlc_shutdown_phase = 1;
+    __amlc_global_unlock();
+    if (!any) return;   // no worker alive: nothing to stop, nothing to wait for
+    __amlc_global_lock();
+    for (aisolate * i = __amlc_live_isolates; i != NULL; i = i->live_next) {
+        if (i == __amlc_main_isolate) continue;
+        i->stop_requested = true;
+        __amlc_mailbox_wake(i->mailbox);
+    }
+    __amlc_shutdown_requested = 1;
+    __amlc_global_broadcast();
+    __amlc_global_unlock();
+    // Wait on the same predicate the exit teardown guard reads
+    // (__amlc_isolate_count), so a completed wait means the full teardown
+    // runs and a timed-out one means the #1446 skip — no window between
+    // the two.
+    int waited = 0;
+#ifdef AMLC_AMIGA_FAMILY
+    // Wall-clock time, not a count of Delay(1)s, as in __amlc_stop_workers.
+    struct DateStamp start;
+    DateStamp(&start);
+#endif
+    for (;;) {
+        __amlc_global_lock();
+        int const n = __amlc_isolate_count;
+        __amlc_global_unlock();
+        if (n <= 1 || waited >= AMLC_EXIT_JOIN_TIMEOUT_MS) break;
+#ifdef AMLC_AMIGA_FAMILY
+        Delay(1);   // one tick, 20 ms
+        struct DateStamp now;
+        DateStamp(&now);
+        long ticks = ((now.ds_Days - start.ds_Days) * 1440L + (now.ds_Minute - start.ds_Minute)) * 60L * TICKS_PER_SECOND
+            + (now.ds_Tick - start.ds_Tick);
+        waited = (int) (ticks * (1000 / TICKS_PER_SECOND));
+#else
+        struct timespec ts = { 0, 10 * 1000000L };
+        nanosleep(&ts, NULL);
+        waited += 10;
+#endif
+    }
+    __amlc_global_lock();
+    bool const left = __amlc_isolate_count > 1;
+    __amlc_global_unlock();
+    if (left) {
+#ifdef AMLC_AMIGA_FAMILY
+        // Normal exit: the removal stays (decision 2026-12-21), but the
+        // notice goes to stderr, not the program's stdout (review 1
+        // MEDIUM-2). The OOM path above keeps AMLC_OOM_OUT.
+        __amlc_remove_stuck_workers(AMLC_EXIT_JOIN_TIMEOUT_MS, stderr);
+#endif
+        // POSIX: silent. A normal exit keeps main's code and prints
+        // nothing; the #1446 skip (no frees under a live thread) applies
+        // and the process exit reclaims the memory.
+    }
+    __amlc_workers_stopped = true;
+#endif
+}
+
+// #1469: the last step of the generated startup, in place of its exit().
+// Ordinary case — no worker thread left: exit() as before, flushing every
+// open stream, so output written before main returned is not lost. A worker
+// still running may be blocked inside a stdio call, holding its FILE lock
+// (reading an empty fifo, writing to a full pipe); exit()'s flush would
+// wait for that lock forever, past the bounded wait __amlc_exit_stop_workers
+// already did. In that case flush each standard stream only when its lock
+// is free right now (ftrylockfile) and end with _exit, without the blocking
+// flush; what cannot be flushed without the held lock is lost, which the
+// fallback accepts. The condition is the same one the #1446 teardown guard
+// reads (main exiting with the isolate count above 1), so a worker that
+// stopped in the meantime still gets the ordinary exit, and one started
+// late by a release hook is covered too. The Amiga family removes a task
+// that did not stop (__amlc_remove_stuck_workers), so no task holds a lock
+// there and plain exit() runs. AROS cannot use the ftrylockfile path (its
+// crt/posixc does not export ftrylockfile — commented out in deadwood2/AROS
+// compiler/crt/crt.conf and posixc.conf), but it does not need it: AROS's
+// flockfile is an empty stub (compiler/crt/posixc/flockfile.c), so its stdio
+// takes no FILE locks and the hang mechanism cannot occur there either —
+// plain exit() is sound by reading. All three need a run on real targets.
+void __amlc_exit_end(int const exit_code) {
+#if defined(AMLC_AMIGA_FAMILY) || defined(__AROS__)
+    exit(exit_code);
+#else
+    if (!__amlc_exit_teardown_pending()) {
+        exit(exit_code);
+        return;
+    }
+#ifndef AM_PLATFORM_FOCOS   /* The SDK's C library has no ftrylockfile. */
+    FILE * const std[2] = { stdout, stderr };
+    for (int i = 0; i < 2; i++) {
+        if (ftrylockfile(std[i]) == 0) {
+            fflush(std[i]);
+            funlockfile(std[i]);
+        }
+    }
+#endif
+    _exit(exit_code);
+#endif
 }
 
 int __amlc_shutdown_begin(void) {

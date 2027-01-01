@@ -12,8 +12,20 @@
 
 lib_node *__first_lib_node = NULL;
 
-// The user sets the main task's stack. A build target's requiredStack checks it
-// at startup (__amlc_require_stack).
+// The main task's PPC stack. MorphOS starts a program on a 32 KB PPC stack
+// whatever the Shell's Stack says, and AmLang overflows that silently (the
+// am-ide registry test wrote over its own Process at ~32.8 KB deep). libnix's
+// startup reads __stack before main and moves main to a stack this big; its
+// own definition is weak, so this one wins. The compiler passes a build
+// target's requiredStack as AMLC_REQUIRED_STACK; without one it is 512 KB.
+// New threads get the same size (__amlc_thread_stack_size), so this also sets
+// every worker's stack. __amlc_require_stack still checks it at startup; the
+// task then reports a few bytes less than __stack (1048572 for 1048576), so
+// 4 KB on top keeps a program at least at the size its target asked for.
+#ifndef AMLC_REQUIRED_STACK
+#define AMLC_REQUIRED_STACK (512UL * 1024UL)
+#endif
+unsigned long __stack = AMLC_REQUIRED_STACK + 4096UL;
 
 void __ensure_exec() {
 	if (SysBase == NULL) {

@@ -1,0 +1,26 @@
+namespace Tests {
+    enum SafeCastColor { red = 1 }
+    class SafeCastHolder(var number: Int, var color: SafeCastColor) {}
+
+    class SafeCallCastTests {
+        import Am.Tests
+
+        static fun number(p: SafeCastHolder?): Int { return p?.number as Int }
+        static fun color(p: SafeCastHolder?): SafeCastColor { return p?.color as SafeCastColor }
+
+        static fun maybe(p: SafeCastHolder?): Int? { return p?.number as Int? }
+
+        test safeCallCastChecksNullBeforeReturning() {
+            var live = new SafeCastHolder(0, SafeCastColor.red)
+            Assert.assertEquals(0, SafeCallCastTests.number(live))
+            Assert.assertTrue(SafeCallCastTests.color(live) == SafeCastColor.red)
+            Assert.assertTrue(SafeCallCastTests.maybe(null) == null)
+            var error = ""
+            try { SafeCallCastTests.number(null) } catch (e: Exception) { error = e.message }
+            Assert.assertEquals("NullCastError: cannot cast null Int? to non-null Int", error)
+            error = ""
+            try { SafeCallCastTests.color(null) } catch (e: Exception) { error = e.message }
+            Assert.assertEquals("NullCastError: cannot cast null SafeCastColor? to non-null SafeCastColor", error)
+        }
+    }
+}

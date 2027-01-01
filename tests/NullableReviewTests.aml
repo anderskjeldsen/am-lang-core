@@ -1,0 +1,136 @@
+namespace Tests {
+    struct NrPoint { var x: Int }
+
+    class NrBox(var value: NrPoint?) {
+        fun write() { value.x = 4 }
+        fun compound() { value.x += 2 }
+        fun increment() { value.x++ }
+        fun captured() {
+            var write: () => Int = () => {
+                value.x = 8
+                return 0
+            }
+            write()
+        }
+        fun read(): Int { return value!!.x }
+    }
+
+    class NrGeneric<T>(var value: T) {
+        fun write() { value.x = 4 }
+        fun plus(p: T): Int {
+            var total = new NrTotal(10)
+            return total + p
+        }
+    }
+
+    class NrPrimitive<T>(var value: T) {
+        fun inferred(): String {
+            var inferred = value
+            return inferred.toString()
+        }
+    }
+
+    class NrTotal(var n: Int) {
+        op + (p: NrPoint): Int { return n + p.x }
+    }
+
+    class NullableReviewTests {
+        import Am.Lang
+        import Am.Tests
+
+        test writesThroughBareStructFields() {
+            var p: NrPoint = { x: 1 }
+            var box = new NrBox(p)
+            box.write()
+            Assert.assertEquals(4, box.read())
+            box.compound()
+            Assert.assertEquals(6, box.read())
+            box.increment()
+            Assert.assertEquals(7, box.read())
+            box.captured()
+            Assert.assertEquals(8, box.read())
+            var generic = new NrGeneric<NrPoint?>(p)
+            generic.write()
+            Assert.assertEquals(4, generic.value!!.x)
+        }
+
+        static fun takeInt(a: Int, b: Int): Int { return a + b }
+        static fun missingInt(): Int? { return null }
+
+        test implicitNullDiagnosticUsesConversionSite() {
+            var ni: Int? = null
+            var np: NrPoint? = null
+            var msg = ""
+            try {
+                NullableReviewTests.takeInt(1,
+                    ni)
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("NullArgumentError: value at line 66 is null during non-null conversion", msg)
+            msg = ""
+            try {
+                var y: Int = NullableReviewTests.missingInt()
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("NullAssignmentError: value at line 73 is null during non-null conversion", msg)
+            msg = ""
+            try {
+                var p: NrPoint = np
+            } catch (e: Exception) {
+                msg = e.message
+            }
+            Assert.assertEquals("NullAssignmentError: value at line 80 is null during non-null conversion", msg)
+        }
+
+        test nullablePrimitiveLocalsKeepTheirReceiverName() {
+            var box = new NrPrimitive<Int?>(null)
+            var x: Int? = null
+            var inferredMessage = ""
+            var plainMessage = ""
+            try {
+                box.inferred()
+            } catch (e: Exception) {
+                inferredMessage = e.message
+            }
+            try {
+                x.toString()
+            } catch (e: Exception) {
+                plainMessage = e.message
+            }
+            Assert.assertEquals("Null reference: inferred", inferredMessage)
+            Assert.assertEquals("Null reference: x", plainMessage)
+        }
+
+        test nullStructOperatorArgumentsKeepTheirName() {
+            var p: NrPoint? = null
+            var generic = new NrGeneric<NrPoint?>(p)
+            var total = new NrTotal(10)
+            var explicitMessage = ""
+            var genericMessage = ""
+            try {
+                var ignored = total + p
+            } catch (e: Exception) {
+                explicitMessage = e.message
+            }
+            try {
+                generic.plus(p)
+            } catch (e: Exception) {
+                genericMessage = e.message
+            }
+            Assert.assertEquals("Null reference: p", explicitMessage)
+            Assert.assertEquals("Null reference: p", genericMessage)
+        }
+        test nullBareStructFieldWriteUsesTheMemberCheck() {
+            var box = new NrBox(null)
+            var message = ""
+            try {
+                box.write()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertEquals("NullAssertionError: value at line 5 is null during non-null conversion", message)
+        }
+    }
+}

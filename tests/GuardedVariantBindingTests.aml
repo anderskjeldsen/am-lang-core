@@ -1,0 +1,35 @@
+namespace Am.Lang.Tests {
+    class GuardedLengthDecoy { fun length(): Int { return 99 } }
+
+    class GuardedLengthBox<T>(var value: T) {
+        fun length(): Int {
+            if (value is String) { return value.length() }
+            return -1
+        }
+    }
+
+    class ReverseGuardedLengthBox<T>(var value: T) {
+        fun length(): Int {
+            if (value is String) { return value.length() }
+            return -1
+        }
+    }
+
+    class GuardedVariantBindingTests {
+        import Am.Tests
+
+        test guardedMemberUsesTheActualVariant() {
+            var decoy = new GuardedLengthBox<GuardedLengthDecoy>(new GuardedLengthDecoy())
+            var text = new GuardedLengthBox<String>("abc")
+            Assert.assertEquals(-1, decoy.length())
+            Assert.assertEquals(3, text.length())
+        }
+
+        test guardedMemberWithStringRegisteredFirst() {
+            var text = new ReverseGuardedLengthBox<String>("abc")
+            var decoy = new ReverseGuardedLengthBox<GuardedLengthDecoy>(new GuardedLengthDecoy())
+            Assert.assertEquals(3, text.length())
+            Assert.assertEquals(-1, decoy.length())
+        }
+    }
+}

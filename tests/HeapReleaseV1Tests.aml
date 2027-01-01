@@ -1,0 +1,33 @@
+namespace TestsV1 {
+
+    // Redmine #447 and #456: the GC.collect count assertion from
+    // tests/HeapReleaseTests. #456 reported that under v2's test runner
+    // GC.collect reclaimed fewer than 2 objects here while a standalone
+    // v2-built program reclaimed the cycle; on current compiler-next the
+    // test passes under v2's test runner as well (batch s42 re-checked it),
+    // so it lives in the shared suite, run under both compilers.
+
+    class HrV1Node(var n: Int, var other: HrV1Node?) {
+        import Am.Lang
+    }
+
+    class HeapReleaseV1Tests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun dropACycle() {
+            var a = new HrV1Node(20, null)
+            var b = new HrV1Node(21, a)
+            a.other = b
+        }
+
+        test testCollectReclaimsACycleDroppedByAHelper() {
+            var keep = new HrV1Node(10, new HrV1Node(11, null))
+            HeapReleaseV1Tests.dropACycle()
+            var reclaimed = GC.collect()
+            Assert.assertTrue(reclaimed >= 2L)
+            Assert.assertEquals(10, keep.n)
+            Assert.assertEquals(11, keep.other!!.n)
+        }
+    }
+}

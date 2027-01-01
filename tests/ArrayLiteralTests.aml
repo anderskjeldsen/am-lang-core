@@ -8,6 +8,8 @@ namespace Tests {
         blue = 3
     }
 
+    struct AlPoint { var x: Int }
+
     class AlBox(var v: Int) {
         import Am.Lang
     }
@@ -31,14 +33,13 @@ namespace Tests {
         var base: Int = 10
         var fields: String[] = ["f" + "1", "f2"]
         var boxes: AlBox[] = [new AlBox(1), new AlBox(2)]
+        var points: AlPoint[] = [{ x: 6 }]
     }
 
     // Redmine #193: array literals with non-constant elements (locals, parameters,
     // calls, enum values, string concatenation, objects, null), typed from the
-    // declared type, the parameter or return type, or the elements. Nested
-    // literals (arrays of arrays) and nullable primitive elements (Int?[]) are
-    // v1-only for now and tested in examples/array-literals-v1, since v2 has
-    // neither arrays of arrays nor Int?[].
+    // declared type, the parameter or return type, or the elements. See
+    // NestedLiteralTests for nested rows and inferred nullable elements.
     class ArrayLiteralTests {
         import Am.Lang
         import Am.Lang.Diagnostics
@@ -154,6 +155,50 @@ namespace Tests {
             var i = 2
             var arr = [i, 3L]
             Assert.assertEquals(5L, ArrayLiteralTests.sumLong(arr))
+        }
+
+        test arrayReadsKeepTheirDeclaredType() {
+            var names: String[] = ["one"]
+            var nested: Array<Array<String>> = [names]
+            var optional: String?[] = ["two", null]
+            var ints: Int[] = [3]
+            Assert.assertEquals("one/one/3", "${names[0]}/${nested[0][0]}/${ints[0]}")
+            Assert.assertEquals("two", optional[0] ?? "missing")
+            Assert.assertEquals("missing", optional[1] ?? "missing")
+        }
+
+        private static fun points(): AlPoint[] {
+            return [{ x: 3 }, { x: 5 }]
+        }
+
+        private static fun firstPointX(points: AlPoint[]): Int {
+            return points[0].x
+        }
+
+        private static fun pickPoint<T>(points: T[]): T { return points[0] }
+
+        test arrayStructLiteralContexts() {
+            var selected = ArrayLiteralTests.pickPoint<AlPoint>([{ x: 11 }])
+            Assert.assertEquals(11, selected.x)
+            var first: (AlPoint[]) => Int = (points) => points[0].x
+            Assert.assertEquals(12, first([{ x: 12 }]))
+            Assert.assertEquals(13, ArrayLiteralTests.firstPointX(points = [{ x: 13 }]))
+            var holder = new AlHolder()
+            holder.points = [{ x: 14 }]
+            Assert.assertEquals(14, holder.points[0].x)
+            var rows: AlPoint[][] = [[{ x: 15 }]]
+            Assert.assertEquals(15, rows[0][0].x)
+        }
+
+        test contextualStructElements() {
+            var points: AlPoint[] = [{ x: 2 }, { x: 4 }]
+            Assert.assertEquals(2, points[0].x)
+            Assert.assertEquals(4, points[1].x)
+            var returned = ArrayLiteralTests.points()
+            Assert.assertEquals(5, returned[1].x)
+            var holder = new AlHolder()
+            Assert.assertEquals(6, holder.points[0].x)
+            Assert.assertEquals(7, ArrayLiteralTests.firstPointX([{ x: 7 }]))
         }
 
         test nullableElements() {

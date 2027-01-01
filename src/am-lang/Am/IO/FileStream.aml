@@ -17,6 +17,7 @@ namespace Am.IO
 
         /**
          * Reads up to length bytes from the file into a buffer.
+         * Throws if the file is closed, or if offset and length don't fit inside the buffer.
          * @param buffer Destination buffer
          * @param offset Position in the destination BUFFER; use seekFromStart to position the file
          * @param length Maximum number of bytes to read
@@ -25,6 +26,7 @@ namespace Am.IO
         native fun read(buffer: UByte[], offset: Long, length: UInt): UInt
         /**
          * Writes length bytes from a buffer to the file.
+         * Throws if the file is closed, or if offset and length don't fit inside the buffer.
          * @param buffer Source buffer
          * @param offset Position in the source BUFFER; use seekFromStart to position the file
          * @param length Number of bytes to write

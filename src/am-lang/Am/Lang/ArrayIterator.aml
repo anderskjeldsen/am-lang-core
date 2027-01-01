@@ -17,7 +17,7 @@ namespace Am.Collections {
          * @return True while the position is still inside the array
          */
         fun hasNext(): Bool {
-            return this.index < this.array.length()
+            return (this.index as UInt) < this.array.length()
         }
 
         /**

@@ -1,0 +1,32 @@
+namespace Tests {
+    open class OpenSelector<U>(var item: U) {
+        open fun select<T>(x: T): String { return "base" }
+        open fun echo<T>(x: T): T { return x }
+        open fun after(): Int { return 1 }
+    }
+
+    class DerivedSelector<U>(v: U) : OpenSelector<U>(v) {
+        override fun select<T>(x: T): String { return "derived" }
+        override fun echo<T>(x: T): T { return x }
+        override fun after(): Int { return 2 }
+    }
+
+    class OpenGenericMethodTests {
+        import Am.Tests
+
+        private static fun read(s: OpenSelector<Int>): String {
+            Assert.assertEquals(42, s.echo<Int>(42))
+            Assert.assertEquals("ok", s.echo<String>("ok"))
+            return s.select<Int>(17) + "/" + s.select<String>("test") + "/" + s.after().toString()
+        }
+
+        test openMethodsDispatchEachSpecialization() {
+            var a: OpenSelector<Int> = new DerivedSelector<Int>(52)
+            Assert.assertEquals("derived/derived/2", OpenGenericMethodTests.read(a))
+            Assert.assertEquals("derived", a.select<String>("unused"))
+            a = new OpenSelector<Int>(21)
+            Assert.assertEquals("base/base/1", OpenGenericMethodTests.read(a))
+            Assert.assertEquals("base", a.select<String>("unused"))
+        }
+    }
+}

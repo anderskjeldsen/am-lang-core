@@ -1,0 +1,19 @@
+namespace Tests {
+    class ExtensionOverloadDecisionTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun decisionTag(receiver: String, value: Object): Int { return 11 }
+        ext fun decisionTag(receiver: String, value: String): Int { return 22 }
+        ext fun decisionPick(receiver: Int): Int { return 33 }
+        ext fun decisionPick(receiver: Long): Int { return 44 }
+
+        test exactArgumentsAndExplicitReceiverCasts() {
+            Assert.assertEquals(22, "a".decisionTag("b"))
+            Assert.assertEquals(11, "a".decisionTag("b" as Object))
+            var b: Byte = 1
+            Assert.assertEquals(33, (b as Int).decisionPick())
+            Assert.assertEquals(44, (b as Long).decisionPick())
+        }
+    }
+}

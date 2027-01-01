@@ -180,6 +180,46 @@ static inline aobject * __allocate_object_prepared(aclass * const __class) {
     return __allocate_object_with_extra_size(__class, 0);
 }
 
+// #448: the site-carrying twin of __allocate_object_prepared (see
+// __allocate_object_site). Same header-only fast lane; the fallback
+// carries the site.
+static inline aobject * __allocate_object_prepared_site(aclass * const __class, void * const site_class, unsigned int const line_kind) {
+#if !defined(DEBUG) && !defined(TRACKOBJECTS) && !defined(AMLC_WATCH)
+    aisolate * const __iso = __amlc_isolate();
+    if (__iso->fast_depth > 0) {
+        aarena * const __a = __iso->arena;
+        size_t const __size = sizeof(aobject) + sizeof(property) * __class->properties_count;
+        size_t const __slot = AMLC_ARENA_ROUND(sizeof(aarena *)) + AMLC_ARENA_ROUND(__size);
+        if (__a != NULL && __a->used + __slot <= __a->capacity) {
+            char * const __base = __a->data + __a->used;
+            __a->used += __slot;
+            __a->live++;
+            aobject * const __obj = (aobject *) (__base + AMLC_ARENA_ROUND(sizeof(aarena *)));
+            ((aarena **) __obj)[-1] = __a;
+            __iso->allocation_count++;
+            __obj->class_ptr = __class;
+            __obj->reference_count = 1;
+            __obj->property_reference_count = 0;
+            __obj->object_properties.class_object_properties.object_data = (nullable_value) { .flags = 0, .value = (value) { .object_value = NULL } };
+            __obj->object_properties.class_object_properties.properties =
+                (__class->statics->type == class && __class->properties_count > 0) ? (property *) ((char *) __obj + sizeof(aobject)) : NULL;
+            __obj->marked = false;
+            __obj->pending_deallocation = false;
+            __obj->immortal = false;
+            __obj->chunked = true;
+#ifdef AMLC_RELEASE_HEAP_ON_EXIT
+            __amlc_heap_link(__iso, __obj);
+#else
+            __obj->prev = NULL;
+            __obj->next = NULL;
+#endif
+            return __obj;
+        }
+    }
+#endif
+    return __allocate_object_with_extra_size_site(__class, 0, site_class, line_kind);
+}
+
 static inline aobject * __allocate_object(aclass * const __class) {
 #if !defined(DEBUG) && !defined(TRACKOBJECTS) && !defined(AMLC_WATCH)
     // Fast lane, inline: bump the current arena without a call. Falls back
@@ -212,6 +252,42 @@ static inline aobject * __allocate_object(aclass * const __class) {
     }
 #endif
     return __allocate_object_with_extra_size(__class, 0);
+}
+
+// #448: the site-carrying twin of __allocate_object. Same fast lane (which
+// cannot fail); only the fallback into the full allocator carries the
+// generated site's class and packed line, so the out-of-memory message can
+// name them. Generated `new` sites call this where the compiler knows the
+// line; natives keep __allocate_object.
+static inline aobject * __allocate_object_site(aclass * const __class, void * const site_class, unsigned int const line_kind) {
+#if !defined(DEBUG) && !defined(TRACKOBJECTS) && !defined(AMLC_WATCH)
+    aisolate * const __iso = __amlc_isolate();
+    if (__iso->fast_depth > 0) {
+        aarena * const __a = __iso->arena;
+        size_t const __size = sizeof(aobject) + sizeof(property) * __class->properties_count;
+        size_t const __slot = AMLC_ARENA_ROUND(sizeof(aarena *)) + AMLC_ARENA_ROUND(__size);
+        if (__a != NULL && __a->used + __slot <= __a->capacity) {
+            char * const __base = __a->data + __a->used;
+            __a->used += __slot;
+            __a->live++;
+            aobject * const __obj = (aobject *) (__base + AMLC_ARENA_ROUND(sizeof(aarena *)));
+            ((aarena **) __obj)[-1] = __a;
+            memset(__obj, 0, __size);
+            __iso->allocation_count++;
+            if (__class->statics->type == class && __class->properties_count > 0) {
+                __obj->object_properties.class_object_properties.properties = (property *) ((char *) __obj + sizeof(aobject));
+            }
+            __obj->class_ptr = __class;
+            __obj->reference_count = 1;
+            __obj->chunked = true;
+#ifdef AMLC_RELEASE_HEAP_ON_EXIT
+            __amlc_heap_link(__iso, __obj);
+#endif
+            return __obj;
+        }
+    }
+#endif
+    return __allocate_object_with_extra_size_site(__class, 0, site_class, line_kind);
 }
 
 // `__ALWAYS_INLINE` — gcc-specific attribute that forces inlining even at
@@ -614,27 +690,31 @@ static inline bool __object_equals(aobject * const a_in, aobject * const b_in) {
     // compare equal).
     aobject * const a = __unwrap(a_in);
     aobject * const b = __unwrap(b_in);
-    if (a != NULL) {
-        if (a->class_ptr->statics->type == interface) {
-            return __object_equals(a->object_properties.iface_reference.implementation_object, b);
-        }
-        if (b != NULL && b->class_ptr->statics->type == interface) {
-            return __object_equals(a, b->object_properties.iface_reference.implementation_object);
-        }
-        __object_equals_alias af = (__object_equals_alias) a->class_ptr->functions[__object_equals_index];
-        // ABI-follows-throws: under -fthrows-opt the equals chain is
-        // contract-nothrow, so the slot (and its generated typedef, which
-        // __object_equals_alias is #defined to) returns plain bool. The
-        // generated Am/Lang/Object.h defines the marker macro.
-#ifdef Am_Lang_Object_f_equals_0__DIRECT_NOTHROW_ABI
-        return af(a, b);
-#else
-        function_result res = af(a, b);
-        // Am_Lang_Object_equals_0(a, b);
-        return res.return_value.value.bool_value;
-#endif
+    if (a == NULL || b == NULL) {
+        // #1119: `a == b` is true iff both are NULL, false iff exactly one
+        // is. Never dispatch a NULL argument to the virtual equals(): an
+        // override declares a non-null `other: Object` and its cast would
+        // dereference NULL (segfault) instead of returning false.
+        return a == b;
     }
-    return a == b;
+    if (a->class_ptr->statics->type == interface) {
+        return __object_equals(a->object_properties.iface_reference.implementation_object, b);
+    }
+    if (b->class_ptr->statics->type == interface) {
+        return __object_equals(a, b->object_properties.iface_reference.implementation_object);
+    }
+    __object_equals_alias af = (__object_equals_alias) a->class_ptr->functions[__object_equals_index];
+    // ABI-follows-throws: under -fthrows-opt the equals chain is
+    // contract-nothrow, so the slot (and its generated typedef, which
+    // __object_equals_alias is #defined to) returns plain bool. The
+    // generated Am/Lang/Object.h defines the marker macro.
+#ifdef Am_Lang_Object_f_equals_0__DIRECT_NOTHROW_ABI
+    return af(a, b);
+#else
+    function_result res = af(a, b);
+    // Am_Lang_Object_equals_0(a, b);
+    return res.return_value.value.bool_value;
+#endif
 }
 /*
 inline aobject * __create_exception(aobject * const message) {

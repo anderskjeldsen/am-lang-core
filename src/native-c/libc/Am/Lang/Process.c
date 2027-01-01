@@ -13,6 +13,25 @@
 #endif
 #include <unistd.h>
 #include <libc/core_inline_functions.h>
+#ifdef AM_PLATFORM_FOCOS
+#include <focos/libc.h>
+#include <focos/exec.h>
+static function_result focos_output(aobject *command, aobject *directory)
+{
+    function_result r = { .has_return_value = true };
+    string_holder *cmd = __unwrap(command)->object_properties.class_object_properties.object_data.value.custom_value;
+    string_holder *dir = directory ? __unwrap(directory)->object_properties.class_object_properties.object_data.value.custom_value : NULL;
+    size_t length;
+    int code;
+    char *output = focos_capture(cmd->string_value, dir ? dir->string_value : NULL, &code, &length);
+    if (!output) __throw_simple_exception("Cannot run command", __func__, &r);
+    else {
+        r.return_value.value.object_value = __create_string_bytes(output, length, &Am_Lang_String);
+        free(output);
+    }
+    return r;
+}
+#endif
 
 function_result Am_Lang_Process__native_init_0(aobject * const this)
 {
@@ -62,6 +81,9 @@ __exit: ;
 
 function_result Am_Lang_Process_runAndCaptureOutput_0(aobject * command)
 {
+#ifdef AM_PLATFORM_FOCOS
+	return focos_output(command, NULL);
+#endif
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
 
@@ -169,6 +191,9 @@ function_result Am_Lang_Process_captureStdoutInDir_0(aobject * command, aobject 
 
 function_result Am_Lang_Process_runAndCaptureOutputInDir_0(aobject * command, aobject * workingDir)
 {
+#ifdef AM_PLATFORM_FOCOS
+	return focos_output(command, workingDir);
+#endif
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
 

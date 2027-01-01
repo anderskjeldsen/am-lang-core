@@ -1,0 +1,144 @@
+namespace Tests {
+
+    // Redmine #1627: `<Any-returning call> as T? == null` was false in V2
+    // when the Any was null (v1: true), and the cast RESULT itself was a
+    // wrong value (`var x: Int? = mkNull() as Int?` then `x == null` was
+    // false; passing or returning the cast result lost nullness too). The
+    // Any-to-`T?` cast copied the Any box verbatim, but a null Any is not
+    // always rendered with the PRIMITIVE_NULL flag: a call return or a field
+    // initializer is {flags = 0, object_value = NULL}, unlike a local, an
+    // argument or an array element. Every later null test reads the flag.
+    // The cast now normalizes a null Any to a null box, as v1 does. All
+    // values below are v1's.
+
+    enum AncCol {
+        red = 1
+        blue = 2
+    }
+
+    struct AncPt {
+        var x: Int = 0
+        var y: Int = 0
+    }
+
+    class AncHold {
+        import Am.Lang
+        var ai: Any = null
+        var ni: Int? = null
+        var nc: AncCol? = null
+        var np: AncPt? = null
+        fun getA(): Any { return this.ai }
+    }
+
+    class AnyNullCastTests {
+        import Am.Lang
+        import Am.Tests
+        import Am.Collections
+
+        static fun mkNull(): Any { return null }
+        static fun mkI(): Any { return 5 as Any }
+        static fun mkC(): Any { return AncCol.blue as Any }
+        static fun mkPt(): Any {
+            var p: AncPt = { x: 1, y: 2 }
+            return p as Any
+        }
+        static fun takeAny(a: Any): Any { return a }
+        static fun takeNi(x: Int?): Int? { return x }
+        static fun takeNc(x: AncCol?): AncCol? { return x }
+        static fun retNi(): Int? { return mkNull() as Int? }
+
+        test nullAnyCallCastToNullablePrimitiveComparesNull() {
+            Assert.assertTrue(mkNull() as Int? == null)
+            Assert.assertTrue(mkNull() as Long? == null)
+            Assert.assertTrue(mkNull() as Bool? == null)
+            Assert.assertTrue(mkNull() as Double? == null)
+            Assert.assertTrue(mkNull() as UInt? == null)
+            Assert.assertTrue(mkNull() as Short? == null)
+            Assert.assertTrue(mkNull() as Byte? == null)
+            Assert.assertTrue(mkNull() as Float? == null)
+            Assert.assertTrue(mkNull() as ULong? == null)
+            Assert.assertTrue(mkNull() as UShort? == null)
+            Assert.assertTrue(mkNull() as UByte? == null)
+            Assert.assertFalse(mkNull() as Int? != null)
+            Assert.assertTrue(mkNull() as Int? != 5)
+        }
+
+        test nullAnyCastWithNullOnTheLeft() {
+            Assert.assertTrue(null == mkNull() as Int?)
+            Assert.assertFalse(null != mkNull() as Int?)
+            Assert.assertFalse(null == mkI() as Int?)
+            Assert.assertTrue(null == mkNull() as AncCol?)
+        }
+
+        test nullAnyCastToNullableEnumAndStructAndObject() {
+            Assert.assertTrue(mkNull() as AncCol? == null)
+            Assert.assertFalse(mkNull() as AncCol? != null)
+            Assert.assertFalse(mkC() as AncCol? == null)
+            Assert.assertTrue(mkC() as AncCol? == AncCol.blue)
+            Assert.assertFalse(null == mkC() as AncCol?)
+            Assert.assertTrue(mkNull() as AncPt? == null)
+            Assert.assertFalse(mkNull() as AncPt? != null)
+            Assert.assertFalse(mkPt() as AncPt? == null)
+            Assert.assertTrue(mkNull() as String? == null)
+            Assert.assertTrue(mkNull() as Object? == null)
+        }
+
+        test nullAnyCastFromEverySourceKind() {
+            var h = new AncHold()
+            var aa: Any[] = [null, 5 as Any]
+            var la = new List<Any>()
+            la.add(null)
+            var an: Any = null
+            Assert.assertTrue(h.ai as Int? == null)
+            Assert.assertFalse(h.ai as Int? != null)
+            Assert.assertTrue(h.ni as Int? == null)
+            Assert.assertTrue(h.nc as AncCol? == null)
+            Assert.assertTrue(h.np as AncPt? == null)
+            Assert.assertTrue(h.getA() as Int? == null)
+            Assert.assertTrue(aa[0] as Int? == null)
+            Assert.assertFalse(aa[1] as Int? == null)
+            Assert.assertTrue(la.get(0) as Int? == null)
+            Assert.assertTrue(an as Int? == null)
+            Assert.assertTrue(an as AncCol? == null)
+            Assert.assertTrue(null == an as Int?)
+            Assert.assertTrue(takeAny(null) as Int? == null)
+        }
+
+        test nonNullAnyCastToNullableTargetKeepsItsValue() {
+            Assert.assertFalse(mkI() as Int? == null)
+            Assert.assertTrue(mkI() as Int? == 5)
+            Assert.assertTrue(mkI() as Int? != null)
+            Assert.assertFalse(mkI() as Int? != 5)
+        }
+
+        test nullAnyCastResultKeepsNullnessInEveryPosition() {
+            var x: Int? = mkNull() as Int?
+            Assert.assertTrue(x == null)
+            var y: Int? = mkI() as Int?
+            Assert.assertFalse(y == null)
+            Assert.assertTrue(y == 5)
+            var z: AncCol? = mkNull() as AncCol?
+            Assert.assertTrue(z == null)
+            Assert.assertTrue(takeNi(mkNull() as Int?) == null)
+            Assert.assertTrue(takeNi(mkI() as Int?) == 5)
+            Assert.assertTrue(takeNc(mkNull() as AncCol?) == null)
+            Assert.assertTrue(retNi() == null)
+            Assert.assertTrue((mkNull() as Int? == null).toString() == "true")
+            Assert.assertTrue("${mkNull() as Int? == null}" == "true")
+            var f: () => Bool = () => mkNull() as Int? == null
+            Assert.assertTrue(f())
+            var g: () => Bool = () => null == mkNull() as AncCol?
+            Assert.assertTrue(g())
+            var h: () => () => Bool = () => () => mkNull() as Int? == null
+            Assert.assertTrue(h()())
+            if (mkNull() as Int? == null) {
+                Assert.assertTrue(true)
+            } else {
+                Assert.assertTrue(false)
+            }
+            Assert.assertTrue(mkNull() as Int? == mkNull() as Int?)
+            Assert.assertTrue(mkI() as Int? == mkI() as Int?)
+            Assert.assertFalse(mkNull() as Int? == mkI() as Int?)
+        }
+    }
+}

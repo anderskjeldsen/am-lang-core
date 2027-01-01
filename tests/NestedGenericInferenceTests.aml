@@ -1,0 +1,43 @@
+namespace Tests {
+    enum NestedInferenceColor { red = 1 }
+
+    struct NestedInferencePoint { var x: Int }
+
+    class NestedInferenceBox<T>(var value: T) {
+        fun get(): T { return this.value }
+        fun throughCallback(): T {
+            return NestedGenericInferenceTests.wrap(() => this.get())
+        }
+    }
+
+    class NestedGenericInferenceTests {
+        import Am.Tests
+
+        static fun wrap<T>(f: () => T): T { return f() }
+
+        static fun unwrap<T>(box: NestedInferenceBox<NestedInferenceBox<T>>): T {
+            return box.get().get()
+        }
+
+        test inferThroughNestedArgument() {
+            var point: NestedInferencePoint = { x: 7 }
+            var deep = new NestedInferenceBox<NestedInferenceBox<NestedInferencePoint>>(new NestedInferenceBox<NestedInferencePoint>(point))
+            var actual = NestedGenericInferenceTests.unwrap(deep)
+            Assert.assertEquals(7, actual.x)
+
+            var ints = new NestedInferenceBox<NestedInferenceBox<Int?>>(new NestedInferenceBox<Int?>(null))
+            Assert.assertTrue(NestedGenericInferenceTests.unwrap(ints) == null)
+
+            var color = new NestedInferenceBox<NestedInferenceBox<NestedInferenceColor>>(new NestedInferenceBox<NestedInferenceColor>(NestedInferenceColor.red))
+            Assert.assertTrue(NestedGenericInferenceTests.unwrap(color) == NestedInferenceColor.red)
+
+            var text = new NestedInferenceBox<NestedInferenceBox<String>>(new NestedInferenceBox<String>("text"))
+            Assert.assertEquals("text", NestedGenericInferenceTests.unwrap(text))
+        }
+
+        test inferFromGenericCallbackResult() {
+            Assert.assertEquals(7, new NestedInferenceBox<Int>(7).throughCallback())
+            Assert.assertEquals("text", new NestedInferenceBox<String>("text").throughCallback())
+        }
+    }
+}

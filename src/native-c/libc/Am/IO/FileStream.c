@@ -6,6 +6,7 @@
 #include <Am/Lang/Byte.h>
 #include <Am/Lang/Long.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #include <stdio.h>
 #include <errno.h>
@@ -103,6 +104,24 @@ struct _file_holder {
 	FILE *file;
 };
 
+#ifdef AM_PLATFORM_FOCOS
+#include <focos/libc.h>
+#include <focos/exec.h>
+/* Explicit completion for a transactional disk upload. The ordinary
+   FileStream.close() API is noThrow and cannot signal a failed commit. */
+int am_focos_finish_upload(aobject *stream, bool commit)
+{
+    file_holder *holder = __unwrap(stream)->object_properties.class_object_properties.object_data.value.custom_value;
+    if (!holder || !holder->file) return -1;
+    FILE *file = holder->file;
+    holder->file = NULL;
+    int failed = ferror(file);
+    if (!commit || failed) focos_abort_write(fileno(file));
+    int rc = fclose(file);
+    return failed || rc;
+}
+#endif
+
 char * const get_file_access_mode(aobject * const this) {
 	// Get the FileAccess enum from the FileStream's access property (index 1, file is index 0)
 	property access_prop = this->object_properties.class_object_properties.properties[Am_IO_FileStream_P_access];
@@ -154,7 +173,8 @@ function_result Am_IO_FileStream__native_init_0(aobject * const this)
 	char * const path = get_file_path(this);
 	char * const mode = get_file_access_mode(this);
 	
-	FILE *f = fopen(path, mode);
+	AM_OS_PATH(os_path, path);
+	FILE *f = fopen(os_path, mode);
 	// throw exception if not found or any other error
 	if (f == NULL) {
 		// Name the file (and mode / OS reason) — "Failed to open file" alone
@@ -250,6 +270,14 @@ __exit: ;
 	return __result;
 };
 
+// The range [offset, offset + length) must lie inside the buffer: fread and
+// fwrite take a bare pointer, so nothing else stops them at the array's end.
+// Compared without adding, so a huge offset can't wrap around.
+static bool __file_buffer_range_ok(array_holder const * const holder, long long const offset, unsigned int const length)
+{
+	return offset >= 0 && offset <= (long long) holder->size && length <= holder->size - (unsigned int) offset;
+}
+
 function_result Am_IO_FileStream_read_0(aobject * const this, aobject * buffer, long long offset, unsigned int length)
 {
 	function_result __result = { .has_return_value = true };
@@ -258,6 +286,14 @@ function_result Am_IO_FileStream_read_0(aobject * const this, aobject * buffer, 
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 
 	array_holder *a_holder = (array_holder *) ((char *) buffer + sizeof(aobject)); // buffer->object_properties.class_object_properties.object_data.value.custom_value;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot read a closed file", "in Am_IO_FileStream_read_0", &__result);
+		goto __exit;
+	}
+	if (!__file_buffer_range_ok(a_holder, offset, length)) {
+		__throw_simple_exception_copy("File read offset and length are outside the buffer", "in Am_IO_FileStream_read_0", &__result);
+		goto __exit;
+	}
 	__result.return_value.value.uint_value = fread(a_holder->array_data + offset, 1, length, holder->file);
 
 __exit: ;
@@ -273,8 +309,21 @@ function_result Am_IO_FileStream_write_0(aobject * const this, aobject * buffer,
 
 	array_holder *a_holder = (array_holder *) ((char *) buffer + sizeof(aobject)); 
 	// buffer->object_properties.class_object_properties.object_data.value.custom_value;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot write a closed file", "in Am_IO_FileStream_write_0", &__result);
+		goto __exit;
+	}
+	if (!__file_buffer_range_ok(a_holder, offset, length)) {
+		__throw_simple_exception_copy("File write offset and length are outside the buffer", "in Am_IO_FileStream_write_0", &__result);
+		goto __exit;
+	}
+#ifdef AM_PLATFORM_FOCOS
+	if (fwrite(a_holder->array_data + offset, 1, length, holder->file) != length || fflush(holder->file))
+		__throw_simple_exception_copy("Cannot write file", __func__, &__result);
+#else
 	fwrite(a_holder->array_data + offset, 1, length, holder->file);
 	fflush(holder->file);
+#endif
 
 __exit: ;
 	return __result;
@@ -307,6 +356,10 @@ function_result Am_IO_FileStream_readByte_0(aobject * const this)
 
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 	unsigned char bytes[1];
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot read a closed file", "in Am_IO_FileStream_readByte_0", &__result);
+		goto __exit;
+	}
 	size_t bytes_read = fread(bytes, 1, 1, holder->file);
 	if (bytes_read == 0) {
 		__result.return_value = (nullable_value) { .value = { .int_value = -1 }, .flags = 0 };
@@ -326,6 +379,10 @@ function_result Am_IO_FileStream_writeByte_0(aobject * const this, int byte)
 	file_holder *holder = this->object_properties.class_object_properties.object_data.value.custom_value;
 	unsigned char bytes[1];
 	bytes[0] = byte;
+	if (holder == NULL || holder->file == NULL) {
+		__throw_simple_exception_copy("Cannot write a closed file", "in Am_IO_FileStream_writeByte_0", &__result);
+		goto __exit;
+	}
 	fwrite(bytes, 1, 1, holder->file);
 	fflush(holder->file);
 
@@ -340,7 +397,8 @@ __exit: ;
 static int am_stream_flush_volume(const char *path)
 {
     if (path == NULL) { return 0; }
-    struct DevProc *device = GetDeviceProc((CONST_STRPTR)path, NULL);
+    AM_OS_PATH(os_path, path);
+    struct DevProc *device = GetDeviceProc((CONST_STRPTR)os_path, NULL);
     if (device == NULL) { return 0; }
     LONG ok = DoPkt(device->dvp_Port, ACTION_FLUSH, 0, 0, 0, 0, 0);
     FreeDeviceProc(device);

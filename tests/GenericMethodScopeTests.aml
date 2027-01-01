@@ -1,0 +1,52 @@
+namespace Tests {
+    class MethodScopeHolder<T>(var item: T) {
+        import Am.Lang
+
+        fun echo<T>(value: T): T { return value }
+
+        fun throughThis(): Int { return this.echo<String>("abc").length() }
+    }
+
+    class MethodScopeCaller<T>(var holder: MethodScopeHolder<Int>) {
+        import Am.Lang
+
+        fun throughField(): String { return this.holder.echo<String>("field") }
+
+        fun throughParameter(holder: MethodScopeHolder<Int>): String {
+            return holder.echo<String>("parameter")
+        }
+
+        fun throughCall(): String { return this.getHolder().echo<String>("call") }
+
+        fun getHolder(): MethodScopeHolder<Int> { return this.holder }
+    }
+
+    class GenericMethodScopeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test methodTypeParameterShadowsClassTypeParameter() {
+            var holder = new MethodScopeHolder<Int>(2)
+            var caller = new MethodScopeCaller<Bool>(holder)
+            Assert.assertEquals("local", holder.echo<String>("local"))
+            Assert.assertEquals(2, holder.item)
+            Assert.assertEquals(3, holder.throughThis())
+            Assert.assertEquals("field", caller.throughField())
+            Assert.assertEquals("parameter", caller.throughParameter(holder))
+            Assert.assertEquals("call", caller.throughCall())
+        }
+
+        test callbackReceiverKeepsMethodScopeInNestedLambda() {
+            var identity: (Int) => Int = (n: Int) => n
+            var holder = new MethodScopeHolder<(Int) => Int>(identity)
+            var outer = () => {
+                var inner = () => {
+                    return holder.echo<String>("closure")
+                }
+                return inner()
+            }
+            Assert.assertEquals("closure", outer())
+            Assert.assertEquals(4, holder.item(4))
+        }
+    }
+}

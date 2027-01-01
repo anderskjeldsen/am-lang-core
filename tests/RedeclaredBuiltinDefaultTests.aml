@@ -1,0 +1,92 @@
+namespace Tests {
+    interface RedeclaredBuiltinDefaults {
+        #noThrow
+        override fun toString(): String { return "interface" }
+        #noThrow
+        override fun hash(): UInt { return this.defaultHash() }
+        override fun getClassRef(): ClassRef {
+            var receiver: RedeclaredBuiltinDefaults = this
+            return receiver.defaultClassRef()
+        }
+        #noThrow
+        fun equals(other: Object): Bool { return true }
+
+        #noThrow
+        fun defaultHash(): UInt { return 123UI }
+        fun defaultClassRef(): ClassRef { return this.getClassRef() }
+
+        fun relayText(): String { return this.toString() }
+        fun relayHash(): UInt { return this.hash() }
+        fun relayClass(): String { return this.getClassRef().getClassName() }
+        fun relayEquals(other: Object): Bool { return this.equals(other) }
+    }
+
+    class InheritedBuiltinDefaults : RedeclaredBuiltinDefaults {}
+
+    class OverriddenBuiltinDefaults : RedeclaredBuiltinDefaults {
+        #noThrow
+        override fun toString(): String { return "class" }
+        #noThrow
+        override fun hash(): UInt { return 456UI }
+        override fun getClassRef(): ClassRef { return new InheritedBuiltinDefaults().getClassRef() }
+        #noThrow
+        override fun equals(other: Object): Bool { return true }
+    }
+
+    class RedeclaredBuiltinDefaultTests {
+        import Am.Tests
+
+        var field: RedeclaredBuiltinDefaults = new InheritedBuiltinDefaults()
+
+        fun result(): RedeclaredBuiltinDefaults { return this.field }
+
+        // Compare each interface dispatch with the same object reached through its class hierarchy.
+        fun verifyReceivers(receiver: RedeclaredBuiltinDefaults, expected: Object, other: Object) {
+            this.field = receiver
+            var local: RedeclaredBuiltinDefaults = receiver
+            var present: RedeclaredBuiltinDefaults? = receiver
+            var absent: RedeclaredBuiltinDefaults? = null
+            Assert.assertTrue(receiver.toString() == expected.toString())
+            Assert.assertTrue(local.toString() == expected.toString())
+            Assert.assertTrue(this.field.toString() == expected.toString())
+            Assert.assertTrue(this.result().toString() == expected.toString())
+            Assert.assertTrue(present?.toString() == expected.toString())
+            Assert.assertTrue(absent?.toString() == null)
+            Assert.assertTrue(local.relayText() == expected.toString())
+
+            Assert.assertTrue(receiver.hash() == expected.hash())
+            Assert.assertTrue(local.hash() == expected.hash())
+            Assert.assertTrue(this.field.hash() == expected.hash())
+            Assert.assertTrue(this.result().hash() == expected.hash())
+            Assert.assertTrue(present?.hash() == expected.hash())
+            Assert.assertTrue(absent?.hash() == null)
+            Assert.assertTrue(local.relayHash() == expected.hash())
+
+            Assert.assertTrue(receiver.getClassRef().getClassName() == expected.getClassRef().getClassName())
+            Assert.assertTrue(local.getClassRef().getClassName() == expected.getClassRef().getClassName())
+            Assert.assertTrue(this.field.getClassRef().getClassName() == expected.getClassRef().getClassName())
+            Assert.assertTrue(this.result().getClassRef().getClassName() == expected.getClassRef().getClassName())
+            Assert.assertTrue(present?.getClassRef()?.getClassName() == expected.getClassRef().getClassName())
+            Assert.assertTrue(absent?.getClassRef()?.getClassName() == null)
+            Assert.assertTrue(local.relayClass() == expected.getClassRef().getClassName())
+
+            Assert.assertTrue(receiver.equals(other) == expected.equals(other))
+            Assert.assertTrue(local.equals(other) == expected.equals(other))
+            Assert.assertTrue(this.field.equals(other) == expected.equals(other))
+            Assert.assertTrue(this.result().equals(other) == expected.equals(other))
+            Assert.assertTrue(present?.equals(other) == expected.equals(other))
+            Assert.assertTrue(absent?.equals(other) == null)
+            Assert.assertTrue(local.relayEquals(other) == expected.equals(other))
+        }
+
+        test inheritedObjectMethodsWinOverInterfaceDefaults() {
+            var instance = new InheritedBuiltinDefaults()
+            this.verifyReceivers(instance, instance, new InheritedBuiltinDefaults())
+        }
+
+        test classOverridesWinOverInterfaceDefaults() {
+            var instance = new OverriddenBuiltinDefaults()
+            this.verifyReceivers(instance, instance, new OverriddenBuiltinDefaults())
+        }
+    }
+}

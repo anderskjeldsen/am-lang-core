@@ -1,0 +1,53 @@
+namespace Tests {
+
+    // Redmine #929: a user operator returning a PRIMITIVE (`op + (o: Vec): Long`)
+    // types the expression by its declared return type — V2 treated the result
+    // as an object (a refcount on a long long, a gcc error).
+    class UoprVec(var x: Long) {
+        op + (o: UoprVec): Long { return x + o.x }
+    }
+
+    // Overloaded user operators whose overloads return DIFFERENT types: the
+    // expression is typed by the overload the right operand binds to, not the
+    // first overload by name (a #929 regression: `w * 2` with
+    // `op*(Vec): Int` and `op*(Int): Long` read the Long result as an Int).
+    class UoprOv(var x: Long) {
+        op * (o: UoprOv): Int { return 1 }
+        op * (k: Int): Long { return x * k.toLong() }
+        op - (k: Int): UoprOv { return new UoprOv(x - k.toLong()) }
+        op - (o: UoprOv): Long { return x - o.x }
+        fun str(): String { return "UoprOv(" + x.toString() + ")" }
+    }
+
+    class UserOperatorPrimitiveResultTests {
+        import Am.Lang
+        import Am.Tests
+
+        test operatorReturningLongTypesAsLong() {
+            var w = new UoprVec(3L)
+            var h = new UoprVec(4L)
+            var r: Long = w + h
+            Assert.assertEquals(7L, r)
+            Assert.assertEquals(7L, w + h)
+            Assert.assertEquals("7", (w + h).toString())
+        }
+
+        test overloadedOperatorPicksReturnTypeByRightOperandIntVsLong() {
+            var w = new UoprOv(3000000000L)
+            var m3 = w * 2
+            Assert.assertEquals(6000000000L, m3)
+            var m4: Long = w * 2
+            Assert.assertEquals(6000000000L, m4)
+            var m1 = w * new UoprOv(5L)
+            Assert.assertEquals(1, m1)
+        }
+
+        test overloadedOperatorPicksReturnTypeByRightOperandObjectVsPrimitive() {
+            var w = new UoprOv(3L)
+            var m3 = w - 1
+            Assert.assertEquals("UoprOv(2)", m3.str())
+            var m4: Long = w - new UoprOv(1L)
+            Assert.assertEquals(2L, m4)
+        }
+    }
+}

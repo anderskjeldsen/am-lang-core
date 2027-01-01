@@ -1,0 +1,72 @@
+namespace Tests {
+    class AssertedAnyValueTests {
+        import Am.Lang
+        import Am.Tests
+
+        var value: Any = null
+        static var shared: Any = null
+
+        fun compare(): Bool { return this.value!! == null }
+        fun stringify(): String { return this.value!!.toString() }
+        fun read(): Any { return this.value!! }
+        fun bare(): Any { return value!! }
+        fun fromCall(): Any { return this.get()!! }
+        fun get(): Any { return this.value }
+        fun fromBareCall(): Any { return get()!! }
+        fun fromCallback(): Any {
+            var readValue: () => Any = () => this.value
+            return readValue()!!
+        }
+        static fun fromParameter(n: Any): Any { return n!! }
+        static fun fromLocal(n: Any): Bool {
+            var local: Any = n
+            return local!! == null
+        }
+
+        static fun throwsAssertion(action: () => Any): Bool {
+            try {
+                action()
+            } catch (e: Exception) {
+                return e.message.startsWith("NullAssertionError:")
+            }
+            return false
+        }
+
+        test assertedAnyComparison() {
+            Assert.assertTrue(throwsAssertion(() => this.compare()))
+        }
+
+        test assertedAnyDispatch() {
+            Assert.assertTrue(throwsAssertion(() => this.stringify()))
+        }
+
+        test assertedAnyReturn() {
+            Assert.assertTrue(throwsAssertion(() => this.read()))
+        }
+
+        test assertedAnyMemberReceivers() {
+            Assert.assertTrue(throwsAssertion(() => this.bare()))
+            Assert.assertTrue(throwsAssertion(() => AssertedAnyValueTests.shared!!))
+            Assert.assertTrue(throwsAssertion(() => new AssertedAnyValueTests().value!!))
+        }
+
+        test assertedAnyOtherReceivers() {
+            Assert.assertTrue(throwsAssertion(() => AssertedAnyValueTests.fromParameter(null)))
+            Assert.assertTrue(throwsAssertion(() => AssertedAnyValueTests.fromLocal(null)))
+            Assert.assertTrue(throwsAssertion(() => this.fromCall()))
+            Assert.assertTrue(throwsAssertion(() => this.fromBareCall()))
+            Assert.assertTrue(throwsAssertion(() => this.fromCallback()))
+        }
+
+        test assertedAnyRetainsPrimitiveAndObjectValues() {
+            this.value = 0
+            Assert.assertFalse(this.compare())
+            Assert.assertEquals("0", this.stringify())
+            Assert.assertEquals(0, this.read() as Int)
+            Assert.assertEquals(0, AssertedAnyValueTests.fromParameter(0) as Int)
+            this.value = "value"
+            Assert.assertEquals("value", this.stringify())
+            Assert.assertEquals("value", this.read() as String)
+        }
+    }
+}

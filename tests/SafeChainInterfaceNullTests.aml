@@ -1,0 +1,35 @@
+namespace Tests {
+
+    // A nullable interface return keeps a null safe-chain result (#1275).
+
+    interface ScvNamed {
+        import Am.Lang
+        fun nm(): String
+    }
+
+    class ScvKid(var name: String) : ScvNamed {
+        import Am.Lang
+        override fun nm(): String { return this.name }
+        fun mk(): ScvKid { return this }
+    }
+
+    class SafeChainInterfaceNullTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun sNamedNullable(k: ScvKid?): ScvNamed? {
+            return k?.mk()
+        }
+
+        test nullChainResultIntoNullableInterfaceStaysNull() {
+            var n: ScvNamed? = SafeChainInterfaceNullTests.sNamedNullable(null)
+            Assert.assertTrue(n == null)
+        }
+
+        test nonNullChainResultIntoNullableInterface() {
+            var k = new ScvKid("amy")
+            var n: ScvNamed? = SafeChainInterfaceNullTests.sNamedNullable(k)
+            Assert.assertEquals("amy", n!!.nm())
+        }
+    }
+}

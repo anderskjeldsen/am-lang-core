@@ -1,0 +1,31 @@
+namespace Tests {
+    class SafeAnyTypeTestHolder(var T: Any) {}
+
+    class SafeAnyTypeTester<T> {
+        fun isInt(holder: SafeAnyTypeTestHolder?): Bool { return holder?.T is Int }
+        fun isString(holder: SafeAnyTypeTestHolder?): Bool { return holder?.T is String }
+        fun isObject(holder: SafeAnyTypeTestHolder?): Bool { return holder?.T is Object }
+    }
+
+    class SafeAnyTypeTestTests {
+        import Am.Lang
+        import Am.Tests
+
+        test testsTheBoxedValueOfASafeRead() {
+            var tester = new SafeAnyTypeTester<String?>()
+            var number = new SafeAnyTypeTestHolder(4 as Any)
+            var text = new SafeAnyTypeTestHolder("text" as Any)
+            var empty = new SafeAnyTypeTestHolder(null)
+            Assert.assertTrue(tester.isInt(number))
+            Assert.assertFalse(tester.isInt(text))
+            Assert.assertTrue(tester.isString(text))
+            Assert.assertFalse(tester.isString(number))
+            Assert.assertTrue(tester.isObject(text))
+            Assert.assertFalse(tester.isObject(number))
+            Assert.assertFalse(tester.isInt(empty))
+            Assert.assertFalse(tester.isInt(null))
+            Assert.assertFalse(tester.isString(null))
+            Assert.assertFalse(tester.isObject(null))
+        }
+    }
+}

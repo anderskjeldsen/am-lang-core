@@ -1,0 +1,30 @@
+namespace Tests {
+    class BareInitCallBase<T>(var payload: T) {
+        import Am.Lang
+
+        var result: Int = 0
+
+        init { result = helper() }
+
+        fun helper(): Int { return 3 }
+    }
+
+    class BareInitCallDerived : BareInitCallBase<String>("payload") {}
+
+    class BareInitCallTests {
+        import Am.Lang
+        import Am.Tests
+
+        static var callback: () => Int = () => 7
+
+        test bareMethodInInitAssignment() {
+            var item = new BareInitCallDerived()
+            Assert.assertEquals(3, item.result)
+            Assert.assertEquals("payload", item.payload)
+        }
+
+        test bareStaticCallback() {
+            Assert.assertEquals(7, callback())
+        }
+    }
+}

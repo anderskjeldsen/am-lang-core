@@ -1,6 +1,6 @@
 #include <libc/core.h>
 #include <Am/Lang/Float.h>
-#include <aros-x86-64/Am/Lang/Float.h>
+#include <aros/Am/Lang/Float.h>
 #include <Am/Lang/Any.h>
 #include <Am/Lang/String.h>
 #include <Am/Lang/Byte.h>

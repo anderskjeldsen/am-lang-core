@@ -170,7 +170,7 @@ namespace Am.IO
         static fun newMemoryStream(initialData: UByte[]): MemoryStream {
             var stream = new MemoryStream()
             var i = 0
-            while (i < initialData.length()) {
+            while ((i as UInt) < initialData.length()) {
                 stream.data.add(initialData[i])
                 i++
             }

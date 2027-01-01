@@ -17,6 +17,13 @@ namespace Tests {
             Assert.assertEquals(32, ' '.toInt())
         }
 
+        test numericCharacterEscapes() {
+            Assert.assertEquals(65, '\x41'.toInt())
+            Assert.assertEquals(233, '\u00e9'.toInt())
+            Assert.assertEquals(8364, '\U000020ac'.toInt())
+            Assert.assertEquals(233, 'é'.toInt())
+        }
+
         test escapeInComparison() {
             var s = "a\nb"
             var c = s.characterAt(1UI)

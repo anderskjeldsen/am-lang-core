@@ -1,0 +1,774 @@
+namespace Tests {
+
+    enum NnaCol {
+        red = 1
+        blue = 2
+    }
+
+    interface NnaShape {
+        fun name(): String
+    }
+
+    class NnaFoo : NnaShape {
+        import Am.Lang
+        var n: Int = 7
+        var oi: Int? = null
+        var oc: NnaCol? = null
+        var next: NnaFoo? = null
+        static var shared: NnaFoo? = null
+        fun name(): String { return "foo" }
+        fun getOi(): Int? { return this.oi }
+        fun getNext(): NnaFoo? { return this.next }
+        fun bareAny(): Any { return oi!! }
+        fun bareEq(): Bool { return oi!! == 5 }
+        fun thisAny(): Any { return this.oi!! }
+        fun thisEq(): Bool { return this.oc!! == NnaCol.blue }
+    }
+
+    class NnaHolder {
+        import Am.Lang
+        var any: Any = null
+    }
+
+    // Stores through an asserted member, written in the class that owns it.
+    class NnaMem {
+        import Am.Lang
+        var next: NnaFoo? = null
+        fun bareGroup() { (next!!).n = 9 }
+        fun bareAssertedGroup() { ((next)!!).n = 9 }
+        fun bareGroupObject() { (next!!).next = new NnaFoo() }
+        fun bareGroupNullable() { (next!!).oi = 3 }
+        fun thisGroup() { (this.next)!!.n = 9 }
+        fun thisGroupInner() { (this.next!!).n = 9 }
+        fun thisAssertedGroup() { ((this.next)!!).n = 9 }
+    }
+
+    class NnaFnGen {
+        import Am.Lang
+        fun idOf<U>(x: U): U { return x }
+        fun own(s: String?): String { return this.idOf<String?>(s)!! }
+    }
+
+    class NnaClassGen<T> {
+        import Am.Lang
+        fun pick<U>(a: T, b: U): U { return b }
+    }
+
+    class NnaGen<T> {
+        import Am.Lang
+        var v: Any = null
+        var opt: T? = null
+        var w: T
+        fun getOpt(): T? { return this.opt }
+        fun callRet(): T { return this.getOpt()!! }
+        fun callVar(): T {
+            var y = this.getOpt()!!
+            return y
+        }
+        fun callStore(): T {
+            this.w = this.getOpt()!!
+            return this.w
+        }
+        fun groupLocal(): T {
+            var y: T? = this.opt
+            return (y)!!
+        }
+        fun groupParam(x: T?): T { return (x)!! }
+        fun doubleGroupCast(): T { return ((this.v as T?))!! }
+    }
+
+    // The conversions to Any, apart: v1 does not convert an interface value
+    // to Any, so this one is not instantiated with NnaShape.
+    class NnaGenAny<T> {
+        import Am.Lang
+        var opt: T? = null
+        fun getOpt(): T? { return this.opt }
+        fun callAny(): Any { return this.getOpt()!! }
+        fun paramAny(x: T?): Any { return x!! }
+        fun fieldAny(): Any { return this.opt!! }
+        fun paramEq(x: T?, d: T): Bool { return x!! == d }
+        fun callEq(d: T): Bool { return this.getOpt()!! == d }
+    }
+
+    // #1639: `x!!` must throw NullAssertionError at the `!!`, whatever the
+    // operand's representation (a nullable primitive or enum box, an object
+    // pointer, an Any, an interface value, a type-parameter value) and whatever
+    // consumes the result. V2 let null through silently when the result was
+    // compared (`x!! == 5` was false), converted to Any (`var y: Any = x!!`
+    // left y null) or came from a call declared `T?` in a generic class
+    // (`return this.getOpt()!!` returned null; a segfault later for an
+    // interface), threw a different error for `(y)!!`, and did not compile
+    // `((this.v as T?))!!` for a nullable primitive type argument.
+    class NonNullAssertionNullTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+
+        static fun takeAny(a: Any): Bool { return a != null }
+
+        static fun retAny(x: Int?): Any { return x!! }
+
+        static fun retAnyCol(c: NnaCol?): Any { return c!! }
+
+        static fun retAnyObj(f: NnaFoo?): Any { return f!! }
+
+        // True when `f` threw NullAssertionError; false when it threw nothing
+        // (the `!!` let null through) or anything else. No Assert.fail inside
+        // the try: its own message would be caught by the same catch.
+        static fun asserts(f: () => Bool): Bool {
+            var threw = false
+            try {
+                f()
+            } catch (e: Exception) {
+                threw = e.message.startsWith("NullAssertionError: ")
+            }
+            return threw
+        }
+
+        static fun eqInt(v: Int?): Bool {
+            var x: Int? = v
+            return x!! == 5
+        }
+
+        static fun neInt(v: Int?): Bool {
+            var x: Int? = v
+            return x!! != 5
+        }
+
+        static fun eqIntRev(v: Int?): Bool {
+            var x: Int? = v
+            return 5 == x!!
+        }
+
+        static fun ltInt(v: Int?): Bool {
+            var x: Int? = v
+            return x!! < 9
+        }
+
+        static fun eqCol(v: NnaCol?): Bool {
+            var c: NnaCol? = v
+            return c!! == NnaCol.blue
+        }
+
+        static fun neCol(v: NnaCol?): Bool {
+            var c: NnaCol? = v
+            return c!! != NnaCol.red
+        }
+
+        static fun eqBool(v: Bool?): Bool {
+            var b: Bool? = v
+            return b!! == true
+        }
+
+        static fun eqLong(v: Long?): Bool {
+            var l: Long? = v
+            return l!! == 5L
+        }
+
+        static fun eqParam(x: Int?): Bool {
+            return x!! == 5
+        }
+
+        static fun ifEq(v: Int?): Bool {
+            var x: Int? = v
+            if (x!! == 5) { return true }
+            return false
+        }
+
+        static fun anyVar(v: Int?): Bool {
+            var x: Int? = v
+            var y: Any = x!!
+            return y != null
+        }
+
+        static fun anyVarCol(v: NnaCol?): Bool {
+            var c: NnaCol? = v
+            var y: Any = c!!
+            return y != null
+        }
+
+        static fun anyVarObj(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            var y: Any = f!!
+            return y != null
+        }
+
+        static fun anyAssign(v: Int?): Bool {
+            var x: Int? = v
+            var y: Any = 1
+            y = x!!
+            return y != null
+        }
+
+        static fun anyArg(v: Int?): Bool {
+            var x: Int? = v
+            return NonNullAssertionNullTests.takeAny(x!!)
+        }
+
+        static fun anyArgCol(v: NnaCol?): Bool {
+            var c: NnaCol? = v
+            return NonNullAssertionNullTests.takeAny(c!!)
+        }
+
+        static fun anyField(v: Int?): Bool {
+            var x: Int? = v
+            var h = new NnaHolder()
+            h.any = x!!
+            return h.any != null
+        }
+
+        static fun anyElement(v: Int?): Bool {
+            var x: Int? = v
+            var arr: Any[] = new Any[1]
+            arr[0] = x!!
+            return arr[0] != null
+        }
+
+        static fun anyReturn(v: Int?): Bool {
+            return NonNullAssertionNullTests.retAny(v) != null
+        }
+
+        static fun anyReturnCol(v: NnaCol?): Bool {
+            return NonNullAssertionNullTests.retAnyCol(v) != null
+        }
+
+        static fun anyReturnObj(v: NnaFoo?): Bool {
+            return NonNullAssertionNullTests.retAnyObj(v) != null
+        }
+
+        static fun anyCall(foo: NnaFoo): Bool {
+            var y: Any = foo.getOi()!!
+            return y != null
+        }
+
+        static fun anyCallObj(foo: NnaFoo): Bool {
+            var y: Any = foo.getNext()!!
+            return y != null
+        }
+
+        static fun eqCall(foo: NnaFoo): Bool {
+            return foo.getOi()!! == 5
+        }
+
+        static fun grpEq(v: Int?): Bool {
+            var x: Int? = v
+            return (x)!! == 5
+        }
+
+        static fun grp2Add(v: Int?): Bool {
+            var x: Int? = v
+            return ((x))!! + 1 == 6
+        }
+
+        static fun grpStr(v: String?): Bool {
+            var s: String? = v
+            return (s)!!.length() == 2
+        }
+
+        test comparisonOfAnAssertedNullThrows() {
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqInt(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.neInt(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqIntRev(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.ltInt(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqCol(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.neCol(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqBool(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqLong(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqParam(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.ifEq(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.eqInt(5))
+            Assert.assertTrue(NonNullAssertionNullTests.eqIntRev(5))
+            Assert.assertTrue(NonNullAssertionNullTests.ltInt(5))
+            Assert.assertTrue(NonNullAssertionNullTests.eqCol(NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.neCol(NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.eqBool(true))
+            Assert.assertTrue(NonNullAssertionNullTests.eqLong(5L))
+            Assert.assertTrue(NonNullAssertionNullTests.eqParam(5))
+            Assert.assertTrue(NonNullAssertionNullTests.ifEq(5))
+            Assert.assertFalse(NonNullAssertionNullTests.neInt(5))
+            Assert.assertFalse(NonNullAssertionNullTests.eqInt(6))
+        }
+
+        test conversionOfAnAssertedNullToAnyThrows() {
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyVar(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyVarCol(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyVarObj(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyAssign(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyArg(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyArgCol(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyField(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyElement(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyReturn(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyReturnCol(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyReturnObj(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.anyVar(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyVarCol(NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.anyVarObj(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.anyAssign(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyArg(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyArgCol(NnaCol.red))
+            Assert.assertTrue(NonNullAssertionNullTests.anyField(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyElement(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyReturn(5))
+            Assert.assertTrue(NonNullAssertionNullTests.anyReturnCol(NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.anyReturnObj(new NnaFoo()))
+            Assert.assertEquals(5, NonNullAssertionNullTests.retAny(5) as Int)
+        }
+
+        test assertedMembersAndCallResultsThrow() {
+            var foo = new NnaFoo()
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => foo.bareAny() != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => foo.bareEq()))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => foo.thisAny() != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => foo.thisEq()))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyCall(foo)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.anyCallObj(foo)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.eqCall(foo)))
+            foo.oi = 5
+            foo.oc = NnaCol.blue
+            foo.next = new NnaFoo()
+            Assert.assertEquals(5, foo.bareAny() as Int)
+            Assert.assertTrue(foo.bareEq())
+            Assert.assertEquals(5, foo.thisAny() as Int)
+            Assert.assertTrue(foo.thisEq())
+            Assert.assertTrue(NonNullAssertionNullTests.anyCall(foo))
+            Assert.assertTrue(NonNullAssertionNullTests.anyCallObj(foo))
+            Assert.assertTrue(NonNullAssertionNullTests.eqCall(foo))
+        }
+
+        test assertedCallResultOfATypeParameterThrows() {
+            var gs = new NnaGen<String>()
+            var gf = new NnaGen<NnaFoo>()
+            var gh = new NnaGen<NnaShape>()
+            var gi = new NnaGen<Int>()
+            var as2 = new NnaGenAny<String>()
+            var ai2 = new NnaGenAny<Int>()
+            var an2 = new NnaGenAny<Int?>()
+            var ac2 = new NnaGenAny<NnaCol?>()
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => as2.paramEq(null, "hi")))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => ai2.paramEq(null, 5)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => an2.paramEq(null, 5)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => ac2.paramEq(null, NnaCol.blue)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => as2.callEq("hi")))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => an2.callEq(5)))
+            Assert.assertTrue(as2.paramEq("hi", "hi"))
+            Assert.assertTrue(ai2.paramEq(5, 5))
+            Assert.assertTrue(an2.paramEq(5, 5))
+            Assert.assertTrue(ac2.paramEq(NnaCol.blue, NnaCol.blue))
+            Assert.assertFalse(an2.paramEq(0, 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gs.callRet() == "hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gs.callVar() == "hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gs.callStore() == "hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => as2.callAny() != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gf.callRet().n == 7))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gh.callRet().name() == "foo"))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gi.callRet() == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => ai2.callAny() != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => ai2.paramAny(null) != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => ai2.fieldAny() != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => as2.paramAny(null) != null))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => as2.fieldAny() != null))
+            gs.opt = "hi"
+            as2.opt = "hi"
+            ai2.opt = 5
+            an2.opt = 0
+            Assert.assertTrue(as2.callEq("hi"))
+            Assert.assertFalse(an2.callEq(5))
+            Assert.assertTrue(an2.callEq(0))
+            gf.opt = new NnaFoo()
+            gh.opt = new NnaFoo()
+            gi.opt = 5
+            Assert.assertEquals("hi", gs.callRet())
+            Assert.assertEquals("hi", gs.callVar())
+            Assert.assertEquals("hi", gs.callStore())
+            Assert.assertEquals("hi", as2.callAny() as String)
+            Assert.assertEquals(7, gf.callRet().n)
+            Assert.assertEquals("foo", gh.callRet().name())
+            Assert.assertEquals(5, gi.callRet())
+            Assert.assertEquals(5, ai2.callAny() as Int)
+            Assert.assertEquals(5, ai2.paramAny(5) as Int)
+            Assert.assertEquals(5, ai2.fieldAny() as Int)
+        }
+
+        static fun stmtCall(foo: NnaFoo): Bool {
+            foo.getOi()!!
+            foo.getNext()!!
+            return true
+        }
+
+        static fun elementEq(v: Int?): Bool {
+            var arr: Int?[] = [v, 1]
+            return arr[0]!! == 5
+        }
+
+        test assertedCallStatementAndArrayElementThrow() {
+            var foo = new NnaFoo()
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.stmtCall(foo)))
+            foo.oi = 0
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.stmtCall(foo)))
+            foo.next = new NnaFoo()
+            Assert.assertTrue(NonNullAssertionNullTests.stmtCall(foo))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.elementEq(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.elementEq(5))
+            Assert.assertFalse(NonNullAssertionNullTests.elementEq(0))
+        }
+
+        test assertedGroupIsTheAssertedOperand() {
+            var gi = new NnaGen<Int>()
+            var gc = new NnaGen<NnaCol>()
+            var gl = new NnaGen<Long>()
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.grpEq(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.grp2Add(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.grpStr(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gi.groupLocal() == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gi.groupParam(null) == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gc.groupLocal() == NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gc.groupParam(null) == NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gl.groupParam(null) == 5L))
+            Assert.assertTrue(NonNullAssertionNullTests.grpEq(5))
+            Assert.assertTrue(NonNullAssertionNullTests.grp2Add(5))
+            Assert.assertTrue(NonNullAssertionNullTests.grpStr("hi"))
+            gi.opt = 5
+            gc.opt = NnaCol.blue
+            Assert.assertEquals(5, gi.groupLocal())
+            Assert.assertEquals(5, gi.groupParam(5))
+            Assert.assertTrue(gc.groupLocal() == NnaCol.blue)
+            Assert.assertTrue(gc.groupParam(NnaCol.blue) == NnaCol.blue)
+            Assert.assertTrue(gl.groupParam(5L) == 5L)
+        }
+
+        test assertedGroupOfANullablePrimitiveTypeArgument() {
+            var gni = new NnaGen<Int?>()
+            var gnl = new NnaGen<Long?>()
+            var gnb = new NnaGen<Bool?>()
+            var gnd = new NnaGen<Double?>()
+            var gnc = new NnaGen<NnaCol?>()
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gni.doubleGroupCast() == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnl.doubleGroupCast() == 5L))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnb.doubleGroupCast() == true))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnd.doubleGroupCast() == 2.5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnc.doubleGroupCast() == NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gni.groupLocal() == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gni.groupParam(null) == 5))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnc.groupLocal() == NnaCol.blue))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => gnc.groupParam(null) == NnaCol.blue))
+            gni.v = 5
+            gnl.v = 5L
+            gnb.v = true
+            gnd.v = 2.5
+            gnc.v = NnaCol.blue
+            Assert.assertTrue(gni.doubleGroupCast() == 5)
+            Assert.assertTrue(gnl.doubleGroupCast() == 5L)
+            Assert.assertTrue(gnb.doubleGroupCast() == true)
+            Assert.assertTrue(gnd.doubleGroupCast() == 2.5)
+            Assert.assertTrue(gnc.doubleGroupCast() == NnaCol.blue)
+            gni.opt = 5
+            gnc.opt = NnaCol.blue
+            Assert.assertTrue(gni.groupLocal() == 5)
+            Assert.assertTrue(gni.groupParam(5) == 5)
+            Assert.assertTrue(gnc.groupLocal() == NnaCol.blue)
+            Assert.assertTrue(gnc.groupParam(NnaCol.blue) == NnaCol.blue)
+        }
+
+        // #1639 review 1: a store THROUGH an asserted value. The target's
+        // `!!` is checked before the write: `(f!!).n = 9` on a null `f` wrote
+        // through the null (a segfault), `(this.next)!!.n = 9` and
+        // `NnaFoo.shared!!.n = 9` threw "Null reference: ...".
+        static fun storeGroup(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            (f!!).n = 9
+            return f!!.n == 9
+        }
+
+        static fun storeAssertedGroup(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            ((f)!!).n = 9
+            return f!!.n == 9
+        }
+
+        static fun storeTripleGroup(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            (((f))!!).n = 9
+            return f!!.n == 9
+        }
+
+        static fun storeGroupObject(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            ((f)!!).next = new NnaFoo()
+            return f!!.next!!.n == 7
+        }
+
+        static fun storeGroupNullable(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            ((f)!!).oi = 0
+            return f!!.oi!! == 0
+        }
+
+        static fun storeGroupInnerNullable(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            (f!!).oi = 4
+            return f!!.oi!! == 4
+        }
+
+        static fun storeGroupInLambda(v: NnaFoo?): Bool {
+            var f: NnaFoo? = v
+            var fn: () => void = () => { ((f)!!).n = 9 }
+            fn()
+            return f!!.n == 9
+        }
+
+        static fun storeGroupMember(v: NnaFoo?): Bool {
+            var h = new NnaFoo()
+            h.next = v
+            (h.next)!!.n = 9
+            return h.next!!.n == 9
+        }
+
+        static fun storeStatic(v: NnaFoo?): Bool {
+            NnaFoo.shared = v
+            NnaFoo.shared!!.n = 9
+            return NnaFoo.shared!!.n == 9
+        }
+
+        static fun storeStaticGroup(v: NnaFoo?): Bool {
+            NnaFoo.shared = v
+            (NnaFoo.shared)!!.n = 9
+            return NnaFoo.shared!!.n == 9
+        }
+
+        static fun storeStaticObject(v: NnaFoo?): Bool {
+            NnaFoo.shared = v
+            NnaFoo.shared!!.next = new NnaFoo()
+            return NnaFoo.shared!!.next!!.n == 7
+        }
+
+        static fun memStore(m: NnaMem, which: Int): Bool {
+            if (which == 1) { m.bareGroup() }
+            if (which == 2) { m.bareAssertedGroup() }
+            if (which == 3) { m.bareGroupObject() }
+            if (which == 4) { m.bareGroupNullable() }
+            if (which == 5) { m.thisGroup() }
+            if (which == 6) { m.thisGroupInner() }
+            if (which == 7) { m.thisAssertedGroup() }
+            return true
+        }
+
+        test storeThroughAnAssertedNullThrows() {
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroup(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeAssertedGroup(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeTripleGroup(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroupObject(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroupNullable(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroupInnerNullable(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroupInLambda(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeGroupMember(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeStatic(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeStaticGroup(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.storeStaticObject(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroup(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeAssertedGroup(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeTripleGroup(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroupObject(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroupNullable(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroupInnerNullable(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroupInLambda(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeGroupMember(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeStatic(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeStaticGroup(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.storeStaticObject(new NnaFoo()))
+            NnaFoo.shared = null
+        }
+
+        test storeThroughAnAssertedNullMemberThrows() {
+            var m = new NnaMem()
+            for (which = 1 to 7) {
+                var w = which
+                Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.memStore(m, w)))
+            }
+            m.next = new NnaFoo()
+            m.bareGroup()
+            Assert.assertEquals(9, m.next!!.n)
+            m.next!!.n = 1
+            m.bareAssertedGroup()
+            Assert.assertEquals(9, m.next!!.n)
+            m.bareGroupObject()
+            Assert.assertEquals(7, m.next!!.next!!.n)
+            m.bareGroupNullable()
+            Assert.assertEquals(3, m.next!!.oi!!)
+            m.next!!.n = 1
+            m.thisGroup()
+            Assert.assertEquals(9, m.next!!.n)
+            m.next!!.n = 1
+            m.thisGroupInner()
+            Assert.assertEquals(9, m.next!!.n)
+            m.next!!.n = 1
+            m.thisAssertedGroup()
+            Assert.assertEquals(9, m.next!!.n)
+        }
+
+        // #1639 review 1: `!!` on a call whose OWN type parameter is bound to
+        // a nullable object (`optN<String?>(ns)!!`, written or inferred). The
+        // result went on as null: printed, passed to a non-null parameter (a
+        // segfault in the callee), or dropped as a statement.
+        static fun optN<T>(x: T): T { return x }
+
+        static fun second<A, B>(a: A, b: B): B { return b }
+
+        static fun takeStr(s: String): Int { return s.length() }
+
+        static fun takeFoo(f: NnaFoo): Int { return f.n }
+
+        static fun takeShape(f: NnaShape): String { return f.name() }
+
+        static fun fnAny(v: String?): Bool {
+            var ns: String? = v
+            return NonNullAssertionNullTests.takeAny(NonNullAssertionNullTests.optN<String?>(ns)!!)
+        }
+
+        static fun fnAnyInferred(v: String?): Bool {
+            var ns: String? = v
+            return NonNullAssertionNullTests.takeAny(NonNullAssertionNullTests.optN(ns)!!)
+        }
+
+        static fun fnAnyUnqualified(v: String?): Bool {
+            var ns: String? = v
+            return takeAny(optN<String?>(ns)!!)
+        }
+
+        static fun fnArg(v: String?): Bool {
+            var ns: String? = v
+            return NonNullAssertionNullTests.takeStr(NonNullAssertionNullTests.optN<String?>(ns)!!) == 2
+        }
+
+        static fun fnArgInferred(v: String?): Bool {
+            var ns: String? = v
+            return NonNullAssertionNullTests.takeStr(NonNullAssertionNullTests.optN(ns)!!) == 2
+        }
+
+        static fun fnTemplate(v: String?): Bool {
+            var ns: String? = v
+            return "v=${NonNullAssertionNullTests.optN<String?>(ns)!!}" == "v=hi"
+        }
+
+        static fun fnStatement(v: String?): Bool {
+            var ns: String? = v
+            NonNullAssertionNullTests.optN<String?>(ns)!!
+            return true
+        }
+
+        static fun fnVar(v: String?): Bool {
+            var ns: String? = v
+            var y = NonNullAssertionNullTests.optN<String?>(ns)!!
+            return NonNullAssertionNullTests.takeAny(y)
+        }
+
+        static fun fnTypedVar(v: String?): Bool {
+            var ns: String? = v
+            var y: String = NonNullAssertionNullTests.optN<String?>(ns)!!
+            return y.length() == 2
+        }
+
+        static fun fnObjAny(v: NnaFoo?): Bool {
+            var nf: NnaFoo? = v
+            return NonNullAssertionNullTests.takeAny(NonNullAssertionNullTests.optN<NnaFoo?>(nf)!!)
+        }
+
+        static fun fnObjArg(v: NnaFoo?): Bool {
+            var nf: NnaFoo? = v
+            return NonNullAssertionNullTests.takeFoo(NonNullAssertionNullTests.optN<NnaFoo?>(nf)!!) == 7
+        }
+
+        static fun fnObjMember(v: NnaFoo?): Bool {
+            var nf: NnaFoo? = v
+            return NonNullAssertionNullTests.optN<NnaFoo?>(nf)!!.n == 7
+        }
+
+        static fun fnShapeArg(v: NnaShape?): Bool {
+            var nsh: NnaShape? = v
+            return NonNullAssertionNullTests.takeShape(NonNullAssertionNullTests.optN<NnaShape?>(nsh)!!) == "foo"
+        }
+
+        static fun fnSecond(v: String?): Bool {
+            var ns: String? = v
+            return NonNullAssertionNullTests.takeStr(NonNullAssertionNullTests.second<Int, String?>(1, ns)!!) == 2
+        }
+
+        static fun fnMethod(v: String?): Bool {
+            var ns: String? = v
+            var h = new NnaFnGen()
+            return NonNullAssertionNullTests.takeStr(h.idOf<String?>(ns)!!) == 2
+        }
+
+        static fun fnMethodInferred(v: String?): Bool {
+            var ns: String? = v
+            var h = new NnaFnGen()
+            return NonNullAssertionNullTests.takeStr(h.idOf(ns)!!) == 2
+        }
+
+        static fun fnMethodStatement(v: String?): Bool {
+            var ns: String? = v
+            var h = new NnaFnGen()
+            h.idOf<String?>(ns)!!
+            return true
+        }
+
+        static fun fnMethodOwn(v: String?): Bool {
+            var h = new NnaFnGen()
+            return h.own(v).length() == 2
+        }
+
+        static fun fnMethodOfGenericClass(v: String?): Bool {
+            var ns: String? = v
+            var g = new NnaClassGen<Int>()
+            return NonNullAssertionNullTests.takeStr(g.pick<String?>(1, ns)!!) == 2
+        }
+
+        static fun fnPrimitive(v: Int?): Bool {
+            var ni: Int? = v
+            return NonNullAssertionNullTests.optN<Int?>(ni)!! + 1 == 1
+        }
+
+        test assertedCallResultOfAFunctionTypeParameterThrows() {
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnAny(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnAnyInferred(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnAnyUnqualified(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnArg(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnArgInferred(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnTemplate(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnStatement(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnVar(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnTypedVar(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnObjAny(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnObjArg(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnObjMember(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnShapeArg(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnSecond(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnMethod(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnMethodInferred(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnMethodStatement(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnMethodOwn(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnMethodOfGenericClass(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.asserts(() => NonNullAssertionNullTests.fnPrimitive(null)))
+            Assert.assertTrue(NonNullAssertionNullTests.fnAny("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnAnyInferred("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnAnyUnqualified("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnArg("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnArgInferred("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnTemplate("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnStatement("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnVar("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnTypedVar("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnObjAny(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.fnObjArg(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.fnObjMember(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.fnShapeArg(new NnaFoo()))
+            Assert.assertTrue(NonNullAssertionNullTests.fnSecond("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnMethod("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnMethodInferred("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnMethodStatement("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnMethodOwn("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnMethodOfGenericClass("hi"))
+            Assert.assertTrue(NonNullAssertionNullTests.fnPrimitive(0))
+        }
+    }
+}

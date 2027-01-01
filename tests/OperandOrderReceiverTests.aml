@@ -1,0 +1,114 @@
+namespace Tests {
+    class OrderedReceiverObject(var value: Int) {
+        var padding: Int = 0
+        fun get(k: Int): Int { return this.value * 1000 + k }
+    }
+
+    struct OrderedReceiverPoint {
+        var x: Int
+        var y: Int
+        fun sum(k: Int): Int { return this.x * 100 + this.y + k }
+    }
+
+    class OrderedReceiverProbe {
+        import Am.Async
+
+        var obj: OrderedReceiverObject = new OrderedReceiverObject(7)
+        var optional: OrderedReceiverObject? = new OrderedReceiverObject(9)
+        var point: OrderedReceiverPoint
+        var points: OrderedReceiverPoint[] = new OrderedReceiverPoint[1]
+        var pending: Continuation? = null
+        var result: Int = 0
+
+        fun swapO(): Int {
+            this.obj = new OrderedReceiverObject(8)
+            this.churn()
+            return 3
+        }
+
+        fun swapNo(): Int {
+            this.optional = new OrderedReceiverObject(90)
+            this.churn()
+            return 3
+        }
+
+        fun churn() {
+            var junk = [new OrderedReceiverObject(-1), new OrderedReceiverObject(-2), new OrderedReceiverObject(-3)]
+        }
+
+        fun ordinary(): Int { return this.obj.get(this.swapO()) }
+        fun safe(): Int { return this.optional?.get(this.swapNo()) ?? -1 }
+
+        fun mutate(): Int {
+            this.point.x = 77
+            this.points[0].x = 66
+            return 10
+        }
+
+        fun structCall(): Int {
+            this.point.x = 3
+            this.point.y = 4
+            return this.point.sum(this.mutate())
+        }
+
+        fun arrayMemberUpdate(): Int {
+            this.points[0].x = 1
+            this.points[0].x += this.mutate()
+            return this.points[0].x
+        }
+
+        suspend fun pause(): Int {
+            suspend (continuation) {
+                this.pending = continuation
+            }
+            return this.mutate()
+        }
+
+        suspend fun structCallAfterPause() {
+            this.point.x = 3
+            this.point.y = 4
+            this.result = this.point.sum(this.pause())
+        }
+    }
+
+    class OperandOrderReceiverTests {
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun replacedReceivers() {
+            var probe = new OrderedReceiverProbe()
+            Assert.assertEquals(7003, probe.ordinary())
+            Assert.assertEquals(9003, probe.safe())
+            probe.optional = null
+            Assert.assertEquals(-1, probe.safe())
+            Assert.assertTrue(probe.optional == null)
+        }
+
+        test retainsReceiversReplacedByArguments() {
+            OperandOrderReceiverTests.replacedReceivers()
+            var before = Arc.getAllocationCount()
+            var i = 0
+            while (i < 20) {
+                OperandOrderReceiverTests.replacedReceivers()
+                i++
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test snapshotsStructMethodReceiver() {
+            var probe = new OrderedReceiverProbe()
+            Assert.assertEquals(314, probe.structCall())
+            Assert.assertEquals(76, probe.arrayMemberUpdate())
+        }
+
+        test restoresStructMethodReceiverAfterSuspension() {
+            var probe = new OrderedReceiverProbe()
+            probe.structCallAfterPause()
+            var pending = probe.pending
+            Assert.assertTrue(pending != null)
+            probe.pending = null
+            pending!!.resume()
+            Assert.assertEquals(314, probe.result)
+        }
+    }
+}

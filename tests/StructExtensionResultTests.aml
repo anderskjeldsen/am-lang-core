@@ -1,0 +1,21 @@
+namespace Tests {
+    struct ExtensionPoint { var x: Int }
+
+    class StructExtensionResultTests {
+        import Am.Tests
+
+        ext fun extensionIdentity<T>(value: T): T { return value }
+
+        test returnsStructFromSpecializedExtension() {
+            var zero: ExtensionPoint = { x: 0 }
+            var other: ExtensionPoint = { x: 23 }
+            var missing: ExtensionPoint? = null
+            Assert.assertEquals(0, zero.extensionIdentity().x)
+            var copy = other.extensionIdentity()
+            other.x = 42
+            Assert.assertEquals(23, copy.x)
+            var fallback = missing ?? zero.extensionIdentity()
+            Assert.assertEquals(0, fallback.x)
+        }
+    }
+}

@@ -51,7 +51,7 @@
 
 #include <libc/core.h>
 #include <Am/Lang/RunningProcess.h>
-#include <aros-arm64/Am/Lang/RunningProcess.h>
+#include <aros/Am/Lang/RunningProcess.h>
 #include <Am/Lang/ClassRef.h>
 #include <Am/Lang/String.h>
 #include <Am/Lang/Object.h>
@@ -59,6 +59,7 @@
 #include <Am/Lang/UByte.h>
 #include <Am/Lang/Array.h>
 #include <libc/core_inline_functions.h>
+#include <libc/am_os_path.h>
 
 #include <exec/types.h>
 #include <exec/memory.h>
@@ -66,9 +67,12 @@
 #include <dos/dos.h>
 #include <dos/dosextens.h>
 #include <dos/dostags.h>
+#include <exec/io.h>
+#include <devices/conunit.h>
 #include <proto/exec.h>
 #include <proto/dos.h>
 #include <utility/tagitem.h>
+#include <aros/aros.h>   // __build_spawn_path
 
 #include <string.h>
 
@@ -237,6 +241,13 @@ struct rp_state {
     volatile LONG reported_rows;
     volatile LONG reported_cols;
 
+    // What ACTION_DISK_INFO hands out as a console's id_InUse. crt.library's
+    // ioctl(TIOCGWINSZ) follows id_InUse -> io_Unit -> ConUnit and reads
+    // cu_XMax/cu_YMax (plus cu_Window, which it NULL-checks) without
+    // checking id_InUse itself, so a console must give it a real pair.
+    struct IOStdReq tty_req;
+    struct ConUnit tty_unit;
+
     // Single-linked-list pointer threading every live handler
     // state into `g_handler_list_head`. Used by the runOnExit
     // hook (shutdownAllNative) to find every still-running
@@ -360,7 +371,12 @@ struct _running_process_data {
     BOOL  child_owns_seg;   // TRUE when NP_FreeSeglist=TRUE → child unloads
     BPTR  old_cwd_lock;
     BOOL  has_old_cwd;
+    LONG  pending_stack;    // setStackSize(); 0 = RP_DEFAULT_CHILD_STACK
 };
+
+// AmLang programs (amlc above all) recurse deeply; 32 KB was not enough.
+#define RP_DEFAULT_CHILD_STACK 262144
+#define RP_MIN_CHILD_STACK      8192
 
 // =================================================================
 // State refcount + cleanup
@@ -737,7 +753,16 @@ static void rp_handler_entry(void) {
                     // an unmounted error. Block counts stay zero;
                     // they're meaningless for a console stream and
                     // no AmigaOS code we care about reads them.
-                    struct InfoData * id = (struct InfoData *) BADDR(pkt->dp_Arg2);
+                    //
+                    // AROS: the InfoData is in dp_Arg1 (dp_Arg2 is
+                    // ACTION_INFO's layout and is 0 here). Reading Arg2
+                    // left the caller's buffer untouched, and ABIv11
+                    // crt.library's ioctl(TIOCGWINSZ) - which gcc calls
+                    // on stderr - then followed whatever id_InUse held
+                    // and crashed. It allocates the buffer without
+                    // MEMF_CLEAR and ignores id_DiskType, so id_InUse
+                    // must point at a console request (see tty_req).
+                    struct InfoData * id = (struct InfoData *) BADDR(pkt->dp_Arg1);
                     if (id != NULL) {
                         UBYTE * z = (UBYTE *) id;
                         ULONG i;
@@ -750,6 +775,18 @@ static void rp_handler_entry(void) {
                         // would corrupt a binary git stream).
                         id->id_DiskType = st->binary ? ID_DOS_DISK : 0x434F4E00L;
                         id->id_DiskState = ID_VALIDATED;
+                        // ioctl reports cu_YMax+1 rows and cu_XMax+1
+                        // columns; no window, so no pixel size.
+                        LONG rows = st->reported_rows;
+                        LONG cols = st->reported_cols;
+                        if (rows < 1) rows = 24;
+                        if (cols < 1) cols = 80;
+                        memset(&st->tty_unit, 0, sizeof(st->tty_unit));
+                        memset(&st->tty_req, 0, sizeof(st->tty_req));
+                        st->tty_unit.cu_XMax = (WORD) (cols - 1);
+                        st->tty_unit.cu_YMax = (WORD) (rows - 1);
+                        st->tty_req.io_Unit = (struct Unit *) &st->tty_unit;
+                        id->id_InUse = (IPTR) &st->tty_req;
                     }
                     rp_pkt_reply(pkt, DOSTRUE, 0);
                     break;
@@ -1067,17 +1104,82 @@ struct rp_path_node {
 //
 // Returns 0 if all attempts failed; the caller logs IoErr() of the
 // LAST attempt for diagnostics.
-static BPTR rp_loadseg_with_path(const char * name) {
+// The full path rp_loadseg_with_path() resolved the command to. The child's
+// NP_HomeDir (its PROGDIR:) must name the drawer the BINARY lives in, and only
+// the resolver knows which candidate won. Ported from the morphos backend.
+static char g_resolved_cmd_path[260];
+
+static void rp_record_resolved(const char * p) {
+    int i = 0;
+    if (p == NULL) { g_resolved_cmd_path[0] = 0; return; }
+    while (p[i] != 0 && i < (int) sizeof(g_resolved_cmd_path) - 1) {
+        g_resolved_cmd_path[i] = p[i];
+        i++;
+    }
+    g_resolved_cmd_path[i] = 0;
+}
+
+// Lock the drawer holding the resolved binary -- the child's PROGDIR:.
+// Without NP_HomeDir an AROS child inherits OUR home dir, so `amlc` started
+// by the studio looked for PROGDIR:config.json and
+// PROGDIR:templates/package.yml in the studio's drawer, missed both, and
+// scaffolded with its built-in cross-compiling package.yml.
+static BPTR rp_lock_binary_dir(void) {
+    const char * p = g_resolved_cmd_path;
+    if (p[0] != 0) {
+        BPTR fl = Lock((CONST_STRPTR) p, ACCESS_READ);
+        if (fl != 0) {
+            BPTR dir = ParentDir(fl);
+            UnLock(fl);
+            if (dir != 0) return dir;
+        }
+    }
+    // Last resort: our own PROGDIR:. Never leave the child without one -- a
+    // PROGDIR: path then raises a modal "insert volume" requester.
+    struct Process * me = (struct Process *) FindTask(NULL);
+    if (me != NULL && me->pr_Task.tc_Node.ln_Type == NT_PROCESS && me->pr_HomeDir != 0) {
+        return DupLock(me->pr_HomeDir);
+    }
+    return 0;
+}
+
+static BPTR rp_loadseg_with_path(const char * raw_name) {
+    AM_OS_PATH(name, raw_name);
     if (name == NULL || name[0] == 0) return 0;
 
     // 1. Verbatim. Also catches the case where the caller already
     //    passed a fully-qualified name.
+    rp_record_resolved(name);
     BPTR seg = LoadSeg((CONST_STRPTR) name);
     if (seg != 0) return seg;
 
     // If there's already a path separator, don't walk PATH — the
     // caller meant exactly that path; failing was the answer.
-    if (rp_name_has_path(name)) return 0;
+    if (rp_name_has_path(raw_name)) return 0;
+
+    // 2a. The extension drawers (Process.setSpawnSearchPath). LoadSeg walks
+    //     no path at all, so try them first, same as amigaos/morphos.
+    {
+        BPTR sp = __build_spawn_path();
+        if (sp != 0) {
+            struct rp_path_node * spn = (struct rp_path_node *) BADDR(sp);
+            char sbuf[260];
+            while (spn != NULL) {
+                if (spn->path_Lock != 0
+                        && NameFromLock(spn->path_Lock, (STRPTR) sbuf, (LONG) sizeof(sbuf) - 1) != DOSFALSE
+                        && AddPart((STRPTR) sbuf, (CONST_STRPTR) name, (ULONG) sizeof(sbuf))) {
+                    seg = LoadSeg((CONST_STRPTR) sbuf);
+                    if (seg != 0) {
+                        rp_record_resolved(sbuf);
+                        __free_spawn_path(sp);
+                        return seg;
+                    }
+                }
+                spn = (struct rp_path_node *) BADDR(spn->path_Next);
+            }
+            __free_spawn_path(sp);
+        }
+    }
 
     // 2. Walk pr_CLI->cli_CommandDir.
     struct Process * self = (struct Process *) FindTask(NULL);
@@ -1107,7 +1209,7 @@ static BPTR rp_loadseg_with_path(const char * name) {
                     }
                     buf[len + n] = 0;
                     seg = LoadSeg((CONST_STRPTR) buf);
-                    if (seg != 0) return seg;
+                    if (seg != 0) { rp_record_resolved(buf); return seg; }
                 }
             }
             node = (struct rp_path_node *) BADDR(node->path_Next);
@@ -1125,6 +1227,7 @@ static BPTR rp_loadseg_with_path(const char * name) {
     }
     buf[2 + n] = 0;
     seg = LoadSeg((CONST_STRPTR) buf);
+    if (seg != 0) rp_record_resolved(buf);
     return seg;  // 0 on failure
 }
 
@@ -1176,10 +1279,29 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     // created but never executed. AROS has one native code type per build, so
     // NP_Entry is called directly and the tag has no AROS equivalent.
     Forbid();
+    //
+    // AROS: give the handler NOTHING its exit path would have to release
+    // with a DOS call. By default CreateNewProc dups the parent's current
+    // and home directory locks and opens NIL: for input/output/error, and
+    // the process-exit code then UnLock()s/Close()s them from THIS process.
+    // Those calls wait for their reply on pr_MsgPort -- the very port the
+    // handler serves -- so a client packet (a child's ACTION_END/WRITE, a
+    // late ACTION_DIE) landing there first made dos.library's dopacket()
+    // raise "unexpected DOS packet received" (#07000004) in AmLangTTY,
+    // e.g. right after a command failed to LoadSeg.
     st->handler_proc = CreateNewProcTags(
-        NP_Entry,     (IPTR) rp_handler_entry,
-        NP_Name,      (IPTR) RP_TTY_TASK_NAME,
-        NP_StackSize, 8192,
+        NP_Entry,       (IPTR) rp_handler_entry,
+        NP_Name,        (IPTR) RP_TTY_TASK_NAME,
+        NP_StackSize,   8192,
+        NP_CurrentDir,  (IPTR) BNULL,
+        NP_HomeDir,     (IPTR) BNULL,
+        NP_Input,       (IPTR) BNULL,
+        NP_Output,      (IPTR) BNULL,
+        NP_Error,       (IPTR) BNULL,
+        NP_CloseInput,  FALSE,
+        NP_CloseOutput, FALSE,
+        NP_CloseError,  FALSE,
+        NP_CopyVars,    FALSE,
         TAG_DONE);
     if (st->handler_proc != NULL) {
         st->handler_proc->pr_ExitData = (IPTR) st;   // AROS: IPTR - (LONG) truncates on LP64
@@ -1260,7 +1382,8 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         string_holder * wd_holder = (string_holder *) ((char *) workingDir + sizeof(aobject));
         const char * wd_str = wd_holder->string_value;
         if (wd_str != NULL && wd_str[0] != 0) {
-            BPTR new_lock = Lock((CONST_STRPTR) wd_str, ACCESS_READ);
+            AM_OS_PATH(os_dir, wd_str);
+            BPTR new_lock = Lock((CONST_STRPTR) os_dir, ACCESS_READ);
             if (new_lock != 0) {
                 d->old_cwd_lock = CurrentDir(new_lock);
                 d->has_old_cwd = TRUE;
@@ -1301,6 +1424,16 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
 
     // Spawn the child. NP_FreeSeglist=TRUE so the child unloads its
     // own seg on exit.
+    // PROGDIR: for the child = the binary's drawer (see rp_lock_binary_dir).
+    // Taken before Forbid: Lock/ParentDir talk to the filesystem.
+    BPTR child_home_lock = rp_lock_binary_dir();
+    // Command path for the child and everything IT spawns (amlc -> am-git,
+    // make): the extension drawers + our own path. Fresh per spawn; NP_Path
+    // hands ownership to the child. 0 = omit the tag, inherit as before.
+    BPTR sp_chain = __build_spawn_path();
+    LONG child_stack = (d->pending_stack > 0) ? d->pending_stack : RP_DEFAULT_CHILD_STACK;
+    if (child_stack < RP_MIN_CHILD_STACK) child_stack = RP_MIN_CHILD_STACK;
+    rp_log_event("[rp] child stack =", child_stack);
     Forbid();
     struct Process * child = CreateNewProcTags(
         NP_Seglist,     (IPTR) seg,
@@ -1312,7 +1445,9 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
         NP_ConsoleTask, (IPTR) st->handler_port,
         NP_Arguments,   (IPTR) g_arg_buf,
         NP_Name,        (IPTR) "amStudioChild",
-        NP_StackSize,   32768,
+        NP_StackSize,   (IPTR) child_stack,
+        (child_home_lock != 0 ? NP_HomeDir : TAG_IGNORE), (IPTR) child_home_lock,
+        (sp_chain != 0 ? NP_Path : TAG_IGNORE), (IPTR) sp_chain,
         // AROS: unlike MorphOS, NP_ExitCode is usable and gives us the real
         // return code. ACTION_END still flips child_exited first in the
         // normal case; see rp_child_exit.
@@ -1360,6 +1495,8 @@ function_result Am_Lang_RunningProcess_startNative_0(aobject * const this, aobje
     }
 
     if (child == NULL) {
+        if (child_home_lock != 0) UnLock(child_home_lock);
+        if (sp_chain != 0) __free_spawn_path(sp_chain);
         rp_log_event("[rp] CreateNewProc(child) failed", 0);
         UnLoadSeg(seg);
         d->child_seg = 0;
@@ -1458,7 +1595,7 @@ function_result Am_Lang_RunningProcess_writeInputBytes_0(aobject * const this, a
     running_process_data * d = rp_data(this);
     if (d != NULL && d->state != NULL && data != NULL && !d->state->child_exited) {
         array_holder * ah = (array_holder *) ((char *) data + sizeof(aobject));
-        if ((unsigned long long) offset + length <= ah->size) {
+        if (offset >= 0 && (unsigned long long) offset + length <= ah->size) {
             Forbid();
             wrote = (unsigned int) rp_push(&d->state->in,
                         (const UBYTE *) ((unsigned char *) ah->array_data + offset),
@@ -1573,11 +1710,14 @@ function_result Am_Lang_RunningProcess_exitCode_0(aobject * const this) {
 }
 
 function_result Am_Lang_RunningProcess_setStackSize_0(aobject * const this, int var_bytes) {
-    // Not yet honoured here — the spawn path on this platform still uses its
-    // built-in stack size. Accepted silently so callers can set it
-    // unconditionally; see the amigaos backend for the implemented version.
+    // Stack for the NEXT spawn (startNative reads it). <= 0 restores the default.
     function_result __result = { .has_return_value = false };
-    (void) this; (void) var_bytes;
+    running_process_data * d = rp_data(this);
+    if (d != NULL) {
+        LONG b = (LONG) var_bytes;
+        if (b > 0 && b < RP_MIN_CHILD_STACK) b = RP_MIN_CHILD_STACK;
+        d->pending_stack = (b > 0) ? b : 0;
+    }
     return __result;
 }
 

@@ -267,6 +267,91 @@ namespace Tests {
             Assert.assertEquals(0, instances(HsItem))
         }
 
+        test intMapKeepsZeroThroughGrowthAndSlotReuse() {
+            var map = new HashMap<Int, Int>()
+            for (i = 0 until 1200) {
+                map.set(i, i)
+            }
+            Assert.assertEquals(0, map.get(0))
+            Assert.assertTrue(map.remove(0))
+            Assert.assertTrue(map.remove(511))
+            Assert.assertFalse(map.containsKey(0))
+            map.set(0, 0)
+            var count = 0
+            each(map.keys(), key) {
+                Assert.assertFalse(key == 511)
+                Assert.assertEquals(key, map.get(key))
+                count++
+            }
+            Assert.assertEquals(1199, count)
+            map.clear()
+            Assert.assertTrue(map.isEmpty())
+            Assert.assertFalse(map.containsKey(0))
+            map.set(0, 0)
+            Assert.assertEquals(0, map.get(0))
+        }
+
+        private static fun putStringItem(map: HashMap<String, HsItem>, key: String, value: Int) {
+            map.set(key, new HsItem(value))
+        }
+
+        test stringMapRemovalReleasesTheValue() {
+            var before = instances(HsItem)
+            var map = new HashMap<String, HsItem>()
+            HashSetRemoveTests.putStringItem(map, "first", 1)
+            HashSetRemoveTests.putStringItem(map, "second", 2)
+            Assert.assertEquals(before + 2, instances(HsItem))
+            Assert.assertTrue(map.remove("first"))
+            Assert.assertEquals(before + 1, instances(HsItem))
+            Assert.assertTrue(map.containsKey("second"))
+            map.clear()
+            Assert.assertEquals(before, instances(HsItem))
+        }
+
+        test nullableReferenceMapKeepsLiveNullAcrossGrowth() {
+            var map = new HashMap<Int, String?>()
+            map.set(0, null)
+            for (i = 1 until 120) {
+                map.set(i, "present")
+            }
+            Assert.assertTrue(map.containsKey(0))
+            Assert.assertTrue(map.get(0) == null)
+            Assert.assertEquals("present", map.get(119))
+        }
+
+        test stringSetReturnsOnlyLiveValues() {
+            var set = new HashSet<String>()
+            set.add("first")
+            set.add("second")
+            Assert.assertTrue(set.remove("first"))
+            var values: String[] = set.toArray()
+            Assert.assertEquals(1UI, values.length())
+            Assert.assertEquals("second", values[0])
+            var visited = 0
+            each(set, value) {
+                Assert.assertEquals("second", value)
+                visited++
+            }
+            Assert.assertEquals(1, visited)
+        }
+
+        test nullableIntSetKeepsNullAndZeroDistinct() {
+            var set = new HashSet<Int?>()
+            set.add(null)
+            set.add(0)
+            Assert.assertEquals(2, set.getSize())
+            Assert.assertTrue(set.remove(null))
+            Assert.assertFalse(set.contains(null))
+            Assert.assertTrue(set.contains(0))
+            set.add(null)
+            Assert.assertTrue(set.remove(0))
+            Assert.assertTrue(set.contains(null))
+            Assert.assertFalse(set.contains(0))
+            var values = set.toArray()
+            Assert.assertEquals(1UI, values.length())
+            Assert.assertTrue(values[0] == null)
+        }
+
         test hundredThousandAddRemoveCycles() {
             var s = new HashSet<Int>()
             var m = new HashMap<Int, Int>()

@@ -1,0 +1,25 @@
+namespace Tests {
+    struct NullableStructArrayWritePoint { var x: Int }
+
+    class NullableStructArrayWriteTests {
+        import Am.Tests
+
+        static fun store(values: NullableStructArrayWritePoint?[], index: Int) {
+            values[index].x = 0
+        }
+
+        test indexedWriteChecksNullableStructReceiver() {
+            var point: NullableStructArrayWritePoint = { x: 1 }
+            var values: NullableStructArrayWritePoint?[] = [point, null]
+            NullableStructArrayWriteTests.store(values, 0)
+            Assert.assertEquals(0, values[0].x)
+            var message = ""
+            try {
+                NullableStructArrayWriteTests.store(values, 1)
+            } catch (err: Exception) {
+                message = err.message
+            }
+            Assert.assertEquals("NullAssertionError: value at line 8 is null during non-null conversion", message)
+        }
+    }
+}

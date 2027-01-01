@@ -1,0 +1,66 @@
+namespace Tests {
+    enum GenericStoreTone { low = 0 }
+    class GenericStoreBox<T>(var value: T) {
+        fun clear() { this.value = null }
+        fun clearBare() { value = null }
+        fun clearViaLambda() {
+            var clear: () => void = () => { this.value = null }
+            clear()
+        }
+        fun missing(): Bool { return this.value == null }
+    }
+
+    class GenericStoreValues<T> {
+        fun empty(): T { return default(T) }
+        fun clearArray(): Bool {
+            var values = new T[1]
+            values[0] = null
+            return values[0] == null
+        }
+    }
+
+    class GenericStorePair<A,B>(var a: A, var b: B) {}
+
+    class GenericNullableStoreTests {
+        import Am.Tests
+
+        static fun verify<T>(value: T) {
+            var box = new GenericStoreBox<T>(value)
+            box.clear()
+            Assert.assertTrue(box.missing())
+            box.value = value
+            box.clearBare()
+            Assert.assertTrue(box.missing())
+            box.value = value
+            box.clearViaLambda()
+            Assert.assertTrue(box.missing())
+            box.value = value
+            box.value = null
+            Assert.assertTrue(box.missing())
+        }
+
+        test writesPreservePrimitiveNullTags() {
+            GenericNullableStoreTests.verify<Int?>(1)
+            GenericNullableStoreTests.verify<Bool?>(true)
+            GenericNullableStoreTests.verify<Long?>((1).toLong())
+            GenericNullableStoreTests.verify<GenericStoreTone?>(GenericStoreTone.low)
+        }
+
+        test constructorsDefaultsReturnsAndArraysKeepNull() {
+            var box = new GenericStoreBox<Int?>(null)
+            var values = new GenericStoreValues<Int?>()
+            Assert.assertTrue(box.missing())
+            Assert.assertTrue(values.empty() == null)
+            Assert.assertTrue(values.clearArray())
+        }
+
+        test eachFieldUsesItsOwnTypeArgument() {
+            var pair = new GenericStorePair<Int?,Int?>(1, 2)
+            pair.a = null
+            Assert.assertTrue(pair.a == null)
+            Assert.assertFalse(pair.b == null)
+            pair.b = null
+            Assert.assertTrue(pair.b == null)
+        }
+    }
+}

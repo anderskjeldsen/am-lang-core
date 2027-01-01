@@ -1,0 +1,21 @@
+namespace Tests {
+    struct TemplateAssertionValue { var value: Int }
+
+    class TemplateNullAssertionLineTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun missingValue(p: TemplateAssertionValue): Long? { return null }
+
+        test templateAssertionUsesFragmentSourceLine() {
+            var p: TemplateAssertionValue = { value: 0 }
+            var message = ""
+            try {
+                "${p.missingValue()!!}".println()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.startsWith("NullAssertionError: value at line 14 "))
+        }
+    }
+}

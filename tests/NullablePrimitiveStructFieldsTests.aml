@@ -1,0 +1,26 @@
+namespace Tests {
+    struct NullablePrimitiveStructField { var n: Int? }
+
+    class NullablePrimitiveStructFieldsTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullableFieldDistinguishesNullAndZero() {
+            var missing: NullablePrimitiveStructField = { n: null }
+            var otherMissing: NullablePrimitiveStructField = { n: null }
+            var zero: NullablePrimitiveStructField = { n: 0 }
+            var otherZero: NullablePrimitiveStructField = { n: 0 }
+            Assert.assertTrue(missing == otherMissing)
+            Assert.assertTrue(zero == otherZero)
+            Assert.assertTrue(missing != zero)
+            Assert.assertTrue(missing.n == null)
+            Assert.assertTrue(zero.n != null)
+            Assert.assertTrue(missing.n != zero.n)
+            var absent: Int? = null
+            var fromLocal: NullablePrimitiveStructField = { n: absent }
+            Assert.assertTrue(fromLocal == missing)
+            fromLocal.n = zero.n
+            Assert.assertTrue(fromLocal == zero)
+        }
+    }
+}

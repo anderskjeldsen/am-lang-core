@@ -1,0 +1,71 @@
+namespace Tests {
+    class SuspendMockTarget {
+        open fun value(): Int { return 1 }
+    }
+
+    class SuspendMockFlow {
+        import Am.Async
+        import Am.Lang
+
+        static var pending: Continuation? = null
+        var seen = 0
+
+        suspend fun run() {
+            scope {
+                mock SuspendMockTarget { fun value(): Int { return 11 } }
+                scope {
+                    mock SuspendMockTarget { fun value(): Int { return 22 } }
+                    this.seen = (new SuspendMockTarget()).value()
+                    suspend(cont) { SuspendMockFlow.pending = cont }
+                    this.seen = this.seen + (new SuspendMockTarget()).value()
+                }
+                this.seen = this.seen + (new SuspendMockTarget()).value()
+                return
+            }
+        }
+
+        suspend fun jumps() {
+            var i = 0
+            while (i < 2) {
+                this.seen = this.seen + (new SuspendMockTarget()).value()
+                i++
+                scope {
+                    mock SuspendMockTarget { fun value(): Int { return 33 } }
+                    if (i == 1) { continue }
+                    break
+                }
+            }
+            this.seen = this.seen + (new SuspendMockTarget()).value()
+            try {
+                scope {
+                    mock SuspendMockTarget { fun value(): Int { return 44 } }
+                    throw new Exception("exit")
+                }
+            } catch (e: Exception) {
+                this.seen = this.seen + (new SuspendMockTarget()).value()
+            }
+        }
+    }
+
+    class SuspendMockExitTests {
+        import Am.Tests
+
+        test resumeThenReturnRestoresBothScopes() {
+            var flow = new SuspendMockFlow()
+            flow.run()
+            Assert.assertEquals(22, flow.seen)
+            var c = SuspendMockFlow.pending
+            SuspendMockFlow.pending = null
+            if (c != null) { c.resume() }
+            Assert.assertEquals(55, flow.seen)
+            Assert.assertEquals(1, (new SuspendMockTarget()).value())
+        }
+
+        test suspendLoopTransfersAndThrowRestoreBeforeCatch() {
+            var flow = new SuspendMockFlow()
+            flow.jumps()
+            Assert.assertEquals(4, flow.seen)
+            Assert.assertEquals(1, (new SuspendMockTarget()).value())
+        }
+    }
+}

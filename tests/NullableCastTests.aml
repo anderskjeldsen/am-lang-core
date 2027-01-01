@@ -1,0 +1,134 @@
+namespace Am.Lang.Tests {
+    interface CastShape { fun area(): Int }
+    interface CastNamed { fun name(): String }
+
+    class CastKid : CastShape, CastNamed {
+        fun area(): Int { return 7 }
+        fun name(): String { return "kid" }
+    }
+
+    class CastSlot(var text: String) {}
+
+    class CastGeneric<T>(var value: T?) {
+        fun get(): T { return this.value as T? }
+        fun shape(): CastShape? { return this.value as CastShape? }
+    }
+
+    class NullableCastTests {
+        import Am.Tests
+
+        static fun returned(o: Object?): String { return o as String? }
+        static fun declared(o: Object?): String {
+            var text: String = o as String?
+            return text
+        }
+        static fun local(o: Object?): String {
+            var text = "initial"
+            text = o as String?
+            return text
+        }
+        static fun field(o: Object?): String {
+            var slot = new CastSlot("initial")
+            slot.text = o as String?
+            return slot.text
+        }
+        static fun take(text: String): String { return text }
+        static fun argument(o: Object?): String { return NullableCastTests.take(o as String?) }
+        static fun grouped(o: Object?): String { return (o as String?) }
+        static fun lambdaReturn(o: Object?): String {
+            var outer: () => String = () => {
+                var inner: () => String = () => { return o as String? }
+                return inner()
+            }
+            return outer()
+        }
+        static fun asKid(n: CastNamed?): CastKid { return n as CastKid? }
+        static fun asNamed(k: CastKid?): CastNamed { return k as CastNamed? }
+
+        static fun checkNull(run: () => String, kind: String) {
+            var message = ""
+            try {
+                run()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.startsWith(kind + ": value at line "))
+            Assert.assertTrue(message.endsWith(" is null during non-null conversion"))
+        }
+
+        test nullableCastChecksNonNullSlots() {
+            var value: Object? = "present"
+            Assert.assertEquals("present", NullableCastTests.returned(value))
+            Assert.assertEquals("present", NullableCastTests.declared(value))
+            Assert.assertEquals("present", NullableCastTests.local(value))
+            Assert.assertEquals("present", NullableCastTests.field(value))
+            Assert.assertEquals("present", NullableCastTests.argument(value))
+            Assert.assertEquals("present", NullableCastTests.grouped(value))
+            Assert.assertEquals("present", NullableCastTests.lambdaReturn(value))
+
+            NullableCastTests.checkNull(() => NullableCastTests.returned(null), "NullAssignmentError")
+            NullableCastTests.checkNull(() => NullableCastTests.declared(null), "NullAssignmentError")
+            NullableCastTests.checkNull(() => NullableCastTests.field(null), "NullAssignmentError")
+            NullableCastTests.checkNull(() => NullableCastTests.argument(null), "NullArgumentError")
+            NullableCastTests.checkNull(() => NullableCastTests.grouped(null), "NullAssignmentError")
+            NullableCastTests.checkNull(() => NullableCastTests.lambdaReturn(null), "NullAssignmentError")
+        }
+
+        test nullableInterfaceCastsCheckNonNullSlots() {
+            var kid = new CastKid()
+            var named: CastNamed = kid
+            Assert.assertEquals("kid", NullableCastTests.asKid(named).name())
+            Assert.assertEquals("kid", NullableCastTests.asNamed(kid).name())
+            NullableCastTests.checkNull(() => {
+                return NullableCastTests.asKid(null).name()
+            }, "NullAssignmentError")
+            NullableCastTests.checkNull(() => {
+                return NullableCastTests.asNamed(null).name()
+            }, "NullAssignmentError")
+        }
+
+        test nullReferenceCastsPropagateBeforeUnwrapping() {
+            var o: Object? = null
+            var s: String? = o as String?
+            Assert.assertTrue(s == null)
+            var shape: CastShape? = null
+            Assert.assertTrue((shape as CastNamed?) == null)
+            Assert.assertTrue(new CastGeneric<CastKid?>(null).shape() == null)
+
+            var kid = new CastKid()
+            shape = kid
+            var named: CastNamed? = shape as CastNamed?
+            Assert.assertEquals("kid", named!!.name())
+            Assert.assertEquals(7, new CastGeneric<CastKid?>(kid).shape()!!.area())
+        }
+
+        test nullAnyCastsPreserveTheDestinationRepresentation() {
+            var absent: String? = null
+            var objectNull: Any = absent
+            var literalNull: Any = null
+            var number: Int? = null
+            var primitiveNull: Any = number
+            var objectText: String? = objectNull as String?
+            var primitiveText: String? = primitiveNull as String?
+            var boxedNumber: Int? = literalNull as Int?
+            Assert.assertTrue(objectText == null)
+            Assert.assertTrue(primitiveText == null)
+            Assert.assertTrue(boxedNumber == null)
+            Assert.assertTrue((objectNull as Any) == null)
+            Assert.assertTrue((primitiveNull as Any) == null)
+
+            var value: Any = "present"
+            var text: String? = value as String?
+            Assert.assertEquals("present", text)
+        }
+
+        test nullableTypeParameterCastChecksTheSpecializedReturn() {
+            var present = new CastGeneric<String>("present")
+            var absent = new CastGeneric<String>(null)
+            var optional = new CastGeneric<String?>(null)
+            Assert.assertEquals("present", present.get())
+            NullableCastTests.checkNull(() => absent.get(), "NullAssignmentError")
+            Assert.assertTrue(optional.get() == null)
+        }
+    }
+}

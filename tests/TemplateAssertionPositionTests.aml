@@ -1,0 +1,27 @@
+namespace Tests {
+    class TemplateAssertionPositionTests {
+        import Am.Lang
+        import Am.Tests
+
+        var payload: Any = null
+        var number: Int? = null
+
+        fun fromAnyField(): String {
+            return "prefix\n${this.payload!!}"
+        }
+
+        fun fromIntField(): String {
+            return "${this.number!!}"
+        }
+
+        static fun failure(read: () => String): String {
+            try { read() } catch (e: Exception) { return e.message }
+            return ""
+        }
+
+        test assertionInTemplateReportsItsSourceLine() {
+            Assert.assertTrue(failure(() => this.fromAnyField()).startsWith("NullAssertionError: value at line 10 "))
+            Assert.assertTrue(failure(() => this.fromIntField()).startsWith("NullAssertionError: value at line 14 "))
+        }
+    }
+}

@@ -1,0 +1,27 @@
+namespace Tests {
+    class GroupedCalleeCounter {
+        import Am.Lang
+        var calls: Int = 0
+        fun invoke(value: Int): Int {
+            this.calls++
+            return value * 2
+        }
+    }
+
+    class GroupedCalleeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test callsTheFunctionThroughOneTwoAndThreeGroups() {
+            var counter = new GroupedCalleeCounter()
+            var f: (Int) => Int = (x: Int) => counter.invoke(x)
+            Assert.assertEquals(42, (f)(21))
+            Assert.assertEquals(1, counter.calls)
+            var local = ((f))(22)
+            Assert.assertEquals(44, local)
+            Assert.assertEquals(2, counter.calls)
+            Assert.assertEquals("46", "${(((f)))(23)}")
+            Assert.assertEquals(3, counter.calls)
+        }
+    }
+}

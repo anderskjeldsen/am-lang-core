@@ -1,0 +1,24 @@
+namespace Tests {
+    class NullableTypeTestCounter(var n: Int) {}
+
+    class NullableTypeTestExpression<T> {
+        var counter = new NullableTypeTestCounter(0)
+
+        fun apply(): Int {
+            this.counter.n += if (T is nullable) 7 else 8
+            this.counter.n = if (T is nullable) this.counter.n * 2 else this.counter.n * 3
+            return this.counter.n
+        }
+    }
+
+    class NullableTypeTestExpressionTests {
+        import Am.Tests
+
+        test nullableTypeTestInMemberAssignmentOperands() {
+            Assert.assertEquals(14, new NullableTypeTestExpression<Int?>().apply())
+            Assert.assertEquals(24, new NullableTypeTestExpression<Int>().apply())
+            Assert.assertEquals(14, new NullableTypeTestExpression<String?>().apply())
+            Assert.assertEquals(24, new NullableTypeTestExpression<String>().apply())
+        }
+    }
+}

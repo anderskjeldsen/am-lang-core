@@ -1,0 +1,23 @@
+id: "focos-hello"
+version: "1.0.0"
+type: "application"
+dependencies:
+  - id: am-lang-core
+    type: local
+    path: ../..
+    features: ["floatingPoint"]
+platforms:
+  - id: libc
+    abstract: true
+  - id: focos
+    abstract: true
+    extends: libc
+  - id: focos-m68k
+    extends: focos
+    gccCommand: am-cc --target focos-68k
+    linkerCommand: am-ld --focos -lfocosc -lfocos
+buildTargets:
+  - id: focos-m68k
+    platform: focos-m68k
+    treeShake: true
+    features: ["floatingPoint"]

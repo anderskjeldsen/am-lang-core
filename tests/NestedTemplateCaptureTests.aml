@@ -1,0 +1,15 @@
+namespace Tests {
+    class NestedTemplateCaptureTests {
+        import Am.Tests
+
+        static fun run(f: () => Int): Int { return f() }
+        static fun format(f: () => String): String { return f() }
+
+        test passesCaptureThroughTemplateLambdas() {
+            var n = 0
+            Assert.assertEquals("v=0", NestedTemplateCaptureTests.format(() => "v=${NestedTemplateCaptureTests.run(() => n)}"))
+            var missing: String? = null
+            Assert.assertEquals("v=0", NestedTemplateCaptureTests.format(() => "v=${NestedTemplateCaptureTests.run(() => if (missing == null) n else 1)}"))
+        }
+    }
+}

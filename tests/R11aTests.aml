@@ -167,6 +167,16 @@ namespace Tests {
             Assert.assertEquals("n 7", "n ${k2?.n ?? -1}")
         }
 
+        static fun renderShape(sh: R11aShape?): String {
+            var render: () => String = () => { return "${sh!!}" }
+            return R11aTests.attempt(render)
+        }
+
+        test nullableInterfaceParameterCapturedInTemplate() {
+            Assert.assertTrue(R11aTests.renderShape(null).startsWith("NullAssertionError"))
+            Assert.assertEquals("OK Square", R11aTests.renderShape(new R11aSquare()))
+        }
+
         test parameters() {
             Assert.assertEquals("none 0 1", R11aTests.param(null, null, null))
             Assert.assertEquals("x 3 2", R11aTests.param("x", 3, R11aColor.blue))

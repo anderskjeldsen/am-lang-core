@@ -1,0 +1,121 @@
+namespace Tests {
+    class SharedCalleePlain {}
+    class SharedCalleeItem {}
+
+    class SharedCalleeBox<T> {
+        import Am.Lang
+
+        fun make(): Object { return new SharedCalleeBox<T>() }
+        fun check(o: Object): Bool { return o is T }
+
+        fun cast(o: Object): Bool {
+            try {
+                var value = o as T
+                return true
+            } catch (e: Exception) {
+                return false
+            }
+        }
+
+        fun nullableCast(o: Object): Bool {
+            try {
+                var value = o as T?
+                return value != null
+            } catch (e: Exception) {
+                return false
+            }
+        }
+
+        static fun matches<X>(o: Object): Bool { return o is X }
+    }
+
+    open class SharedCalleeInitialized<T>(var candidate: Object) {
+        import Am.Lang
+        var matches = candidate is T
+    }
+
+    class SharedCalleeDerived<T>(value: Object) : SharedCalleeInitialized<T>(value) {
+        import Am.Lang
+    }
+
+    class SharedCalleeOuter<T> {
+        import Am.Lang
+
+        var box = new SharedCalleeBox<T>()
+        var made: Object = new SharedCalleeBox<T>()
+
+        fun make(): Object { return box.make() }
+        fun selfCheck(o: Object): Bool { return this.check(o) }
+        fun check(o: Object): Bool { return box.check(o) }
+        fun cast(o: Object): Bool { return box.cast(o) }
+        fun nullableCast(o: Object): Bool { return box.nullableCast(o) }
+        fun staticCheck(o: Object): Bool { return SharedCalleeBox.matches<T>(o) }
+
+        fun fromParameter(receiver: SharedCalleeBox<T>, o: Object): Bool { return receiver.check(o) }
+
+        fun fromLocal(receiver: SharedCalleeBox<T>, o: Object): Bool {
+            var local = receiver
+            return local.check(o)
+        }
+
+        fun construct(o: Object): Bool {
+            var made = new SharedCalleeDerived<T>(o)
+            return made.matches
+        }
+
+        fun getBox(): SharedCalleeBox<T> { return box }
+        fun fromResult(o: Object): Bool { return getBox().check(o) }
+
+        fun fromLambda(o: Object): Bool {
+            var check: () => Bool = () => this.box.check(o)
+            return check()
+        }
+
+        fun fromNestedLambda(o: Object): Bool {
+            var outer: () => Bool = () => {
+                var inner: () => Bool = () => this.box.check(o)
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class SharedCalleeForward<T> {
+        import Am.Lang
+        var outer = new SharedCalleeOuter<T>()
+        fun check(o: Object): Bool { return outer.selfCheck(o) }
+    }
+
+    class SharedGenericCalleeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test sharedCallersUseTheirOwnCalleeVariant() {
+            var plain = new SharedCalleeForward<SharedCalleePlain>()
+            var item = new SharedCalleeForward<SharedCalleeItem>()
+            var p = new SharedCalleePlain()
+            var i = new SharedCalleeItem()
+            Assert.assertTrue(plain.check(p))
+            Assert.assertTrue(item.check(i))
+            Assert.assertFalse(item.check(p))
+            Assert.assertTrue(item.outer.make() is SharedCalleeBox<SharedCalleeItem>)
+            Assert.assertTrue(item.outer.made is SharedCalleeBox<SharedCalleeItem>)
+            Assert.assertTrue(item.outer.box.cast(i))
+            Assert.assertFalse(item.outer.box.cast(p))
+            Assert.assertTrue(item.outer.box.nullableCast(i))
+            Assert.assertTrue(item.outer.cast(i))
+            Assert.assertFalse(item.outer.cast(p))
+            Assert.assertTrue(item.outer.nullableCast(i))
+            Assert.assertFalse(item.outer.nullableCast(p))
+            Assert.assertTrue(item.outer.staticCheck(i))
+            Assert.assertFalse(item.outer.staticCheck(p))
+            Assert.assertTrue(item.outer.fromParameter(item.outer.box, i))
+            Assert.assertTrue(item.outer.fromLocal(item.outer.box, i))
+            Assert.assertTrue(item.outer.fromResult(i))
+            Assert.assertTrue(item.outer.construct(i))
+            Assert.assertFalse(item.outer.construct(p))
+            Assert.assertTrue(item.outer.fromLambda(i))
+            Assert.assertTrue(item.outer.fromNestedLambda(i))
+        }
+    }
+}

@@ -1,0 +1,45 @@
+namespace Tests {
+    enum SafeReadColor { red = 1 }
+    struct SafeReadPoint { var x: Int }
+    class SafeReadValues(var number: Int, var color: SafeReadColor, var point: SafeReadPoint) {}
+
+    class SafeValueTypeTestTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun numberMatches(holder: SafeReadValues?): Bool { return holder?.number is Int }
+        static fun numberDiffers(holder: SafeReadValues?): Bool {
+            when (holder?.number) {
+                !is Int -> { return true }
+                else -> { return false }
+            }
+            return false
+        }
+        static fun colorMatches(holder: SafeReadValues?): Bool { return holder?.color is SafeReadColor }
+        static fun colorIsInt(holder: SafeReadValues?): Bool { return holder?.color is Int }
+        static fun pointMatches(holder: SafeReadValues?): Bool { return holder?.point is SafeReadPoint }
+        static fun castNumber(holder: SafeReadValues?): Int? { return holder?.number as Int? }
+        static fun castColor(holder: SafeReadValues?): SafeReadColor? { return holder?.color as SafeReadColor? }
+        static fun castPoint(holder: SafeReadValues?): SafeReadPoint? { return holder?.point as SafeReadPoint? }
+
+        test safeReadsKeepNullAndTheNominalValueType() {
+            var point: SafeReadPoint = { x: 7 }
+            var holder = new SafeReadValues(0, SafeReadColor.red, point)
+            Assert.assertTrue(SafeValueTypeTestTests.numberMatches(holder))
+            Assert.assertFalse(SafeValueTypeTestTests.numberMatches(null))
+            Assert.assertFalse(SafeValueTypeTestTests.numberDiffers(holder))
+            Assert.assertTrue(SafeValueTypeTestTests.numberDiffers(null))
+            Assert.assertTrue(SafeValueTypeTestTests.colorMatches(holder))
+            Assert.assertFalse(SafeValueTypeTestTests.colorMatches(null))
+            Assert.assertFalse(SafeValueTypeTestTests.colorIsInt(holder))
+            Assert.assertTrue(SafeValueTypeTestTests.pointMatches(holder))
+            Assert.assertFalse(SafeValueTypeTestTests.pointMatches(null))
+            Assert.assertTrue(SafeValueTypeTestTests.castNumber(holder) == 0)
+            Assert.assertTrue(SafeValueTypeTestTests.castNumber(null) == null)
+            Assert.assertTrue(SafeValueTypeTestTests.castColor(holder) == SafeReadColor.red)
+            Assert.assertTrue(SafeValueTypeTestTests.castColor(null) == null)
+            Assert.assertEquals(7, SafeValueTypeTestTests.castPoint(holder)!!.x)
+            Assert.assertTrue(SafeValueTypeTestTests.castPoint(null) == null)
+        }
+    }
+}

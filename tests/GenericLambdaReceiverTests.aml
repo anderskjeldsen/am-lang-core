@@ -1,0 +1,213 @@
+namespace Tests {
+    class GenericLambdaReceiverBox<T>(var value: T) {
+        import Am.Lang
+
+        fun isInt(): Int {
+            if (T is Int) { return 1 }
+            return 0
+        }
+
+        fun isNullable(): Bool {
+            if (T is nullable) { return true }
+            return false
+        }
+
+        fun getValue(): T {
+            return this.value
+        }
+
+        fun viaLambda(): Int {
+            var call: () => Int = () => { return this.isInt() }
+            return call()
+        }
+
+        fun nested(): Bool {
+            var outer: () => Bool = () => {
+                var inner: () => Bool = () => { return this.isNullable() }
+                return inner()
+            }
+            return outer()
+        }
+
+        fun readField(): Bool {
+            var read: () => Bool = () => { return (this.value is Int) }
+            return read()
+        }
+
+        fun readMethod(): Bool {
+            var read: () => Bool = () => { return (this.getValue() is Int) }
+            return read()
+        }
+
+        fun assertValue(): Bool {
+            var check: () => Bool = () => {
+                var present = this.value!!
+                return true
+            }
+            return check()
+        }
+
+        fun coalesce(fallback: T): String {
+            var read: () => String = () => {
+                var chosen: T = this.value ?? fallback
+                if (chosen == null) { return "null" }
+                return chosen!!.toString()
+            }
+            return read()
+        }
+
+        fun coalesceLocal(fallback: T): Bool {
+            var read: () => Bool = () => {
+                var value: T = this.value
+                var chosen = value ?? fallback
+                return chosen == null
+            }
+            return read()
+        }
+
+        fun coalesceWithInt(): Int {
+            var read: () => Int = () => {
+                if (T is Int) { return this.value ?? 23 }
+                return 0
+            }
+            return read()
+        }
+    }
+
+    class GenericLambdaReceiverPair<A, B>(var first: A, var second: B) {
+        import Am.Lang
+
+        fun firstKind(): String {
+            if (A is nullable) { return "A?" }
+            return "A"
+        }
+
+        fun secondKind(): String {
+            if (B is nullable) { return "B?" }
+            return "B"
+        }
+
+        fun capturedKinds<U>(arg: U): String {
+            var read: () => String = () => {
+                var kinds = this.firstKind() + this.secondKind()
+                if (U is nullable) { return kinds + "U?" }
+                return kinds
+            }
+            return read()
+        }
+    }
+
+    class GenericLambdaReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        fun marker(): Int {
+            return 42
+        }
+
+        fun inGenericMethod<U>(value: U): Int {
+            var call: () => Int = () => {
+                if (U is nullable) { return this.marker() }
+                return 0
+            }
+            return call()
+        }
+
+        test lambdaUsesEnclosingVariant() {
+            var number: Int? = 7
+            var intBox = new GenericLambdaReceiverBox<Int?>(number)
+            var stringBox = new GenericLambdaReceiverBox<String>("text")
+            Assert.assertEquals(1, intBox.isInt())
+            Assert.assertEquals(1, intBox.viaLambda())
+            Assert.assertEquals(0, stringBox.isInt())
+            Assert.assertEquals(0, stringBox.viaLambda())
+        }
+
+        test nestedLambdaKeepsExactTypeArguments() {
+            var number: Int? = 7
+            Assert.assertTrue(new GenericLambdaReceiverBox<Int?>(number).nested())
+            Assert.assertFalse(new GenericLambdaReceiverBox<Int>(7).nested())
+            Assert.assertFalse(new GenericLambdaReceiverBox<String>("text").nested())
+        }
+
+        test lambdaReadsGenericFieldAndReturnValue() {
+            var number: Int? = 7
+            var intBox = new GenericLambdaReceiverBox<Int?>(number)
+            var nullBox = new GenericLambdaReceiverBox<Int?>(null)
+            var stringBox = new GenericLambdaReceiverBox<String>("text")
+            Assert.assertTrue(intBox.readField())
+            Assert.assertTrue(intBox.readMethod())
+            Assert.assertFalse(nullBox.readField())
+            Assert.assertFalse(nullBox.readMethod())
+            Assert.assertFalse(stringBox.readField())
+            Assert.assertFalse(stringBox.readMethod())
+        }
+
+        test lambdaInGenericMethodOfPlainClass() {
+            var number: Int? = 7
+            Assert.assertEquals(42, this.inGenericMethod<Int?>(number))
+            Assert.assertEquals(0, this.inGenericMethod<Int>(7))
+        }
+
+        test lambdaAssertsNullableField() {
+            var number: Int? = 7
+            var missing: Int? = null
+            Assert.assertTrue(new GenericLambdaReceiverBox<Int?>(number).assertValue())
+            var threw = false
+            try {
+                new GenericLambdaReceiverBox<Int?>(missing).assertValue()
+            } catch (err: Exception) {
+                threw = err.message.startsWith("NullAssertionError")
+            }
+            Assert.assertTrue(threw)
+        }
+
+        test lambdaDispatchPreservesNestedNullableArgument() {
+            var number: Int? = 7
+            var inner = new GenericLambdaReceiverBox<Int?>(number)
+            var outer = new GenericLambdaReceiverBox<GenericLambdaReceiverBox<Int?>?>(inner)
+            Assert.assertTrue(outer.nested())
+        }
+
+        test lambdaDispatchKeepsClassAndMethodArguments() {
+            var number: Int? = 7
+            var pair = new GenericLambdaReceiverPair<Int?, String>(number, "second")
+            Assert.assertEquals("A?B", pair.capturedKinds<String>("method"))
+            Assert.assertEquals("A?BU?", pair.capturedKinds<Int?>(number))
+        }
+
+        test lambdaCoalescesNullablePrimitiveField() {
+            var missing: Int? = null
+            var number: Int? = 7
+            var zero: Int? = 0
+            var box = new GenericLambdaReceiverBox<Int?>(missing)
+            Assert.assertEquals("null", box.coalesce(missing))
+            Assert.assertEquals("0", box.coalesce(zero))
+            Assert.assertEquals("7", new GenericLambdaReceiverBox<Int?>(number).coalesce(zero))
+        }
+
+        test lambdaCoalescesNullablePrimitiveLocal() {
+            var missing: Int? = null
+            var zero: Int? = 0
+            var box = new GenericLambdaReceiverBox<Int?>(missing)
+            Assert.assertTrue(box.coalesceLocal(missing))
+            Assert.assertFalse(box.coalesceLocal(zero))
+        }
+
+        test lambdaCoalescesWithNonNullableFallback() {
+            var missing: Int? = null
+            var zero: Int? = 0
+            Assert.assertEquals(23, new GenericLambdaReceiverBox<Int?>(missing).coalesceWithInt())
+            Assert.assertEquals(0, new GenericLambdaReceiverBox<Int?>(zero).coalesceWithInt())
+        }
+
+        test lambdaCoalescesNullableReference() {
+            var missing: String? = null
+            var text: String? = "fallback"
+            var box = new GenericLambdaReceiverBox<String?>(missing)
+            Assert.assertEquals("null", box.coalesce(missing))
+            Assert.assertEquals("fallback", box.coalesce(text))
+            Assert.assertEquals("fallback", new GenericLambdaReceiverBox<String?>(text).coalesce(missing))
+        }
+    }
+}

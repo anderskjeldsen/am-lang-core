@@ -1,0 +1,20 @@
+namespace Tests {
+    class PairBox<U> {
+        fun identity<T>(value: T): U { return value }
+        fun forward(value: U): U { return this.identity<U>(value) }
+    }
+
+    class GenericMethodPairTests {
+        import Am.Lang
+        import Am.Tests
+
+        test receiverAndMethodArgumentsStayPaired() {
+            var numbers = new PairBox<Int>()
+            var strings = new PairBox<String>()
+            Assert.assertEquals(42, numbers.identity<Int>(42))
+            Assert.assertEquals("text", strings.identity<String>("text"))
+            Assert.assertEquals(43, numbers.forward(43))
+            Assert.assertEquals("more", strings.forward("more"))
+        }
+    }
+}

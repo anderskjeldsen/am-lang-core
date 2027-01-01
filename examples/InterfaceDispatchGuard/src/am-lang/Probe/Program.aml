@@ -1,0 +1,26 @@
+namespace Probe {
+    interface Dispatch {
+        fun value(): Int
+        fun call(): Int { return this.value() }
+    }
+
+    class Implementation : Dispatch {
+        override fun value(): Int { return 7 }
+    }
+
+    #implementationPlatforms "libc"
+    native class Fault {
+        native static fun removeTable(value: Object)
+    }
+
+    class Program {
+        static fun invoke(wrapped: Dispatch) {
+            Fault.removeTable(wrapped)
+            wrapped.call().toString().println()
+        }
+
+        static fun main() {
+            Program.invoke(new Implementation())
+        }
+    }
+}

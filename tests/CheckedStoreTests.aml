@@ -1,0 +1,375 @@
+namespace Tests {
+
+    // Redmine #1663: a nullable value stored in a non-null local is checked
+    // where it is stored, whatever the local is initialised with and whatever
+    // the value is written as. Unchecked, the null went on and the next use
+    // crashed.
+
+    interface CstShape {
+        import Am.Lang
+        fun id(): Int
+    }
+
+    class CstNode(var n: Int) : CstShape {
+        import Am.Lang
+        var next: CstNode? = null
+        override fun id(): Int { return this.n }
+        fun after(): CstNode? { return this.next }
+        fun me(): CstNode { return this }
+    }
+
+    class CstBox<T>(var v: T) {
+        import Am.Lang
+        fun get(): T { return this.v }
+    }
+
+    class CstMake {
+        import Am.Lang
+        static var made: Int = 0
+        static var none: CstNode? = null
+
+        static fun node(k: Int): CstNode? {
+            CstMake.made++
+            if (k == 0) { return null }
+            return new CstNode(k)
+        }
+        static fun sure(k: Int): CstNode { return new CstNode(k) }
+        static fun text(k: Int): String? {
+            if (k == 0) { return null }
+            return "t" + k.toString()
+        }
+        static fun shape(k: Int): CstShape? {
+            if (k == 0) { return null }
+            return new CstNode(k)
+        }
+        static fun list(): CstNode?[] { return new CstNode?[1] }
+
+        // Runs [store] and gives what it threw.
+        static fun thrown(store: () => String): String {
+            try {
+                return "no error: " + store()
+            } catch (e: Exception) {
+                // The line is checked by exactLine().
+                if (e.message.startsWith("NullAssignmentError: ")) { return "NullAssignmentError" }
+                if (e.message.startsWith("NullAssertionError: ")) { return "NullAssertionError" }
+                return e.message
+            }
+        }
+    }
+
+    class CheckedStoreTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Collections
+        import Am.Tests
+
+        static const ERROR: String = "NullAssignmentError"
+        static var suspended: String = ""
+
+        private static fun check(store: () => String) {
+            Assert.assertEquals(CheckedStoreTests.ERROR, CstMake.thrown(store))
+        }
+
+        test exactLine() {
+            var caught = ""
+            var h: String? = CstMake.text(1)
+            var none: String? = CstMake.text(0)
+            var p = h + "b"
+            try {
+                p = none
+            } catch (e: Exception) { caught = e.message }
+            Assert.assertEquals("NullAssignmentError: value at line 79 is null during non-null conversion", caught)
+            Assert.assertEquals("t1b", p)
+        }
+
+        // One kind of initializer each; the value is a nullable local.
+        test stringInitializers() {
+            var h: String? = CstMake.text(1)
+            var none: String? = CstMake.text(0)
+            CheckedStoreTests.check(() => { var p = "x"
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = "b" + h
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = (h + "b")
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = h!!
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = h!! + "b"
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = h as String
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = h ?? "d"
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = if (h != null) "a" else "b"
+                p = none
+                return p })
+            CheckedStoreTests.check(() => { var p = "${h!!}"
+                p = none
+                return p })
+        }
+
+        test objectInitializers() {
+            var none: CstNode? = CstMake.node(0)
+            var some: CstNode? = CstMake.node(1)
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = CstMake.sure(1)
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = some!!.me()
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstBox<CstNode>(CstMake.sure(2)).get()
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var made = () => CstMake.sure(3)
+                var p = made()
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var nodes = [CstMake.sure(4)]
+                var p = nodes[0]
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var q = some!!
+                var p = q
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p: CstNode = CstMake.node(1)
+                p = none
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = CstMake.shape(1)!!
+                p = CstMake.shape(0)
+                return p.id().toString() })
+        }
+
+        // One kind of value each, into an annotated and an inferred local.
+        test values() {
+            var maybe = (k: Int) => CstMake.node(k)
+            var written: (Int) => CstNode? = (k: Int) => CstMake.node(k)
+            var through = (k: Int) => {
+                var r = CstMake.node(k)
+                return r
+            }
+            var makers = new List<(Int) => CstNode?>()
+            makers.add(written)
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = maybe(0)
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p: CstNode = new CstNode(1)
+                p = written(0)
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = (written(0))
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = through(0)
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = makers.get(0)(0)
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = written(0) ?? written(0)
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = new CstNode(2).next
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p: CstNode = new CstNode(1)
+                p = (new CstNode(2)).after()
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var p = new CstNode(1)
+                p = p.after()
+                return p.n.toString() })
+            CheckedStoreTests.check(() => { var u = CstMake.node(1)!!
+                u = CstMake.node(0)
+                var p: CstNode = u
+                return p.n.toString() })
+            Assert.assertEquals("NullAssertionError", CstMake.thrown(() => { var p = new CstNode(1)
+                p = written(0)!!
+                return p.n.toString() }))
+        }
+
+        private static fun walk(first: CstNode, next: () => CstNode?): String {
+            var cur: CstNode = first
+            cur = next()
+            return cur.n.toString()
+        }
+
+        test functionParameter() {
+            CheckedStoreTests.check(() => CheckedStoreTests.walk(new CstNode(1), () => CstMake.node(0)))
+            Assert.assertEquals("7", CheckedStoreTests.walk(new CstNode(1), () => CstMake.node(7)))
+        }
+
+        suspend static fun inSuspend(k: Int) {
+            var p = CstMake.sure(1)
+            try {
+                suspend(cont) { cont.resume() }
+                p = CstMake.node(k)
+                suspend(again) { again.resume() }
+                CheckedStoreTests.suspended = "n" + p.n.toString()
+            } catch (e: Exception) {
+                CheckedStoreTests.suspended = "caught" + p.n.toString()
+            }
+        }
+
+        static inline fun inlined(k: Int): String {
+            var p = CstMake.sure(1)
+            p = CstMake.node(k)
+            return p.n.toString()
+        }
+
+        static fun generic<T>(x: T, k: Int): String {
+            var p = CstMake.sure(1)
+            p = CstMake.node(k)
+            return p.n.toString()
+        }
+
+        test contexts() {
+            CheckedStoreTests.inSuspend(0)
+            Assert.assertEquals("caught1", CheckedStoreTests.suspended)
+            CheckedStoreTests.inSuspend(4)
+            Assert.assertEquals("n4", CheckedStoreTests.suspended)
+            CheckedStoreTests.check(() => CheckedStoreTests.inlined(0))
+            CheckedStoreTests.check(() => CheckedStoreTests.generic<String>("a", 0))
+            CheckedStoreTests.check(() => CheckedStoreTests.generic<Int>(1, 0))
+            var log = ""
+            var p = CstMake.sure(1)
+            for (i = 0 to 2) {
+                try {
+                    p = CstMake.node(2 - i)
+                    log = log + p.n.toString()
+                } catch (e: Exception) {
+                    log = log + "c" + p.n.toString()
+                } finally {
+                    log = log + "f"
+                }
+            }
+            Assert.assertEquals("2f1fc1f", log)
+        }
+
+        // What can be null still takes it.
+        test nullableLocals() {
+            var p = CstMake.node(1)
+            p = null
+            Assert.assertTrue(p == null)
+            var q = CstMake.text(1)
+            q = CstMake.text(0)
+            Assert.assertTrue(q == null)
+            var r = CstMake.list()[0]
+            r = CstMake.node(0)
+            Assert.assertTrue(r == null)
+            var maybe = (k: Int) => CstMake.node(k)
+            var s = maybe(1)
+            s = null
+            Assert.assertTrue(s == null)
+            var b = new CstBox<CstNode?>(CstMake.node(1)).get()
+            b = null
+            Assert.assertTrue(b == null)
+            var c = CstMake.node(0) ?? CstMake.node(1)
+            c = null
+            Assert.assertTrue(c == null)
+            var through = (k: Int) => {
+                var held = CstMake.node(k)
+                return held
+            }
+            var t = through(1)
+            t = CstMake.node(0)
+            Assert.assertTrue(t == null)
+            var d = new CstNode(1)
+            var e = CstMake.node(5)
+            if (e != null) { d = e }
+            Assert.assertEquals(5, d.n)
+        }
+
+        // A type argument worked out from a call's arguments: what is read
+        // through it can be null when an argument can.
+        test inferredTypeArguments() {
+            var p = CstInfer.box(CstMake.node(1)).get()
+            p = CstMake.node(0)
+            Assert.assertTrue(p == null)
+            var q = CstInfer.box(CstMake.node(1)).v
+            q = CstMake.node(0)
+            Assert.assertTrue(q == null)
+            var r = CstInfer.list(CstMake.node(1)).get(0)
+            r = CstMake.node(0)
+            Assert.assertTrue(r == null)
+            var s = new CstInfer().own(CstMake.node(1)).get()
+            s = CstMake.node(0)
+            Assert.assertTrue(s == null)
+            var held = CstInfer.box(CstMake.node(1))
+            var t = held.get()
+            t = CstMake.node(0)
+            Assert.assertTrue(t == null)
+            var infer = new CstInfer()
+            var u = infer.field.v
+            u = CstMake.node(0)
+            Assert.assertTrue(u == null)
+            var inLambda = () => {
+                var c = held.get()
+                c = CstMake.node(0)
+                return c == null
+            }
+            Assert.assertTrue(inLambda())
+            var walked = 0
+            var first = CstMake.sure(1)
+            first.next = CstMake.sure(2)
+            var cur = CstInfer.box(first.me().after()).get()
+            while (cur != null) {
+                walked++
+                cur = cur.next
+            }
+            Assert.assertEquals(1, walked)
+            // Written type arguments, and arguments that can't be null.
+            CheckedStoreTests.check(() => { var a = CstInfer.box<CstNode>(CstMake.sure(1)).get()
+                a = CstMake.node(0)
+                return a.n.toString() })
+            CheckedStoreTests.check(() => { var a = CstInfer.box(CstMake.sure(1)).get()
+                a = CstMake.node(0)
+                return a.n.toString() })
+            CheckedStoreTests.check(() => { var a = CstInfer.box(CstMake.node(1)).get()!!.me()
+                a = CstMake.node(0)
+                return a.n.toString() })
+        }
+
+        // The value is worked out once, the old one stays, nothing leaks.
+        private static fun failingStore(): Int {
+            var next: () => CstNode? = () => CstMake.node(0)
+            var p = CstMake.sure(3)
+            CstMake.made = 0
+            try {
+                p = next()
+            } catch (e: Exception) { }
+            try {
+                p = new CstNode(8).after()
+            } catch (e: Exception) { }
+            return p.n * 10 + CstMake.made
+        }
+
+        test failedStoreKeepsTheOldValue() {
+            var before = instances(CstNode)
+            Assert.assertEquals(31, CheckedStoreTests.failingStore())
+            Assert.assertEquals(before, instances(CstNode))
+        }
+    }
+
+    class CstInfer {
+        import Am.Lang
+        import Am.Collections
+        var field = CstInfer.box(CstMake.node(1))
+
+        static fun box<A>(a: A): CstBox<A> { return new CstBox<A>(a) }
+        static fun list<A>(a: A): List<A> {
+            var made = new List<A>()
+            made.add(a)
+            return made
+        }
+        fun own<A>(a: A): CstBox<A> { return new CstBox<A>(a) }
+    }
+}

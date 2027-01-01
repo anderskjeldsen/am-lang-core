@@ -184,14 +184,20 @@ namespace Am.Collections {
         }
 
         /**
-         * Returns the values in sorted order. This is how you read a TreeSet: it has no iterator, so
-         * take a list and walk that.
+         * Returns the values in sorted order.
          * @return A new list of the values, smallest first
          */
         fun toList(): List<T> {
             var list = List.newList<T>()
             this.inorderTraversal(this.root, list)
             return list
+        }
+
+        /**
+         * Returns an iterator over a sorted snapshot of the set.
+         */
+        fun iterator(): Iterator<T> {
+            return this.toList().iterator()
         }
 
         /**

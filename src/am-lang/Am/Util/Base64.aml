@@ -23,14 +23,14 @@ namespace Am.Util {
             var i = 0
             
             // Process every 3 bytes
-            while (i < length) {
+            while ((i as UInt) < length) {
                 var b1 = data[i] & 0xFF
                 var b2 = 0
-                if (i + 1 < length) {
+                if (((i + 1) as UInt) < length) {
                     b2 = data[i + 1] & 0xFF
                 }
                 var b3 = 0
-                if (i + 2 < length) {
+                if (((i + 2) as UInt) < length) {
                     b3 = data[i + 2] & 0xFF
                 }
                 
@@ -47,13 +47,13 @@ namespace Am.Util {
                 result.addChar(base64Chars.characterAt((idx1 as UInt)))
                 result.addChar(base64Chars.characterAt((idx2 as UInt)))
                 
-                if (i + 1 < length) {
+                if (((i + 1) as UInt) < length) {
                     result.addChar(base64Chars.characterAt((idx3 as UInt)))
                 } else {
                     result.addChar('=')
                 }
                 
-                if (i + 2 < length) {
+                if (((i + 2) as UInt) < length) {
                     result.addChar(base64Chars.characterAt((idx4 as UInt)))
                 } else {
                     result.addChar('=')

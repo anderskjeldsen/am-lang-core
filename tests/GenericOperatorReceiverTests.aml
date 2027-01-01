@@ -1,0 +1,39 @@
+namespace Tests {
+    class OperatorValue<T>(var number: Int) {
+        op + (other: OperatorValue<T>): Int {
+            if (T is Int) { return this.number + other.number }
+            return this.number - other.number
+        }
+
+        fun callOnThis(other: OperatorValue<T>): Int { return this + other }
+    }
+
+    class OperatorReceiver<T>(var field: OperatorValue<Int>) {
+        fun get(): OperatorValue<Int> { return this.field }
+        fun callOnField(other: OperatorValue<Int>): Int { return this.field + other }
+        fun callOnResult(other: OperatorValue<Int>): Int { return this.get() + other }
+    }
+
+    class GenericOperatorReceiverTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun onParameter(value: OperatorValue<Int>, other: OperatorValue<Int>): Int {
+            return value + other
+        }
+
+        test choosesTheOperatorThroughTheReceiversVariant() {
+            var value = new OperatorValue<Int>(7)
+            var other = new OperatorValue<Int>(3)
+            var different = new OperatorValue<String>(7)
+            var subtrahend = new OperatorValue<String>(3)
+            var receiver = new OperatorReceiver<String>(value)
+            Assert.assertEquals(10, value + other)
+            Assert.assertEquals(4, different + subtrahend)
+            Assert.assertEquals(10, value.callOnThis(other))
+            Assert.assertEquals(10, GenericOperatorReceiverTests.onParameter(value, other))
+            Assert.assertEquals(10, receiver.callOnField(other))
+            Assert.assertEquals(10, receiver.callOnResult(other))
+        }
+    }
+}

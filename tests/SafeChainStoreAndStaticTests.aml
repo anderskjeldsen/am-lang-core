@@ -1,0 +1,53 @@
+namespace Tests {
+    struct SafeStorePoint { var x: Int }
+
+    class SafeStaticNode(var n: Int) {
+        var sub: SafeStaticNode? = null
+        var q: SafeStorePoint? = null
+        fun me(): SafeStaticNode? { return this }
+    }
+
+    class SafeChainStoreAndStaticTests {
+        import Am.Tests
+
+        static var calls: Int = 0
+        static fun next(k: SafeStaticNode): SafeStaticNode? {
+            SafeChainStoreAndStaticTests.calls++
+            return k
+        }
+
+        static fun fails(f: () => void): Bool {
+            try {
+                f()
+            } catch (e: Exception) {
+                return e.message.startsWith("NullAssertionError")
+            }
+            return false
+        }
+
+        static fun store(k: SafeStaticNode?) {
+            k?.q!!.x = 8
+        }
+
+        test assertedStructStoreChecksTheSafeResult() {
+            var k = new SafeStaticNode(1)
+            Assert.assertTrue(SafeChainStoreAndStaticTests.fails(() => SafeChainStoreAndStaticTests.store(null)))
+            Assert.assertTrue(SafeChainStoreAndStaticTests.fails(() => SafeChainStoreAndStaticTests.store(k)))
+            var q: SafeStorePoint = { x: 1 }
+            k.q = q
+            SafeChainStoreAndStaticTests.store(k)
+            Assert.assertEquals(8, k.q!!.x)
+        }
+
+        test staticSafePrefixUsesTheCallResultOnce() {
+            var k = new SafeStaticNode(1)
+            k.sub = new SafeStaticNode(2)
+            SafeChainStoreAndStaticTests.calls = 0
+            var direct = SafeChainStoreAndStaticTests.next(k)!!.sub?.n
+            var f = () => SafeChainStoreAndStaticTests.next(k)!!.me()!!.sub?.n
+            Assert.assertEquals(2, direct ?? -1)
+            Assert.assertEquals(2, f() ?? -1)
+            Assert.assertEquals(2, SafeChainStoreAndStaticTests.calls)
+        }
+    }
+}

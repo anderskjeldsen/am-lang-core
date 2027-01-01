@@ -1,0 +1,54 @@
+namespace Tests {
+    class CallbackResultKid {
+        var text: String? = null
+    }
+
+    class CallbackResultHolder<T>(var item: T) {
+        fun use(f: () => T): T { return f() }
+        fun map(f: (T) => String): String { return f(this.item) }
+    }
+
+    class CallbackResultTests {
+        import Am.Tests
+
+        static fun take(f: () => String): String { return f() }
+        static fun takeKid(f: (CallbackResultKid) => String): String { return f(new CallbackResultKid()) }
+        static fun run(f: () => Unit) { f() }
+        static fun over(f: () => String): String { return f() }
+        static fun over(s: String): String { return s }
+
+        test inferredCallbacksMatchTheirSlots() {
+            var k = new CallbackResultKid()
+            Assert.assertEquals("d", CallbackResultTests.take(() => k.text ?? "d"))
+            Assert.assertEquals("q", CallbackResultTests.takeKid((x: CallbackResultKid) => x.text ?? "q"))
+            var readKid = (x: CallbackResultKid) => x.text ?? "q"
+            Assert.assertEquals("q", CallbackResultTests.takeKid(readKid))
+            var f = () => k.text ?? "d"
+            var holder = new CallbackResultHolder<String>("x")
+            Assert.assertEquals("d", holder.use(f))
+            var nullableHolder = new CallbackResultHolder<String?>(null)
+            Assert.assertEquals("g", nullableHolder.map((s: String?) => s ?? "g"))
+            var map = (s: String?) => s ?? "g"
+            Assert.assertEquals("g", nullableHolder.map(map))
+            var set = () => { k.text = "v" }
+            CallbackResultTests.run(set)
+            Assert.assertEquals("v", CallbackResultTests.over(f))
+            Assert.assertEquals("literal", CallbackResultTests.over("literal"))
+            var items = new String[1]
+            items[0] = "array"
+            var read = () => items[0]
+            Assert.assertEquals("array", CallbackResultTests.take(read))
+            Assert.assertEquals("array", CallbackResultTests.take(() => items[0]))
+            var nullableItems: String?[] = [null]
+            var readNullable = () => nullableItems[0]
+            Assert.assertTrue(readNullable() == null)
+        }
+
+        test groupedMixedWidthCallbackKeepsLong() {
+            var i = 3
+            var l = 5000000000L
+            var f = () => (i + l)
+            Assert.assertEquals(5000000003L, f())
+        }
+    }
+}

@@ -1,0 +1,100 @@
+namespace Tests {
+    enum RowShade {
+        red = 0
+        blue = 1
+    }
+    struct RowPoint { var x: Int }
+    class RowHolder(var item: Int[]) {
+        import Am.Tests
+        fun verify() {
+            var m = [this.item, this.item]
+            Assert.assertEquals(1, m[0][0])
+        }
+    }
+    class NestedLiteralTests {
+        import Am.Lang
+        import Am.Lang.Diagnostics
+        import Am.Tests
+
+        static fun makeRow(): Int[] { return [1, 2] }
+        static fun rows(): Int[][] {
+            var inner = [1, 2]
+            return [inner, inner]
+        }
+        static fun verifyParam(parameter: Int[]) {
+            var m = [parameter, parameter]
+            Assert.assertEquals(2, m[1][1])
+        }
+
+        private static fun releaseRows() {
+            var rows = NestedLiteralTests.rows()
+            var alias = [rows[0], rows[1]]
+            rows[0] = NestedLiteralTests.makeRow()
+            rows[1] = [3]
+            Assert.assertEquals(2, alias[0][1])
+            Assert.assertEquals(1, alias[1][0])
+            var calls = [NestedLiteralTests.makeRow(), NestedLiteralTests.makeRow()]
+            Assert.assertEquals(2, calls[1][1])
+        }
+
+        test arraySlotsRetainAndReleaseEachRow() {
+            NestedLiteralTests.releaseRows()
+            var before = Arc.getAllocationCount()
+            for (i = 0 until 10) {
+                NestedLiteralTests.releaseRows()
+            }
+            Assert.assertEquals(before, Arc.getAllocationCount())
+        }
+
+        test arraysKeepTheirElementTypes() {
+            var s = ["abc"]
+            var mo = [s, s]
+            Assert.assertEquals("abc", mo[0][0])
+            var maybe: String?[] = ["abc", null]
+            var mr = [maybe, maybe]
+            Assert.assertEquals("null", mr[0][1] ?? "null")
+            var pt: RowPoint = { x: 3 }
+            var points = [pt]
+            var pts = [points, points]
+            Assert.assertEquals(3, pts[0][0].x)
+            var shades = [RowShade.blue]
+            var colors = [shades, shades]
+            Assert.assertEquals(1, colors[0][0].getValue())
+            var v = [0, null]
+            var boxed = [v, v]
+            Assert.assertEquals(0, boxed[0][0] ?? 7)
+            Assert.assertTrue(boxed[1][1] == null)
+        }
+
+        test rowsSurviveTheirSourceAndCaptures() {
+            var inner = [1, 2]
+            var m = [inner, inner]
+            var m3 = [m, m]
+            Assert.assertEquals(2, m3[0][0][1])
+            var other = [3, 4]
+            var c = false
+            var mi = [if (c) inner else other]
+            Assert.assertEquals(4, mi[0][1])
+            NestedLiteralTests.verifyParam(inner)
+            new RowHolder(inner).verify()
+            var f = () => {
+                var ml = [inner, inner]
+                Assert.assertEquals(2, ml[0][1])
+            }
+            f()
+            var mc = [NestedLiteralTests.makeRow(), NestedLiteralTests.makeRow()]
+            Assert.assertEquals(2, mc[0][1])
+            Assert.assertEquals(2, NestedLiteralTests.rows()[0][1])
+            var md: Int[][] = [inner, inner]
+            var mg: Array<Array<Int>> = [inner, inner]
+            Assert.assertEquals(2, md[0][1])
+            Assert.assertEquals(2, mg[0][1])
+            var read = [md[0], mi[0]]
+            md[0] = other
+            Assert.assertEquals(2, read[0][1])
+            Assert.assertEquals(4, read[1][1])
+            var direct = [[5, 6], [7, 8]]
+            Assert.assertEquals(7, direct[1][0])
+        }
+    }
+}

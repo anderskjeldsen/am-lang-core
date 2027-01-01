@@ -1,0 +1,133 @@
+namespace Am.Lang.Tests {
+    struct CapturePoint { var x: Int }
+    enum CaptureColor {
+        red = 0
+        blue = 1
+    }
+
+    class CaptureHashBox<K>(var value: K) {
+        fun hashParameter(k: K): UInt {
+            var f = () => k.hash()
+            return f()
+        }
+
+        fun hashLocal(k: K): UInt {
+            var local: K = k
+            var f: () => UInt = () => {
+                var nested = () => local.hash()
+                return nested()
+            }
+            return f()
+        }
+    }
+
+    class CaptureMemberBox<K>(var value: K) {
+        fun length(k: K): Int {
+            var f = () => k.length()
+            return f()
+        }
+    }
+
+    class CaptureStructMemberBox<K>(var value: K) {
+        fun coordinate(k: K): Int {
+            var outer: () => Int = () => {
+                var inner = () => k.x
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class CaptureFieldHashBox<K>(var value: K) {
+        fun valueHash(): UInt {
+            var f = () => this.value.hash()
+            return f()
+        }
+    }
+
+    class CaptureBox<K>(var value: K) {
+        fun flags(k: K, fallback: K): String {
+            var local: K = k
+            var f: () => String = () => {
+                var nested: () => String = () => {
+                    var isNull = local == null
+                    var isString = local is String
+                    var isColor = local is CaptureColor
+                    var isInt = local is Int
+                    var isPoint = local is CapturePoint
+                    var selectedPresent = true
+                    if (K is nullable) {
+                        var selected: K = local ?? fallback
+                        selectedPresent = selected != null
+                    }
+                    return "${isNull},${isString},${isInt},${isPoint},${isColor},${selectedPresent}"
+                }
+                return nested()
+            }
+            return f()
+        }
+
+        fun point(k: K): Int {
+            var f: () => Int = () => {
+                if (K is CapturePoint) { return k!!.x }
+                return 0
+            }
+            return f()
+        }
+    }
+
+    class CaptureEnumIsBox<T>(var value: T) {
+        fun check(): () => String {
+            var local = value
+            return () => "${local is Int},${local is CaptureColor}"
+        }
+    }
+
+    class GenericVariantCaptureTests {
+        import Am.Tests
+
+        test inferredGenericCaptureKeepsEnumIdentity() {
+            var check = new CaptureEnumIsBox<CaptureColor>(CaptureColor.blue).check()
+            Assert.assertEquals("false,true", check())
+        }
+
+        test genericCaptureDispatchesToConcreteType() {
+            var strings = new CaptureHashBox<String>("abc")
+            Assert.assertEquals("abc".hash(), strings.hashParameter("abc"))
+            Assert.assertEquals("abc".hash(), strings.hashLocal("abc"))
+            var ints = new CaptureHashBox<Int>(42)
+            Assert.assertEquals((42).hash(), ints.hashParameter(42))
+            Assert.assertEquals((42).hash(), ints.hashLocal(42))
+            var optional = new CaptureHashBox<String?>("abc")
+            Assert.assertEquals("abc".hash(), optional.hashParameter("abc"))
+        }
+
+        test inferredLambdaUsesVariantMembers() {
+            Assert.assertEquals(4, new CaptureMemberBox<String>("four").length("four"))
+            var point: CapturePoint = { x: 8 }
+            Assert.assertEquals(8, new CaptureStructMemberBox<CapturePoint>(point).coordinate(point))
+            Assert.assertEquals("four".hash(), new CaptureFieldHashBox<String?>("four").valueHash())
+            Assert.assertEquals((4).hash(), new CaptureFieldHashBox<Int>(4).valueHash())
+            Assert.assertEquals((4).hash(), new CaptureFieldHashBox<Int?>(4).valueHash())
+        }
+
+        test nestedCapturesKeepNullabilityAndRepresentation() {
+            var point: CapturePoint = { x: 8 }
+            Assert.assertEquals("false,true,false,false,false,true", new CaptureBox<String>("abc").flags("abc", "xyz"))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<String?>(null).flags(null, "xyz"))
+            Assert.assertEquals("false,false,true,false,false,true", new CaptureBox<Int>(0).flags(0, 8))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<Int?>(null).flags(null, 8))
+            Assert.assertEquals("false,false,false,true,false,true", new CaptureBox<CapturePoint>(point).flags(point, point))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<CapturePoint?>(null).flags(null, point))
+            Assert.assertEquals("false,false,false,false,true,true", new CaptureBox<CaptureColor>(CaptureColor.red).flags(CaptureColor.red, CaptureColor.blue))
+            Assert.assertEquals("true,false,false,false,false,true", new CaptureBox<CaptureColor?>(null).flags(null, CaptureColor.blue))
+            Assert.assertEquals("true,false,false,false,false,false", new CaptureBox<Int?>(null).flags(null, null))
+            Assert.assertEquals("false,true,false,false,false,true", new CaptureBox<String?>("abc").flags("abc", null))
+            Assert.assertEquals("false,false,true,false,false,true", new CaptureBox<Int?>(0).flags(0, null))
+            Assert.assertEquals("false,false,false,true,false,true", new CaptureBox<CapturePoint?>(point).flags(point, null))
+            Assert.assertEquals("false,false,false,false,true,true", new CaptureBox<CaptureColor?>(CaptureColor.red).flags(CaptureColor.red, null))
+            Assert.assertEquals(8, new CaptureBox<CapturePoint>(point).point(point))
+            Assert.assertEquals(8, new CaptureBox<CapturePoint?>(point).point(point))
+        }
+    }
+}

@@ -1,0 +1,63 @@
+namespace Tests {
+
+    // Redmine #1448: releasing a deep object graph used to recurse one C
+    // frame set per graph level (__deallocate_object → __detach_object →
+    // __amlc_drop_edges → __decrease_property_reference_count →
+    // __deallocate_object), so releasing a chain deeper than roughly
+    // 25-50k objects overflowed the C stack (exit 139) — mid-run when the
+    // last reference dropped, and at exit when a static holding the graph
+    // was dereferenced. The runtime now runs the death cascade on the
+    // isolate's explicit work list, so the C stack use is bounded whatever
+    // the graph depth. These tests release graphs far deeper than the old
+    // limit: before the fix the suite process died with a stack overflow.
+
+    class DrNode {
+        import Am.Lang
+        var next: DrNode? = null
+        var leaf: DrNode? = null
+        var payload: Int = 0
+    }
+
+    class DeepReleaseTests {
+        import Am.Lang
+        import Am.Tests
+
+        test deepChainReleaseMidRunDoesNotOverflowTheCStack() {
+            var head: DrNode? = null
+            var i: Int = 0
+            while (i < 100000) {
+                var n = new DrNode()
+                n.next = head
+                n.payload = i
+                head = n
+                i++
+            }
+            Assert.assertEquals(99999, head?.payload)
+            head = null
+            // The release above must have completed; the heap is usable again.
+            var m = new DrNode()
+            m.payload = 1
+            Assert.assertEquals(1, m.payload)
+        }
+
+        test deepGraphReleaseWithTwoEdgesPerNodeDoesNotOverflowTheCStack() {
+            // Every node holds the chain on `next` and a fresh leaf on
+            // `leaf`, so each drain step stacks two deaths.
+            var head: DrNode? = null
+            var i: Int = 0
+            while (i < 100000) {
+                var n = new DrNode()
+                n.next = head
+                n.leaf = new DrNode()
+                n.payload = i
+                head = n
+                i++
+            }
+            Assert.assertEquals(99999, head?.payload)
+            head = null
+            var m = new DrNode()
+            m.payload = 2
+            Assert.assertEquals(2, m.payload)
+        }
+    }
+}

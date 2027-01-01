@@ -1,0 +1,27 @@
+namespace Tests.GenericAnyCallback {
+    struct Point {
+        var x: Int
+    }
+
+    class Callback<U> {
+        fun same(expected: U, actual: U): Bool {
+            var compare = (value: U) => value == expected
+            return compare(actual)
+        }
+    }
+
+    class GenericAnyCallbackTests {
+        import Am.Tests
+
+        test genericLambdaReceivesTheWholeAnyBox() {
+            var callback = new Callback<Any>()
+            Assert.assertTrue(callback.same("hello", "hello"))
+            Assert.assertFalse(callback.same("hello", "goodbye"))
+            Assert.assertTrue(callback.same(42, 42))
+            Assert.assertFalse(callback.same(42, "42"))
+            var point: Point = { x: 3 }
+            var anyPoint: Any = point as Any
+            Assert.assertTrue(callback.same(anyPoint, anyPoint))
+        }
+    }
+}

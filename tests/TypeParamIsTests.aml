@@ -1,0 +1,357 @@
+namespace Tests {
+
+    // #1009/#1006: `T is X` / `T is exact X` on a type parameter inside a
+    // function body is a compile-time constant per variant with the runtime
+    // `is` meaning. Each pattern is run across primitives, nullable
+    // primitives, String, String?, Any, an object, a struct and an enum.
+
+    class TpItem {
+        fun tag(): Int { return 1 }
+    }
+    struct TpPoint {
+        var x: Int
+    }
+    enum TpColor { red = 1 }
+
+    class TpProbe<T> {
+        // 1 when T is object-like, 0 otherwise.
+        fun isObject(): Int {
+            if (T is Object) { return 1 }
+            return 0
+        }
+        // 1 when T is Any (runtime `is` meaning: always true for Any itself).
+        fun isAny(): Int {
+            if (T is Any) { return 1 }
+            return 0
+        }
+        // 1 only when T is bound to exactly Any.
+        fun isExactAny(): Int {
+            if (T is exact Any) { return 1 }
+            return 0
+        }
+        // 1 only when T is bound to exactly Int (Int? is not exact Int).
+        fun isExactInt(): Int {
+            if (T is exact Int) { return 1 }
+            return 0
+        }
+        // 1 for T = Int and T = Int? — #1009 round 5: a type test on a type
+        // parameter ignores T's nullability, so Int? tests like Int.
+        fun isInt(): Int {
+            if (T is Int) { return 1 }
+            return 0
+        }
+        // #1009 round 5: String? tests like String, so it IS exact String.
+        fun isExactString(): Int {
+            if (T is exact String) { return 1 }
+            return 0
+        }
+        // logical combination: object-like and not Any-exact.
+        fun logic(): Int {
+            if ((T is Object) && !(T is exact Any) || (T is exact Int)) { return 1 }
+            return 0
+        }
+        // while (T is X): constant false drops the loop body entirely.
+        fun loopCount(): Int {
+            var i = 0
+            while (T is exact Int) {
+                i = i + 1
+                if (i > 3) { break }
+            }
+            return i
+        }
+        // else-if chain: first constant-true branch wins.
+        fun chain(): Int {
+            if (T is exact Int) { return 1 }
+            else if (T is exact Any) { return 2 }
+            else if (T is Object) { return 3 }
+            else { return 4 }
+        }
+        // 1 only when T is bound to exactly Object (#1009 round 3: `exact`
+        // must force per-variant bodies when variants disagree).
+        fun isExactObject(): Int {
+            if (T is exact Object) { return 1 }
+            return 0
+        }
+    }
+
+    // #1009 round 3: a field or call result of type T carries the substituted
+    // nullability — T = String? makes `is Object` false, not always true.
+    class TpBox<T>(var v: T) {
+        fun get(): T { return this.v }
+        fun fieldIsObject(): Int {
+            if (this.v is Object) { return 1 }
+            return 0
+        }
+        fun callIsObject(): Int {
+            if (this.get() is Object) { return 1 }
+            return 0
+        }
+        // An array element of type T folds per the element type: T = Int is
+        // never a String, T = String is a runtime test.
+        fun arrayIsString(): Int {
+            var a = new T[1]
+            a[0] = this.v
+            if (a[0] is String) { return 1 }
+            return 0
+        }
+    }
+
+    // #1009 round 9 (review qj): `T is X` inside a member call's arguments
+    // and inside a lambda passed to a method is still a type-parameter test.
+    class TpArgs<T>(var v: T) {
+        fun id(b: Bool): Bool { return b }
+        fun run(f: () => Int): Int { return f() }
+        fun argIsObject(): Int {
+            if (this.id(T is Object)) { return 1 }
+            return 0
+        }
+        fun lambdaIsObject(): Int {
+            return this.run(() => {
+                if (T is Object) { return 1 }
+                return 0
+            })
+        }
+        fun lambdaIsNullable(): Int {
+            return this.run(() => {
+                if (T is nullable) { return 1 }
+                return 0
+            })
+        }
+    }
+
+    // #1009 round 9 (review qm): a method's own type parameter is visible
+    // inside a lambda in that method, instance and static.
+    class TpMethod<T>(var v: T) {
+        fun m<U>(u: U): String {
+            var f: () => String = () => {
+                var r = ""
+                if (U is nullable) { r = r + "?" } else { r = r + "-" }
+                if (U is exact Int) { r = r + "i" } else { r = r + "-" }
+                return r
+            }
+            return f()
+        }
+    }
+    class TpStaticMethod {
+        static fun s<U>(u: U): String {
+            var f: () => String = () => {
+                if (U is nullable) { return "?" }
+                return "-"
+            }
+            return f()
+        }
+    }
+
+    class TypeParamIsTests {
+        import Am.Tests
+
+        // #1009 round 9 (review qm): method type parameter U inside a lambda.
+        test methodTypeParamIsVisibleInsideLambda() {
+            Assert.assertEquals("-i", new TpMethod<Int>(1).m<Int>(1))
+            var iq: Int? = 1
+            Assert.assertEquals("?i", new TpMethod<Int>(1).m<Int?>(iq))
+            Assert.assertEquals("-", TpStaticMethod.s<Int>(1))
+            Assert.assertEquals("?", TpStaticMethod.s<Int?>(iq))
+        }
+
+        // #1009 round 9 (review qj): type-parameter tests in call arguments
+        // and in a lambda passed to a method fold per variant, under v1 and V2.
+        test typeParamIsInCallArgsAndLambda() {
+            Assert.assertEquals(1, new TpArgs<String>("a").argIsObject())
+            Assert.assertEquals(0, new TpArgs<Int>(1).argIsObject())
+            Assert.assertEquals(1, new TpArgs<String>("a").lambdaIsObject())
+            Assert.assertEquals(0, new TpArgs<Int>(1).lambdaIsObject())
+            Assert.assertEquals(0, new TpArgs<String>("a").lambdaIsNullable())
+            var sq: String? = "a"
+            Assert.assertEquals(1, new TpArgs<String?>(sq).lambdaIsNullable())
+        }
+
+        test isObjectAcrossTypes() {
+            Assert.assertEquals(0, new TpProbe<Int>().isObject())
+            Assert.assertEquals(0, new TpProbe<Int?>().isObject())
+            Assert.assertEquals(0, new TpProbe<Long>().isObject())
+            Assert.assertEquals(0, new TpProbe<Bool>().isObject())
+            Assert.assertEquals(0, new TpProbe<Double>().isObject())
+            Assert.assertEquals(1, new TpProbe<String>().isObject())
+            Assert.assertEquals(1, new TpProbe<String?>().isObject())
+            Assert.assertEquals(0, new TpProbe<Any>().isObject())
+            Assert.assertEquals(1, new TpProbe<TpItem>().isObject())
+            Assert.assertEquals(0, new TpProbe<TpPoint>().isObject())
+            Assert.assertEquals(0, new TpProbe<TpColor>().isObject())
+        }
+
+        test isAnyIsAlwaysTrue() {
+            Assert.assertEquals(1, new TpProbe<Int>().isAny())
+            Assert.assertEquals(1, new TpProbe<String>().isAny())
+            Assert.assertEquals(1, new TpProbe<Any>().isAny())
+            Assert.assertEquals(1, new TpProbe<TpPoint>().isAny())
+        }
+
+        test exactAnyOnlyForAny() {
+            Assert.assertEquals(0, new TpProbe<Int>().isExactAny())
+            Assert.assertEquals(0, new TpProbe<String>().isExactAny())
+            Assert.assertEquals(1, new TpProbe<Any>().isExactAny())
+            Assert.assertEquals(0, new TpProbe<TpItem>().isExactAny())
+        }
+
+        test exactIntIsTrueForNullableInt() {
+            // #1009 round 5: nullability of T is ignored — Int? is exact Int.
+            Assert.assertEquals(1, new TpProbe<Int>().isExactInt())
+            Assert.assertEquals(1, new TpProbe<Int?>().isExactInt())
+            Assert.assertEquals(0, new TpProbe<Long>().isExactInt())
+        }
+
+        test isIntForNullableInt() {
+            // #1009 round 5: Int? tests like Int.
+            Assert.assertEquals(1, new TpProbe<Int>().isInt())
+            Assert.assertEquals(1, new TpProbe<Int?>().isInt())
+            Assert.assertEquals(0, new TpProbe<String>().isInt())
+        }
+
+        test exactStringVsNullable() {
+            // #1009 round 5: nullability of T is ignored — String? is exact String.
+            Assert.assertEquals(1, new TpProbe<String>().isExactString())
+            Assert.assertEquals(1, new TpProbe<String?>().isExactString())
+        }
+
+        test logicalOperators() {
+            // Int: (false && ...) || true(exact Int) = 1. String: (true && true) || false = 1.
+            // Any: (false && !true) || false = 0. TpPoint: false || false = 0.
+            Assert.assertEquals(1, new TpProbe<Int>().logic())
+            Assert.assertEquals(1, new TpProbe<String>().logic())
+            Assert.assertEquals(0, new TpProbe<Any>().logic())
+            Assert.assertEquals(0, new TpProbe<TpPoint>().logic())
+        }
+
+        test whileLoopFolds() {
+            Assert.assertEquals(4, new TpProbe<Int>().loopCount())
+            Assert.assertEquals(0, new TpProbe<String>().loopCount())
+            Assert.assertEquals(0, new TpProbe<Any>().loopCount())
+        }
+
+        test elseIfChain() {
+            Assert.assertEquals(1, new TpProbe<Int>().chain())
+            Assert.assertEquals(2, new TpProbe<Any>().chain())
+            Assert.assertEquals(3, new TpProbe<String>().chain())
+            Assert.assertEquals(3, new TpProbe<TpItem>().chain())
+            Assert.assertEquals(1, new TpProbe<Int?>().chain()) // round 5: exact Int is true for Int?
+            Assert.assertEquals(4, new TpProbe<TpPoint>().chain())
+            Assert.assertEquals(4, new TpProbe<TpColor>().chain())
+        }
+
+        // #1009 round 2: `v is X` on a variable folds at compile time whenever
+        // v's static type decides it — the runtime results must match the fold
+        // table, in non-generic code too.
+        test staticIsFoldTableAtRuntime() {
+            var p = new StaticIsProbe()
+            Assert.assertEquals(1, p.stringIsObject("s"))
+            Assert.assertEquals(1, p.dogIsAnimal(new StDog()))
+            Assert.assertEquals(2, p.intIsString(5))
+            Assert.assertEquals(1, p.animalIsDog(new StDog()))
+            Assert.assertEquals(2, p.animalIsDog(new StAnimal()))
+            Assert.assertEquals(1, p.nullableStringIsObject("s"))
+            Assert.assertEquals(2, p.nullableStringIsObject(null))
+            Assert.assertEquals(1, p.anyIsInt(3))
+            Assert.assertEquals(2, p.anyIsInt("s"))
+            Assert.assertEquals(1, p.ifaceIsClass(new StWalker()))
+            Assert.assertEquals(2, p.ifaceIsClassNull(null))
+        }
+
+        // A folded-false first branch drops out of an else-if chain; the
+        // runtime test after it decides. A side effect in the tested
+        // expression runs exactly once.
+        test staticIsMixedChainAndSideEffect() {
+            var p = new StaticIsProbe()
+            Assert.assertEquals(2, p.chain(new StDog(), 1))
+            Assert.assertEquals(3, p.chain(new StAnimal(), 1))
+            StaticIsProbe.calls = 0
+            Assert.assertEquals(1, p.sideEffect())
+            Assert.assertEquals(1, StaticIsProbe.calls)
+        }
+
+        // #1009 round 3: `T is exact Object` is per-variant (Object -> 1,
+        // String -> 0); the body must not stay shared across disagreeing
+        // object variants.
+        test exactObjectIsPerVariant() {
+            Assert.assertEquals(1, new TpProbe<Object>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<String>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<TpItem>().isExactObject())
+            Assert.assertEquals(0, new TpProbe<Any>().isExactObject())
+        }
+
+        // #1009 round 3: a field or call of type T with T = String? —
+        // `is Object` must be false (null is not an Object), not folded true.
+        test fieldAndCallOfTypeParamRespectNullability() {
+            Assert.assertEquals(0, new TpBox<String?>(null).fieldIsObject())
+            Assert.assertEquals(0, new TpBox<String?>(null).callIsObject())
+            Assert.assertEquals(1, new TpBox<String?>("a").fieldIsObject())
+            Assert.assertEquals(1, new TpBox<String?>("a").callIsObject())
+            Assert.assertEquals(1, new TpBox<String>("a").fieldIsObject())
+            Assert.assertEquals(0, new TpBox<Int>(1).fieldIsObject())
+        }
+
+        // #1009 round 3: `a[0] is String` with a: T[] folds per element type.
+        test arrayElementIsFoldsPerElementType() {
+            Assert.assertEquals(0, new TpBox<Int>(1).arrayIsString())
+            Assert.assertEquals(1, new TpBox<String>("a").arrayIsString())
+            Assert.assertEquals(0, new TpBox<Long>(1).arrayIsString())
+        }
+
+        // #1009 round 3: an unset object-array slot is null, so the runtime
+        // test is false and the else is NOT dropped (bind and render must
+        // agree on one decision).
+        test unsetObjectArraySlotTakesTheElse() {
+            Assert.assertEquals(2, new StaticIsProbe().unsetSlotElse())
+        }
+    }
+
+    class StAnimal {}
+    class StDog : StAnimal {}
+    interface StWalkable {}
+    class StWalker : StWalkable {}
+
+    class StaticIsProbe {
+        static var calls: Int = 0
+        static fun bump(): Int {
+            StaticIsProbe.calls = StaticIsProbe.calls + 1
+            return 1
+        }
+        fun stringIsObject(s: String): Int {
+            if (s is Object) { return 1 } else { return 2 }
+        }
+        fun dogIsAnimal(d: StDog): Int {
+            if (d is StAnimal) { return 1 } else { return 2 }
+        }
+        fun intIsString(i: Int): Int {
+            if (i is String) { return 1 } else { return 2 }
+        }
+        fun animalIsDog(a: StAnimal): Int {
+            if (a is StDog) { return 1 } else { return 2 }
+        }
+        fun nullableStringIsObject(s: String?): Int {
+            if (s is Object) { return 1 } else { return 2 }
+        }
+        fun anyIsInt(x: Any): Int {
+            if (x is Int) { return 1 } else { return 2 }
+        }
+        fun ifaceIsClass(w: StWalkable): Int {
+            if (w is StWalker) { return 1 } else { return 2 }
+        }
+        fun ifaceIsClassNull(w: StWalkable?): Int {
+            if (w is StWalker) { return 1 } else { return 2 }
+        }
+        fun chain(a: StAnimal, i: Int): Int {
+            if (i is String) { return 1 }
+            else if (a is StDog) { return 2 }
+            else { return 3 }
+        }
+        fun sideEffect(): Int {
+            if (StaticIsProbe.bump() is String) { return -1 }
+            return StaticIsProbe.calls
+        }
+        fun unsetSlotElse(): Int {
+            var arr = new String[3]
+            if (arr[0] is String) { return 1 } else { return 2 }
+        }
+    }
+}

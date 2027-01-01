@@ -1,0 +1,173 @@
+namespace Tests {
+    interface RegressionPut {
+        fun put(value: Int): Int
+        fun put(value: String): Int
+        fun put(value: Long): Int
+    }
+
+    open class RegressionPutBase : RegressionPut {
+        fun put(value: Long): Int { return 3 }
+        open fun put(value: String): Int { return 2 }
+        fun put(value: Int): Int { return 1 }
+    }
+
+    class RegressionPutChild : RegressionPutBase {
+        override fun put(value: String): Int { return 20 }
+    }
+
+    struct RegressionPoint { var x: Int }
+
+    enum RegressionTag { first = 1 }
+
+    class RegressionCallback<T> {
+        fun call(f: (value: T) => Int): Int {
+            var missing: T? = null
+            return f(missing)
+        }
+    }
+
+    class RegressionNestedCallback<T> {
+        fun nested(value: T): T {
+            var outer: () => T = () => {
+                var inner: () => T = () => value
+                return inner()
+            }
+            return outer()
+        }
+    }
+
+    class V2DispatchRegressionTests {
+        import Am.Lang
+        import Am.Tests
+
+        ext fun coordinate(p: RegressionPoint): Int { return p.x }
+
+        test interfaceOverloadUsesTheMatchingImplementation() {
+            var putter: RegressionPut = new RegressionPutChild()
+            Assert.assertEquals(1, putter.put(42))
+            Assert.assertEquals(20, putter.put("text"))
+            Assert.assertEquals(3, putter.put(42L))
+        }
+
+        test genericLambdasCheckNullBeforeDispatch() {
+            V2DispatchRegressionTests.checkArgument(() => new RegressionCallback<String>().call((s: String) => s.length()))
+            V2DispatchRegressionTests.checkArgument(() => new RegressionCallback<Int>().call((n: Int) => n))
+            V2DispatchRegressionTests.checkArgument(() => new RegressionCallback<RegressionPoint>().call((p: RegressionPoint) => p.x))
+            V2DispatchRegressionTests.checkArgument(() => new RegressionCallback<RegressionTag>().call((tag: RegressionTag) => tag.getValue()))
+        }
+
+        static fun checkArgument(f: () => Int) {
+            var error = ""
+            try {
+                f()
+            } catch (e: Exception) {
+                error = e.message
+            }
+            Assert.assertEquals("NullArgumentError: value at line 25 is null during non-null conversion", error)
+        }
+
+        test nestedLambdaUsesItsGenericClassVariant() {
+            var strings = new RegressionNestedCallback<String?>()
+            Assert.assertEquals("text", strings.nested("text"))
+            Assert.assertTrue(strings.nested(null) == null)
+            var ints = new RegressionNestedCallback<Int?>()
+            Assert.assertEquals(7, ints.nested(7)!!)
+            Assert.assertTrue(ints.nested(null) == null)
+            var points = new RegressionNestedCallback<RegressionPoint>()
+            var p: RegressionPoint = { x: 6 }
+            Assert.assertEquals(6, points.nested(p).x)
+        }
+
+        test structExtensionRunsInTemplateAndLambda() {
+            var p: RegressionPoint = { x: 42 }
+            Assert.assertEquals("42", "${p.coordinate()}")
+            var callback: () => Int = () => p.coordinate()
+            Assert.assertEquals(42, callback())
+        }
+
+        test multilineStoreReportsTheConvertedValue() {
+            var error = ""
+            var missing: Int? = null
+            try {
+                var value: Int =
+                    missing
+                Assert.assertEquals(0, value)
+            } catch (e: Exception) {
+                error = e.message
+            }
+            Assert.assertEquals("NullAssignmentError: value at line 93 is null during non-null conversion", error)
+        }
+
+        static fun nonNullReturn(missing: Int?): Int {
+            return
+                missing
+        }
+
+        test multilineReturnReportsTheConvertedValue() {
+            var error = ""
+            try {
+                V2DispatchRegressionTests.nonNullReturn(null)
+            } catch (e: Exception) {
+                error = e.message
+            }
+            Assert.assertEquals("NullAssignmentError: value at line 103 is null during non-null conversion", error)
+        }
+
+        test nullableCastReportsNullCastError() {
+            var error = ""
+            var missing: Int? = null
+            try {
+                var value: Long =
+                    missing as Long
+                Assert.assertEquals(0L, value)
+            } catch (e: Exception) {
+                error = e.message
+            }
+            Assert.assertEquals("NullCastError: cannot cast null Int? to non-null Long", error)
+        }
+
+        test nullableStructCallbackPreservesNullInTheReceiverVariant() {
+            var field = new RegressionFunctionField<RegressionPoint?>((p: RegressionPoint?) => {
+                if (p == null) { return -1 }
+                return p!!.x
+            })
+            var caller = new RegressionFunctionCaller<Bool>()
+            var p: RegressionPoint? = { x: 4 }
+            Assert.assertEquals(4, caller.call(field, p))
+            Assert.assertEquals(-1, caller.call(field, null))
+        }
+
+        test genericInterfaceUsesTheDeclaringVariant() {
+            var parent: RegressionGenericPut<String> = new RegressionGenericImplementation()
+            var child: RegressionGenericChild = new RegressionGenericImplementation()
+            Assert.assertEquals(1, parent.put(7, "arg"))
+            Assert.assertEquals(2, parent.put("text", 0))
+            Assert.assertEquals(1, child.put(7, "arg"))
+            Assert.assertEquals(2, child.put("text", 0))
+            Assert.assertEquals(3, child.put(7L))
+        }
+    }
+
+    interface RegressionGenericPut<T> {
+        fun put(value: T, tag: Int): Int
+        fun put(value: Int, tag: String): Int
+    }
+
+    interface RegressionGenericChild : RegressionGenericPut<String> {
+        fun put(value: Long): Int
+    }
+
+    class RegressionGenericImplementation : RegressionGenericChild {
+        fun put(value: Int, tag: String): Int { return 1 }
+        fun put(value: String, tag: Int): Int { return 2 }
+        fun put(value: Long): Int { return 3 }
+    }
+
+    class RegressionFunctionField<T>(var callback: (value: T) => Int) {}
+
+    class RegressionFunctionCaller<T> {
+        fun call(receiver: RegressionFunctionField<RegressionPoint?>, value: RegressionPoint?): Int {
+            return receiver.callback(value)
+        }
+    }
+}

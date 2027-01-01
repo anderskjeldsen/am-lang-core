@@ -1,0 +1,242 @@
+namespace Tests {
+
+    class SctError(msg: String) : Exception(msg) {
+        import Am.Lang
+    }
+
+    class SctBox {
+        import Am.Lang
+        var v: Int = 0
+    }
+
+    // #1637: a suspension inside a `catch` body. v1 rendered the catch body
+    // without its function (the clause's function variant was never bound), so
+    // a suspend point there saved none of its statement's temps: the store
+    // `this.arrI[1] = this.park(3)` resumed with the index, the array holder
+    // and the element pointer uninitialized and segfaulted on the write. Every
+    // statement form is run with the suspension inside the catch body.
+    // Runtime counterpart of SuspendCatchStoreStateRenderTest in
+    // am-lang-compiler-code.
+    class SuspendCatchTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+
+        var arrI: Int[] = new Int[6]
+        var arrS: String[] = new String[2]
+        var arrA: Any[] = new Any[2]
+        var field: Int = 0
+        var box: SctBox = new SctBox()
+        var finished: Bool = false
+        var log: String = ""
+        var evals: String = ""
+
+        suspend fun park(v: Int): Int {
+            suspend(cont) { SuspendCatchTests.pending = cont }
+            return v
+        }
+
+        suspend fun parkStr(v: String): String {
+            suspend(cont) { SuspendCatchTests.pending = cont }
+            return v
+        }
+
+        suspend fun parkAny(v: Int): Any {
+            suspend(cont) { SuspendCatchTests.pending = cont }
+            return v as Any
+        }
+
+        suspend fun parkThrow(m: String): Int {
+            suspend(cont) { SuspendCatchTests.pending = cont }
+            throw new Exception(m)
+        }
+
+        fun boom(m: String) { throw new Exception(m) }
+
+        fun boomOwn(m: String) { throw new SctError(m) }
+
+        fun n(tag: String, v: Int): Int {
+            this.evals = this.evals + tag
+            return v
+        }
+
+        fun take3(a: Int, b: String, c: Int): String { return a.toString() + "/" + b + "/" + c.toString() }
+
+        fun drain() {
+            var guard = 0
+            while (!this.finished && guard < 200) {
+                var c = SuspendCatchTests.pending
+                SuspendCatchTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        suspend fun runStores() {
+            try {
+                this.boom("x")
+            } catch (e: Exception) {
+                this.arrI[1] = this.park(3)
+                this.arrI[this.n("i", 2)] = this.park(4)
+                this.arrI[3] = 10
+                this.arrI[3] += this.park(5)
+                this.arrI[4] = 3
+                this.arrI[4] <<= this.park(2)
+                this.arrS[1] = this.parkStr("s")
+                this.arrA[1] = this.parkAny(8)
+                this.field = this.park(7)
+                this.field += this.park(100)
+                this.box.v = this.park(21)
+            }
+            this.finished = true
+        }
+
+        test storesInACatchBodyKeepTheirTempsAcrossTheSuspension() {
+            var t = new SuspendCatchTests()
+            t.runStores()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(3, t.arrI[1])
+            Assert.assertEquals(4, t.arrI[2])
+            Assert.assertEquals("i", t.evals)
+            Assert.assertEquals(15, t.arrI[3])
+            Assert.assertEquals(12, t.arrI[4])
+            Assert.assertEquals("s", t.arrS[1])
+            Assert.assertEquals(8, t.arrA[1] as Int)
+            Assert.assertEquals(107, t.field)
+            Assert.assertEquals(21, t.box.v)
+        }
+
+        suspend fun runValues() {
+            try {
+                this.boom("v")
+            } catch (e: Exception) {
+                // A call's earlier arguments are evaluated before the later
+                // suspending ones and must survive both suspensions.
+                var r = this.take3(this.n("a", 1), this.parkStr("m"), this.park(3))
+                this.log = this.log + r + ";"
+                var tpl = "a${this.n("t", 1)}b${this.park(2)}c${this.parkStr("z")}"
+                this.log = this.log + tpl + ";"
+                // The catch variable after the suspension.
+                var w = this.park(1)
+                this.log = this.log + e.message + w.toString() + ";"
+                var sum = this.n("s", 40) + this.park(2) * this.n("u", 2)
+                this.log = this.log + sum.toString() + ";"
+                var k = this.n("k", 2)
+                when (k) {
+                    1 -> { this.log = this.log + "one;" }
+                    2 -> { this.log = this.log + "two" + this.park(2).toString() + ";" }
+                    else -> { this.log = this.log + "other;" }
+                }
+                var pick = if (this.park(1) == 1) "y" else "n"
+                this.log = this.log + pick
+            }
+            this.finished = true
+        }
+
+        test callsTemplatesAndWhenInACatchBodyKeepTheirTemps() {
+            var t = new SuspendCatchTests()
+            t.runValues()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals("1/m/3;a1b2cz;v1;44;two2;y", t.log)
+            Assert.assertEquals("atsuk", t.evals)
+        }
+
+        suspend fun runNested() {
+            try {
+                this.boom("outer")
+            } catch (e: Exception) {
+                try {
+                    this.arrI[1] = this.park(31)
+                    this.arrI[this.parkThrow("inner")] = 5
+                } catch (e2: Exception) {
+                    this.arrI[2] = this.park(32)
+                    this.log = e2.message + "|" + e.message
+                }
+            }
+            // A catch inside a loop: one suspension per iteration.
+            for (i = 0 to 2) {
+                try {
+                    this.boom("L" + i.toString())
+                } catch (e: Exception) {
+                    this.arrI[i + 3] = this.park(50 + i)
+                    this.log = this.log + "|" + e.message + "=" + this.arrI[i + 3].toString()
+                }
+            }
+            this.finished = true
+        }
+
+        test nestedCatchAndCatchInALoopKeepTheirTemps() {
+            var t = new SuspendCatchTests()
+            t.runNested()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals(31, t.arrI[1])
+            Assert.assertEquals(32, t.arrI[2])
+            Assert.assertEquals("inner|outer|L0=50|L1=51|L2=52", t.log)
+        }
+
+        suspend fun rethrower() {
+            try {
+                this.boom("first")
+            } catch (e: Exception) {
+                this.arrI[1] = this.park(61)
+                throw new Exception("re:" + e.message + ":" + this.arrI[1].toString())
+            }
+        }
+
+        suspend fun rethrowSame() {
+            try {
+                this.boom("same")
+            } catch (e: Exception) {
+                this.arrI[2] = this.park(62)
+                throw e
+            }
+        }
+
+        suspend fun twoClauses(own: Bool): String {
+            try {
+                if (own) { this.boomOwn("mine") } else { this.boom("plain") }
+            } catch (e: SctError) {
+                this.arrI[3] = this.park(71)
+                return "own:" + e.message + ":" + this.arrI[3].toString()
+            } catch (e: Exception) {
+                this.arrI[4] = this.park(72)
+                return "ex:" + e.message + ":" + this.arrI[4].toString()
+            }
+            return "none"
+        }
+
+        suspend fun runRethrow() {
+            try {
+                this.rethrower()
+                this.log = this.log + "not thrown"
+            } catch (e: Exception) {
+                this.log = this.log + e.message
+            }
+            try {
+                this.rethrowSame()
+                this.log = this.log + "|not thrown"
+            } catch (e: Exception) {
+                this.log = this.log + "|" + e.message + ":" + this.arrI[2].toString()
+            }
+            var a = this.twoClauses(true)
+            var b = this.twoClauses(false)
+            this.log = this.log + "|" + a + "|" + b
+            this.finished = true
+        }
+
+        test rethrowAfterTheSuspensionAndTwoCatchClauses() {
+            var t = new SuspendCatchTests()
+            t.runRethrow()
+            t.drain()
+            Assert.assertTrue(t.finished)
+            Assert.assertEquals("re:first:61|same:62|own:mine:71|ex:plain:72", t.log)
+        }
+    }
+}

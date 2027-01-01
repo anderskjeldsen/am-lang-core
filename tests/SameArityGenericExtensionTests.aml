@@ -1,0 +1,34 @@
+namespace Tests {
+    class GenericTagExtensions {
+        ext fun residualTag<T>(receiver: T): Int { return 44 }
+        ext fun residualTag<T>(receiver: T, arg: Int): Int { return arg }
+        ext fun residualTag<T>(receiver: T, arg: String): Int { return 22 }
+    }
+
+    class GenericTagHolder<T>(var value: T) {
+        fun total(parameter: T): Int {
+            var local = parameter
+            var captured = () => {
+                var nested = () => local.residualTag(12)
+                return nested()
+            }
+            return this.residualTag(1) + this.value.residualTag(2) +
+                parameter.residualTag(3) + local.residualTag(4) + captured()
+        }
+    }
+
+    class SameArityGenericExtensionTests {
+        import Am.Tests
+
+        test picksCompatibleOverload() {
+            Assert.assertEquals(22, "a".residualTag("b"))
+            Assert.assertEquals(11, "a".residualTag(11))
+            Assert.assertEquals(44, "a".residualTag())
+        }
+
+        test bringsExtensionTypedefIntoSpecializedCaller() {
+            Assert.assertEquals(22, new GenericTagHolder<Int>(0).total(0))
+            Assert.assertEquals(22, new GenericTagHolder<String>("a").total("b"))
+        }
+    }
+}

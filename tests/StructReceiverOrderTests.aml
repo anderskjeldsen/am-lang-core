@@ -1,0 +1,163 @@
+namespace Tests {
+    struct StructReceiverOrderPoint {
+        var x: Int
+        var y: Int
+
+        fun bump(k: Int): Int {
+            this.x += k
+            return this.x * 100 + this.y
+        }
+
+        fun g(): Int {
+            this.x = 50
+            this.y = 9
+            return 1
+        }
+
+        fun self(): Int { return this.bump(this.g()) }
+    }
+
+    class StructReceiverOrderProbe {
+        import Am.Async
+
+        var p: StructReceiverOrderPoint
+        static var sharedPoint: StructReceiverOrderPoint
+        var arr: StructReceiverOrderPoint[] = new StructReceiverOrderPoint[1]
+        var pending: Continuation? = null
+        var result: Int = 0
+
+        fun mutateArray(): Int {
+            this.arr[0].x = 79
+            this.arr[0].y = 6
+            return 10
+        }
+
+        suspend fun pause(): Int {
+            suspend (continuation) {
+                this.pending = continuation
+            }
+            return 0
+        }
+
+        suspend fun localAfterPause() {
+            var p: StructReceiverOrderPoint
+            p.x = 1
+            this.result = p.bump(this.pause() + p.g())
+        }
+
+        suspend fun fieldAfterPause() {
+            this.p.x = 1
+            this.result = this.p.bump(this.pause() + this.p.g())
+        }
+
+        suspend fun staticAfterPause() {
+            StructReceiverOrderProbe.sharedPoint.x = 1
+            StructReceiverOrderProbe.sharedPoint.y = 0
+            this.result = StructReceiverOrderProbe.sharedPoint.bump(this.pause() + StructReceiverOrderProbe.sharedPoint.g())
+        }
+
+        suspend fun arrayAfterPause() {
+            this.arr[0].x = 1
+            this.pause()
+            this.result = this.arr[0].bump(this.arr[0].g())
+        }
+
+        suspend fun arrayMutationAfterPause() {
+            this.arr[0].x = 1
+            this.pause()
+            this.result = this.arr[0].bump(this.mutateArray())
+        }
+
+        suspend fun selfAfterPause() {
+            this.p.x = 1
+            this.pause()
+            this.result = this.p.self()
+        }
+
+        fun resume() {
+            var p = this.pending
+            this.pending = null
+            p!!.resume()
+        }
+    }
+
+    class StructReceiverOrderTests {
+        import Am.Tests
+
+        test placeReceiversSeeArgumentWrites() {
+            var p: StructReceiverOrderPoint
+            p.x = 1
+            Assert.assertEquals(5109, p.bump(p.g()))
+            Assert.assertEquals(51, p.x)
+            Assert.assertEquals(9, p.y)
+
+            var probe = new StructReceiverOrderProbe()
+            probe.p.x = 1
+            Assert.assertEquals(5109, probe.p.self())
+            Assert.assertEquals(51, probe.p.x)
+            Assert.assertEquals(9, probe.p.y)
+
+            probe.arr[0].x = 1
+            Assert.assertEquals(5109, probe.arr[0].bump(probe.arr[0].g()))
+            Assert.assertEquals(51, probe.arr[0].x)
+            Assert.assertEquals(9, probe.arr[0].y)
+            Assert.assertEquals(8906, probe.arr[0].bump(probe.mutateArray()))
+            Assert.assertEquals(89, probe.arr[0].x)
+            Assert.assertEquals(6, probe.arr[0].y)
+        }
+
+        test boxedFieldReceiversUseTheEarlierValue() {
+            var probe = new StructReceiverOrderProbe()
+            probe.p.x = 1
+            Assert.assertEquals(200, probe.p.bump(probe.p.g()))
+            Assert.assertEquals(2, probe.p.x)
+            Assert.assertEquals(0, probe.p.y)
+
+            StructReceiverOrderProbe.sharedPoint.x = 1
+            StructReceiverOrderProbe.sharedPoint.y = 0
+            Assert.assertEquals(200, StructReceiverOrderProbe.sharedPoint.bump(StructReceiverOrderProbe.sharedPoint.g()))
+            Assert.assertEquals(2, StructReceiverOrderProbe.sharedPoint.x)
+            Assert.assertEquals(0, StructReceiverOrderProbe.sharedPoint.y)
+        }
+
+        test localAndStructThisKeepTheirPlaceAfterResume() {
+            var probe = new StructReceiverOrderProbe()
+            probe.localAfterPause()
+            probe.resume()
+            Assert.assertEquals(5109, probe.result)
+            probe.selfAfterPause()
+            probe.resume()
+            Assert.assertEquals(5109, probe.result)
+            Assert.assertEquals(51, probe.p.x)
+            Assert.assertEquals(9, probe.p.y)
+        }
+
+        test boxedFieldReceiversRestoreTheirSnapshot() {
+            var probe = new StructReceiverOrderProbe()
+            probe.fieldAfterPause()
+            probe.resume()
+            Assert.assertEquals(200, probe.result)
+            Assert.assertEquals(2, probe.p.x)
+            Assert.assertEquals(0, probe.p.y)
+            probe.staticAfterPause()
+            probe.resume()
+            Assert.assertEquals(200, probe.result)
+            Assert.assertEquals(2, StructReceiverOrderProbe.sharedPoint.x)
+            Assert.assertEquals(0, StructReceiverOrderProbe.sharedPoint.y)
+        }
+
+        test resumedFunctionUsesInPlaceArrayReceivers() {
+            var probe = new StructReceiverOrderProbe()
+            probe.arrayAfterPause()
+            probe.resume()
+            Assert.assertEquals(5109, probe.result)
+            Assert.assertEquals(51, probe.arr[0].x)
+            Assert.assertEquals(9, probe.arr[0].y)
+            probe.arrayMutationAfterPause()
+            probe.resume()
+            Assert.assertEquals(8906, probe.result)
+            Assert.assertEquals(89, probe.arr[0].x)
+            Assert.assertEquals(6, probe.arr[0].y)
+        }
+    }
+}

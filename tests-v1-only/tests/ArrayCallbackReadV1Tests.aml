@@ -1,0 +1,26 @@
+namespace Tests {
+    class ArrayCallbackReadV1Tests {
+        import Am.Tests
+
+        static fun over(s: String): String { return s }
+        static fun over(f: () => String): String { return f() }
+
+        test overloadSelectionDoesNotDependOnDeclarationOrder() {
+            var f = () => "callback"
+            Assert.assertEquals("callback", ArrayCallbackReadV1Tests.over(f))
+            Assert.assertEquals("literal", ArrayCallbackReadV1Tests.over("literal"))
+        }
+
+        test unfilledNonNullElementFailsAtCallbackReturn() {
+            var items = new String[1]
+            var read = () => items[0]
+            var message = ""
+            try {
+                read()
+            } catch (e: Exception) {
+                message = e.message
+            }
+            Assert.assertTrue(message.startsWith("NullAssignmentError"))
+        }
+    }
+}

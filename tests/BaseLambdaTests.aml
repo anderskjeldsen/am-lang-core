@@ -1,0 +1,43 @@
+namespace Tests {
+    open class BaseLambdaParent<T>(var stored: T) {
+        import Am.Lang
+
+        open fun choose(value: T): T { return this.stored }
+
+        open fun update(value: T) { this.stored = value }
+    }
+
+    class BaseLambdaChild<T>(value: T) : BaseLambdaParent<T>(value) {
+        import Am.Lang
+
+
+        override fun choose(value: T): T {
+            var outer: () => T = () => {
+                var inner: () => T = () => base.choose(value)
+                return inner()
+            }
+            return outer()
+        }
+
+        override fun update(value: T) {
+            var write: () => void = () => { base.update(value) }
+            write()
+        }
+    }
+
+    class BaseLambdaTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nestedLambdaCallsTheParentOnTheCapturedReceiver() {
+            var named = new BaseLambdaChild<String>("first")
+            Assert.assertEquals("first", named.choose("other"))
+            named.update("second")
+            Assert.assertEquals("second", named.choose("other"))
+            var count = new BaseLambdaChild<Int?>(null)
+            Assert.assertTrue(count.choose(5) == null)
+            count.update(4)
+            Assert.assertEquals(4, count.choose(null) ?? 0)
+        }
+    }
+}

@@ -32,7 +32,7 @@ namespace Tests {
         // early `return` must still run that temp's cleanup dec.
         inline fun findIndex(wanted: Int): Int {
             var i = 0
-            while (i < this.values.length()) {
+            while ((i as UInt) < this.values.length()) {
                 var v = this.values[i]
                 if (v == wanted) {
                     return i
@@ -47,7 +47,7 @@ namespace Tests {
         // hold its own reference or this reads freed memory.
         inline fun findName(wanted: String): String {
             var i = 0
-            while (i < this.names.length()) {
+            while ((i as UInt) < this.names.length()) {
                 var n = this.names[i]
                 if (n.equals(wanted)) {
                     return n
@@ -62,7 +62,7 @@ namespace Tests {
         // released by the cascade, only the retained result keeps it.
         inline fun tagOf(wanted: String): String {
             var i = 0
-            while (i < this.names.length()) {
+            while ((i as UInt) < this.names.length()) {
                 var n = this.names[i]
                 if (n.equals(wanted)) {
                     return n + "-found"
@@ -84,7 +84,7 @@ namespace Tests {
         // as a real unwind (not be absorbed like an inline return).
         inline fun failingLookup(wanted: Int): Int {
             var i = 0
-            while (i < this.values.length()) {
+            while ((i as UInt) < this.values.length()) {
                 if (this.values[i] == wanted) {
                     throw new Exception("found forbidden value")
                 }

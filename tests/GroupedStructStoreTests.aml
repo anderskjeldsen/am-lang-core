@@ -1,0 +1,56 @@
+namespace Tests {
+    struct GroupedStoreItem { var value: Int }
+
+    class GroupedStructStoreTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        var items: GroupedStoreItem[] = new GroupedStoreItem[2]
+        var calls: Int = 0
+        var pending: Continuation? = null
+
+        fun index(): Int {
+            this.calls++
+            return 0
+        }
+
+        fun replace(): Int {
+            this.items = new GroupedStoreItem[2]
+            this.items[0].value = 40
+            return 2
+        }
+
+        suspend fun parkReplace(): Int {
+            suspend(c) { this.pending = c }
+            return this.replace()
+        }
+
+        suspend fun update() {
+            ((this.items[this.index()])).value += this.parkReplace()
+        }
+
+        test groupedReceiverSelectsTheOriginalSlotOnce() {
+            var probe = new GroupedStructStoreTests()
+            var old = probe.items
+            old[0].value = 10
+            (probe.items[probe.index()]).value += probe.replace()
+            Assert.assertEquals(12, old[0].value)
+            Assert.assertEquals(40, probe.items[0].value)
+            Assert.assertEquals(1, probe.calls)
+        }
+
+        test groupedReceiverSurvivesSuspension() {
+            var probe = new GroupedStructStoreTests()
+            var old = probe.items
+            old[0].value = 10
+            probe.update()
+            var c = probe.pending!!
+            probe.pending = null
+            c.resume()
+            Assert.assertEquals(12, old[0].value)
+            Assert.assertEquals(40, probe.items[0].value)
+            Assert.assertEquals(1, probe.calls)
+        }
+    }
+}

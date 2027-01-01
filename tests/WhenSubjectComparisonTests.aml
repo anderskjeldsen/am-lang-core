@@ -1,0 +1,50 @@
+namespace Tests {
+
+    // Redmine #839 (checked 2026-12-21, not a bug on current compiler-next):
+    // a `when` subject compared with a branch value of another type is NOT a
+    // type error when the comparison is legal Any equality — `x == "a"` with
+    // x: Int compiles and is false in both compilers, and the `when` branch
+    // behaves the same. What IS an error in both compilers is a primitive
+    // type mismatch (#1174): `when (x) { ln -> … }` with x: Int and
+    // ln: Long reports "Can't compare Int with Long" at the branch value.
+    // This test pins the legal side under both compilers; the error side is
+    // pinned by the compilers' own suites (v1 BindingRegressionsTest, V2
+    // ProjectCompileTest.comparisonPositionsAndConcreteGenericMembers).
+
+    class WhenSubjectComparisonTests {
+        import Am.Lang
+        import Am.Tests
+
+        test whenBranchValueOfAnotherObjectTypeIsAnyEquality() {
+            var x: Int = 5
+            // Plain == with another object type is legal (Any equality).
+            Assert.assertFalse(x == "a")
+            // The when branch value compares the same way: no match, else wins.
+            var r = when (x) {
+                ("a") -> "string"
+                else -> "else"
+            }
+            Assert.assertEquals("else", r)
+            var r2 = when (x) {
+                (new WhenSubjectComparisonTests()) -> "obj"
+                else -> "else2"
+            }
+            Assert.assertEquals("else2", r2)
+        }
+
+        test whenBranchValueOfSameTypeMatches() {
+            var x: Int = 5
+            var r = when (x) {
+                5 -> "five"
+                else -> "other"
+            }
+            Assert.assertEquals("five", r)
+            var s: String = "a"
+            var r2 = when (s) {
+                "a" -> "string"
+                else -> "else"
+            }
+            Assert.assertEquals("string", r2)
+        }
+    }
+}

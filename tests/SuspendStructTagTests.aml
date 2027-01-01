@@ -1,0 +1,59 @@
+namespace __SscTags {
+
+    struct TagLeaf {
+        import Am.Lang
+        var x: Int
+    }
+
+    // Redmine #1155 (round 3 review): a struct whose mangled C tag starts with `__`
+    // (namespace `__SscTags`) appears inside the array-element cast
+    // `(struct __SscTags_TagLeaf *) (void *) &__var252_ah[1]`. A text scan of the
+    // target temp's initializer misjudged the tag token and lost the store
+    // after a suspension; the renderer now records what each pointer temp's
+    // initializer reads where it emits the declaration.
+    class SuspendStructTagTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        var a: TagLeaf[] = new TagLeaf[2]
+        var finished: Bool = false
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                __SscTags.SuspendStructTagTests.pending = cont
+            }
+            return 10
+        }
+
+        suspend fun run() {
+            this.a[0].x = 1
+            this.a[1].x = 2
+            this.a[1].x += this.park()
+            Assert.assertEquals(12, this.a[1].x)
+            this.a[0].x += this.park()
+            Assert.assertEquals(11, this.a[0].x)
+            this.finished = true
+        }
+
+        private static fun drive(t: __SscTags.SuspendStructTagTests) {
+            var guard = 0
+            while (!t.finished && guard < 100) {
+                var c = __SscTags.SuspendStructTagTests.pending
+                __SscTags.SuspendStructTagTests.pending = null
+                if (c != null) {
+                    c.resume()
+                }
+                guard = guard + 1
+            }
+        }
+
+        test tagStructArrayElementKeepsItsStoreAcrossASuspension() {
+            var t = new __SscTags.SuspendStructTagTests()
+            t.run()
+            __SscTags.SuspendStructTagTests.drive(t)
+            Assert.assertTrue(t.finished)
+        }
+    }
+}

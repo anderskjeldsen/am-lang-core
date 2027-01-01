@@ -1,0 +1,70 @@
+namespace Tests {
+    class CallbackOverloadTests {
+        import Am.Tests
+
+        static fun choose(value: String): String { return "string:" + value }
+        static fun choose(callback: () => String): String { return "callback:" + callback() }
+        static fun reverse(callback: () => String): String { return "callback:" + callback() }
+        static fun reverse(value: String): String { return "string:" + value }
+
+        fun select(value: String): String { return "string:" + value }
+        fun select(callback: () => String): String { return "callback:" + callback() }
+        fun reverseSelect(callback: () => String): String { return "callback:" + callback() }
+        fun reverseSelect(value: String): String { return "string:" + value }
+
+        static fun generic<T>(value: T): String { return "generic" }
+        static fun generic(callback: () => String): String { return callback() }
+        static fun reverseGeneric(callback: () => String): String { return callback() }
+        static fun reverseGeneric<T>(value: T): String { return "generic" }
+
+        static fun anyValue(value: Any): String { return "any" }
+        static fun anyValue(callback: () => String): String { return callback() }
+        static fun reverseAnyValue(callback: () => String): String { return callback() }
+        static fun reverseAnyValue(value: Any): String { return "any" }
+
+        static fun objectValue(value: Object): String { return "object" }
+        static fun objectValue(callback: () => String): String { return callback() }
+        static fun reverseObjectValue(callback: () => String): String { return callback() }
+        static fun reverseObjectValue(value: Object): String { return "object" }
+
+        test compatibleSlotsKeepV1OverloadPrecedence() {
+            var f = () => "callback"
+            Assert.assertEquals("generic", CallbackOverloadTests.generic(f))
+            Assert.assertEquals("callback", CallbackOverloadTests.reverseGeneric(f))
+            Assert.assertEquals("any", CallbackOverloadTests.anyValue(f))
+            Assert.assertEquals("callback", CallbackOverloadTests.reverseAnyValue(f))
+            Assert.assertEquals("object", CallbackOverloadTests.objectValue(f))
+            Assert.assertEquals("object", CallbackOverloadTests.reverseObjectValue(f))
+        }
+
+        test staticOverloadsDistinguishFunctionValuesInBothOrders() {
+            var f = () => "value"
+            Assert.assertEquals("callback:value", CallbackOverloadTests.choose(f))
+            Assert.assertEquals("string:value", CallbackOverloadTests.choose("value"))
+            Assert.assertEquals("callback:value", CallbackOverloadTests.reverse(f))
+            Assert.assertEquals("string:value", CallbackOverloadTests.reverse("value"))
+        }
+
+        static fun typedResult(value: String): String { return value }
+        static fun typedResult(callback: () => Int): Int { return callback() }
+        static fun reverseTypedResult(callback: () => Int): Int { return callback() }
+        static fun reverseTypedResult(value: String): String { return value }
+
+        test resultTypeComesFromTheSelectedOverload() {
+            var callback = () => 4
+            var number = CallbackOverloadTests.typedResult(callback)
+            var text = CallbackOverloadTests.reverseTypedResult("word")
+            Assert.assertEquals(5, number + 1)
+            Assert.assertEquals(4, text.getLength())
+        }
+
+        test instanceOverloadsDistinguishFunctionValuesInBothOrders() {
+            var f = () => "value"
+            var receiver = new CallbackOverloadTests()
+            Assert.assertEquals("callback:value", receiver.select(f))
+            Assert.assertEquals("string:value", receiver.select("value"))
+            Assert.assertEquals("callback:value", receiver.reverseSelect(f))
+            Assert.assertEquals("string:value", receiver.reverseSelect("value"))
+        }
+    }
+}

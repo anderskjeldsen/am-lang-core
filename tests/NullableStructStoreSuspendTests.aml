@@ -1,0 +1,60 @@
+namespace Tests {
+    struct NullableStoreLeaf { var x: Int }
+    struct NullableStoreOuter {
+        var x: Int
+        var leaf: NullableStoreLeaf
+    }
+
+    class NullableStructStoreSuspendTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        var pending: Continuation? = null
+        var result: Int = 0
+
+        fun box(): NullableStoreOuter? {
+            var value: NullableStoreOuter
+            value.leaf.x = 10
+            value.x = 3
+            return value
+        }
+
+        suspend fun park(): Int {
+            suspend(c) { this.pending = c }
+            return 2
+        }
+
+        suspend fun update() {
+            var q = this.box()
+            q?.leaf.x = this.park()
+            q?.leaf.x += this.park()
+            q?.x = this.park()
+            q?.x += this.park()
+            var absent: NullableStoreOuter? = null
+            absent?.leaf.x = this.park()
+            this.result = q!!.leaf.x * 10 + q!!.x
+        }
+
+        test nullableStructStoreReachesItsPayload() {
+            var q = this.box()
+            q?.leaf.x = 5
+            q?.leaf.x += 2
+            q?.x = 8
+            q?.x += 2
+            Assert.assertEquals(7, q!!.leaf.x)
+            Assert.assertEquals(10, q!!.x)
+        }
+
+        test nullableStructStoreReachesItsPayloadAfterSuspend() {
+            this.update()
+            for (i = 0 until 4) {
+                var c = this.pending!!
+                this.pending = null
+                c.resume()
+            }
+            Assert.assertTrue(this.pending == null)
+            Assert.assertEquals(44, this.result)
+        }
+    }
+}

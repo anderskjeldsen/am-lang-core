@@ -149,16 +149,35 @@ static void Am_Threading_Thread__run_body(aisolate * const iso)
 	iso->boot = NULL;
 	aobject * runnable = boot != NULL ? __amlc_message_open(boot) : NULL;
 	if (runnable != NULL) {
-		// Runnable is an interface: run() is at functions[3], after the three
-		// inherited AnyInterface methods (see the libc twin).
-		Am_Lang_Runnable_f_run_0_T rFunc = (Am_Lang_Runnable_f_run_0_T) runnable->object_properties.iface_reference.iface_implementation->functions[3];
-		function_result r = rFunc(runnable->object_properties.iface_reference.implementation_object);
+		// run() follows the three inherited AnyInterface slots.
+		__anonymous_function *functions = __get_iface_functions(&Am_Lang_Runnable, runnable);
+		if (functions == NULL) __missing_iface_dispatch(&Am_Lang_Runnable);
+		Am_Lang_Runnable_f_run_0_T rFunc = (Am_Lang_Runnable_f_run_0_T) functions[3];
+		function_result r = rFunc(__interface_implementation_object(runnable));
 		if (r.exception != NULL) {
 			Am_Lang_Exception_f_printWithStackTrace_0(r.exception);
 			Am_Threading_Thread__notify_parent(iso, r.exception);
 			__decrease_reference_count(r.exception);
 		}
 		__decrease_reference_count(runnable);
+	}
+}
+
+// Finalizers registered on this task's own handle — the per-task
+// bsdsocket / amissl CloseLibrary case — run on this task, inside
+// __amlc_worker_run_finalizers (#1484): a stop request never cuts them
+// short, and an out of memory in one ends this task and reaches main
+// through the normal out-of-memory shutdown instead of exiting the
+// process from this task.
+static void Am_Threading_Thread__run_finalizers(aisolate * const iso)
+{
+	if (iso->self_handle != NULL) {
+#ifdef Am_Threading_Thread_f_runFinalizers_0__DIRECT_NOTHROW_ABI
+		Am_Threading_Thread_f_runFinalizers_0__direct(iso->self_handle);
+#else
+		function_result fr = Am_Threading_Thread_f_runFinalizers_0(iso->self_handle);
+		if (fr.exception != NULL) __decrease_reference_count(fr.exception);
+#endif
 	}
 }
 
@@ -179,17 +198,7 @@ void Am_Threading_Thread__InitTask()
 
 	__amlc_isolate_enter(iso);
 	__amlc_worker_run(iso, Am_Threading_Thread__run_body);
-
-	// Finalizers registered on this task's own handle — the per-task
-	// bsdsocket / amissl CloseLibrary case — run on this task.
-	if (iso->self_handle != NULL) {
-#ifdef Am_Threading_Thread_f_runFinalizers_0__DIRECT_NOTHROW_ABI
-		Am_Threading_Thread_f_runFinalizers_0__direct(iso->self_handle);
-#else
-		function_result fr = Am_Threading_Thread_f_runFinalizers_0(iso->self_handle);
-		if (fr.exception != NULL) __decrease_reference_count(fr.exception);
-#endif
-	}
+	__amlc_worker_run_finalizers(iso, Am_Threading_Thread__run_finalizers);
 
 	__amlc_isolate_teardown(iso);
 	// Last: drops the running task's own handle and sets iso->done (what

@@ -1,0 +1,160 @@
+namespace Tests {
+
+    // Redmine #1447: a safe call (`?.`) whose receiver chain roots at a `new`
+    // expression, through a property access, generated invalid C in V2 -- the
+    // guarded call was mangled with the ENCLOSING class as owner
+    // (`Enclosing_f_next_0` instead of `Leaf_f_next_0`), so gcc failed with
+    // "unknown type name". The safe-call cut resolved the receiver's type
+    // only when the chain root was a plain name; roots like `new X()`, a
+    // call, a group or a literal left the synthetic receiver typeless and the
+    // call fell back to the enclosing class. These tests pin the dispatch and
+    // the null semantics over the root kinds.
+
+    class ScnrLeaf {
+        import Am.Lang
+        var value: Int = 7
+        fun next(): ScnrLeaf {
+            this.value = this.value + 1
+            return this
+        }
+    }
+
+    class ScnrRoot {
+        import Am.Lang
+        var leaf: ScnrLeaf? = new ScnrLeaf()
+        fun spawn(): ScnrRoot {
+            return new ScnrRoot()
+        }
+        fun selfSafe(): ScnrLeaf? {
+            return this.leaf?.next()
+        }
+    }
+
+    class ScnrNullRoot {
+        import Am.Lang
+        var leaf: ScnrLeaf? = null
+    }
+
+    class ScnrBox<T>(var item: T) {
+        import Am.Lang
+    }
+
+    class SafeCallNewRootTests {
+        import Am.Lang
+        import Am.Tests
+
+        static fun makeRoot(): ScnrRoot {
+            return new ScnrRoot()
+        }
+
+        static fun makeNullRoot(): ScnrNullRoot {
+            return new ScnrNullRoot()
+        }
+
+        test safeCallRootedAtNewStaysNullOnANullProperty() {
+            var d = new ScnrNullRoot().leaf?.next()
+            Assert.assertTrue(d == null)
+        }
+
+        test safeCallRootedAtNewDispatchesOnThePropertyType() {
+            var d = new ScnrRoot().leaf?.next()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+        }
+
+        test safeCallRootedAtNewAfterACallLink() {
+            var d = new ScnrRoot().spawn().leaf?.next()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+        }
+
+        test safeCallRootedAtAGroupedNew() {
+            var d = (new ScnrNullRoot()).leaf?.next()
+            Assert.assertTrue(d == null)
+            var e = (new ScnrRoot()).leaf?.next()
+            Assert.assertTrue(e != null)
+            Assert.assertEquals(8, e?.value ?? -1)
+        }
+
+        test safeCallRootedAtACall() {
+            var d = SafeCallNewRootTests.makeNullRoot().leaf?.next()
+            Assert.assertTrue(d == null)
+            var e = SafeCallNewRootTests.makeRoot().leaf?.next()
+            Assert.assertTrue(e != null)
+            Assert.assertEquals(8, e?.value ?? -1)
+        }
+
+        test safeCallRootedAtACallResult() {
+            var holder = new ScnrRoot()
+            var d = holder.spawn().leaf?.next()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+        }
+
+        test safeCallRootedAtAVariable() {
+            var root = new ScnrNullRoot()
+            var d = root.leaf?.next()
+            Assert.assertTrue(d == null)
+            var live = new ScnrRoot()
+            var e = live.leaf?.next()
+            Assert.assertTrue(e != null)
+            Assert.assertEquals(8, e?.value ?? -1)
+        }
+
+        test safeCallRootedAtThis() {
+            var root = new ScnrRoot()
+            var d = root.selfSafe()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+        }
+
+        test safePropertyReadRootedAtNew() {
+            var v = new ScnrRoot().leaf?.value
+            Assert.assertEquals(7, v ?? -1)
+            var w = new ScnrNullRoot().leaf?.value
+            Assert.assertTrue(w == null)
+        }
+
+        test safeChainRootedAtNew() {
+            var d = new ScnrRoot().leaf?.next()?.next()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(9, d?.value ?? -1)
+            var e = new ScnrNullRoot().leaf?.next()?.next()
+            Assert.assertTrue(e == null)
+        }
+
+        test safeCallRootedAtNewInsideALambda() {
+            var f: () => ScnrLeaf? = () => new ScnrNullRoot().leaf?.next()
+            Assert.assertTrue(f() == null)
+            var g: () => ScnrLeaf? = () => new ScnrRoot().leaf?.next()
+            var d = g()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+        }
+
+        test safeCallRootedAtNewInsideANestedLambda() {
+            var f: () => Int = () => {
+                var g: () => ScnrLeaf? = () => new ScnrRoot().leaf?.next()
+                var d = g()
+                return d?.value ?? -1
+            }
+            Assert.assertEquals(8, f())
+        }
+
+        test safeCallRootedAtNewAsAStatement() {
+            // Result discarded: the statement handler delegates to the
+            // expression renderer's safe-chain cut.
+            new ScnrNullRoot().leaf?.next()
+            new ScnrRoot().leaf?.next()
+            Assert.assertTrue(true)
+        }
+
+        test safeCallRootedAtNewOnAGenericProperty() {
+            var d = new ScnrBox<ScnrLeaf>(new ScnrLeaf()).item?.next()
+            Assert.assertTrue(d != null)
+            Assert.assertEquals(8, d?.value ?? -1)
+            var e = new ScnrBox<ScnrLeaf?>(null).item?.next()
+            Assert.assertTrue(e == null)
+        }
+    }
+}

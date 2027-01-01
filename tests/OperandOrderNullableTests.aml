@@ -1,0 +1,190 @@
+namespace Tests {
+    class OperandOrderNullableTests {
+        import Am.Lang
+        import Am.Tests
+
+        var fieldByte: Byte? = 1B
+        static var staticByte: Byte? = 1B
+
+        fun clearByte(): Byte {
+            this.fieldByte = null
+            OperandOrderNullableTests.staticByte = null
+            return 10B
+        }
+
+        fun checkByte() {
+            this.fieldByte += this.clearByte()
+            Assert.assertTrue(this.fieldByte == 11B)
+            OperandOrderNullableTests.staticByte = 1B
+            OperandOrderNullableTests.staticByte += this.clearByte()
+            Assert.assertTrue(OperandOrderNullableTests.staticByte == 11B)
+        }
+
+        var fieldUByte: UByte? = 1UB
+        static var staticUByte: UByte? = 1UB
+
+        fun clearUByte(): UByte {
+            this.fieldUByte = null
+            OperandOrderNullableTests.staticUByte = null
+            return 10UB
+        }
+
+        fun checkUByte() {
+            this.fieldUByte += this.clearUByte()
+            Assert.assertTrue(this.fieldUByte == 11UB)
+            OperandOrderNullableTests.staticUByte = 1UB
+            OperandOrderNullableTests.staticUByte += this.clearUByte()
+            Assert.assertTrue(OperandOrderNullableTests.staticUByte == 11UB)
+        }
+
+        var fieldShort: Short? = 1S
+        static var staticShort: Short? = 1S
+
+        fun clearShort(): Short {
+            this.fieldShort = null
+            OperandOrderNullableTests.staticShort = null
+            return 10S
+        }
+
+        fun checkShort() {
+            this.fieldShort += this.clearShort()
+            Assert.assertTrue(this.fieldShort == 11S)
+            OperandOrderNullableTests.staticShort = 1S
+            OperandOrderNullableTests.staticShort += this.clearShort()
+            Assert.assertTrue(OperandOrderNullableTests.staticShort == 11S)
+        }
+
+        var fieldUShort: UShort? = 1US
+        static var staticUShort: UShort? = 1US
+
+        fun clearUShort(): UShort {
+            this.fieldUShort = null
+            OperandOrderNullableTests.staticUShort = null
+            return 10US
+        }
+
+        fun checkUShort() {
+            this.fieldUShort += this.clearUShort()
+            Assert.assertTrue(this.fieldUShort == 11US)
+            OperandOrderNullableTests.staticUShort = 1US
+            OperandOrderNullableTests.staticUShort += this.clearUShort()
+            Assert.assertTrue(OperandOrderNullableTests.staticUShort == 11US)
+        }
+
+        var fieldInt: Int? = 1
+        static var staticInt: Int? = 1
+
+        fun clearInt(): Int {
+            this.fieldInt = null
+            OperandOrderNullableTests.staticInt = null
+            return 10
+        }
+
+        fun checkInt() {
+            this.fieldInt += this.clearInt()
+            Assert.assertTrue(this.fieldInt == 11)
+            OperandOrderNullableTests.staticInt = 1
+            OperandOrderNullableTests.staticInt += this.clearInt()
+            Assert.assertTrue(OperandOrderNullableTests.staticInt == 11)
+        }
+
+        var fieldUInt: UInt? = 1UI
+        static var staticUInt: UInt? = 1UI
+
+        fun clearUInt(): UInt {
+            this.fieldUInt = null
+            OperandOrderNullableTests.staticUInt = null
+            return 10UI
+        }
+
+        fun checkUInt() {
+            this.fieldUInt += this.clearUInt()
+            Assert.assertTrue(this.fieldUInt == 11UI)
+            OperandOrderNullableTests.staticUInt = 1UI
+            OperandOrderNullableTests.staticUInt += this.clearUInt()
+            Assert.assertTrue(OperandOrderNullableTests.staticUInt == 11UI)
+        }
+
+        var fieldLong: Long? = 1L
+        static var staticLong: Long? = 1L
+
+        fun clearLong(): Long {
+            this.fieldLong = null
+            OperandOrderNullableTests.staticLong = null
+            return 10L
+        }
+
+        fun checkLong() {
+            this.fieldLong += this.clearLong()
+            Assert.assertTrue(this.fieldLong == 11L)
+            OperandOrderNullableTests.staticLong = 1L
+            OperandOrderNullableTests.staticLong += this.clearLong()
+            Assert.assertTrue(OperandOrderNullableTests.staticLong == 11L)
+        }
+
+        var fieldULong: ULong? = 1UL
+        static var staticULong: ULong? = 1UL
+
+        fun clearULong(): ULong {
+            this.fieldULong = null
+            OperandOrderNullableTests.staticULong = null
+            return 10UL
+        }
+
+        fun checkULong() {
+            this.fieldULong += this.clearULong()
+            Assert.assertTrue(this.fieldULong == 11UL)
+            OperandOrderNullableTests.staticULong = 1UL
+            OperandOrderNullableTests.staticULong += this.clearULong()
+            Assert.assertTrue(OperandOrderNullableTests.staticULong == 11UL)
+        }
+
+        var fieldFloat: Float? = 1.0F
+        static var staticFloat: Float? = 1.0F
+
+        fun clearFloat(): Float {
+            this.fieldFloat = null
+            OperandOrderNullableTests.staticFloat = null
+            return 10.0F
+        }
+
+        fun checkFloat() {
+            this.fieldFloat += this.clearFloat()
+            Assert.assertTrue(this.fieldFloat == 11.0F)
+            OperandOrderNullableTests.staticFloat = 1.0F
+            OperandOrderNullableTests.staticFloat += this.clearFloat()
+            Assert.assertTrue(OperandOrderNullableTests.staticFloat == 11.0F)
+        }
+
+        var fieldDouble: Double? = 1.0
+        static var staticDouble: Double? = 1.0
+
+        fun clearDouble(): Double {
+            this.fieldDouble = null
+            OperandOrderNullableTests.staticDouble = null
+            return 10.0
+        }
+
+        fun checkDouble() {
+            this.fieldDouble += this.clearDouble()
+            Assert.assertTrue(this.fieldDouble == 11.0)
+            OperandOrderNullableTests.staticDouble = 1.0
+            OperandOrderNullableTests.staticDouble += this.clearDouble()
+            Assert.assertTrue(OperandOrderNullableTests.staticDouble == 11.0)
+        }
+
+        test restoresNullablePrimitiveTagsAfterCompoundStore() {
+            var probe = new OperandOrderNullableTests()
+            probe.checkByte()
+            probe.checkUByte()
+            probe.checkShort()
+            probe.checkUShort()
+            probe.checkInt()
+            probe.checkUInt()
+            probe.checkLong()
+            probe.checkULong()
+            probe.checkFloat()
+            probe.checkDouble()
+        }
+    }
+}

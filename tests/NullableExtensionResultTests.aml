@@ -1,0 +1,18 @@
+namespace Tests {
+    class NullableExtensionResultTests {
+        import Am.Tests
+
+        ext fun maybeExtensionValue<T>(value: T, present: Bool): T? {
+            if (present) { return value }
+            return null
+        }
+
+        test infersNullableExtensionResult() {
+            var zero = 0
+            var missing = zero.maybeExtensionValue(false)
+            var present = zero.maybeExtensionValue(true)
+            Assert.assertEquals(17, missing ?? 17)
+            Assert.assertEquals(0, present ?? 17)
+        }
+    }
+}

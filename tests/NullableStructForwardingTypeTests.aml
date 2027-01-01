@@ -1,0 +1,36 @@
+namespace Tests {
+    struct ForwardedTestPoint { var x: Int }
+    struct OtherForwardedTestPoint { var x: Int }
+
+    class ForwardedStructTypeHolder<T>(var value: T) {
+        fun matches(value: Any): Bool { return value is T }
+        fun checker(value: Any): () => Bool { return () => value is T }
+    }
+
+    class ForwardedStructTypeRelay<T>(var field: ForwardedStructTypeHolder<T>) {
+        fun get(): ForwardedStructTypeHolder<T> { return this.field }
+
+        fun matches(parameter: ForwardedStructTypeHolder<T>, value: Any): Bool {
+            var local = parameter
+            var check = this.get().checker(value)
+            return this.field.matches(value) && local.matches(value) && check()
+        }
+    }
+
+    class NullableStructForwardingTypeTests {
+        import Am.Lang
+        import Am.Tests
+
+        test nullableStructArgumentKeepsItsTypeThroughForwarding() {
+            var point: ForwardedTestPoint = { x: 7 }
+            var other: OtherForwardedTestPoint = { x: 7 }
+            var nullablePoint: ForwardedTestPoint? = point
+            var boxed: Any = nullablePoint
+            var holder = new ForwardedStructTypeHolder<ForwardedTestPoint?>(nullablePoint)
+            var relay = new ForwardedStructTypeRelay<ForwardedTestPoint?>(holder)
+            Assert.assertTrue(relay.matches(holder, boxed))
+            Assert.assertFalse(relay.matches(holder, other as Any))
+            Assert.assertFalse(relay.matches(holder, null))
+        }
+    }
+}

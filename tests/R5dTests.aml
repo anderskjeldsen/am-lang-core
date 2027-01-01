@@ -5,8 +5,7 @@ namespace R5dTests {
     // reference return type, a typed declaration, an assignment to a local,
     // field, static or array element (NullAssignmentError), and an argument
     // to a non-null parameter (NullArgumentError), in v1 and V2. A non-null
-    // value passes through unchanged. A return declared as a type parameter
-    // (`fun get(): T`) is not checked.
+    // value passes through unchanged, including returns declared as a type parameter.
 
     interface R5dShape {
         fun area(): Int
@@ -184,9 +183,15 @@ namespace R5dTests {
             Assert.assertTrue(t.threw)
         }
 
-        test typeParameterReturnIsNotChecked() {
+        test typeParameterReturnChecksTheVariantNullability() {
             var b = new R5dBox<R5dFoo>()
-            Assert.assertTrue(b.get() == null)
+            var threw = false
+            try {
+                var v = b.get()
+            } catch (e: Exception) {
+                threw = R5dReturnTests.isAssignmentError(e)
+            }
+            Assert.assertTrue(threw)
             var s = new R5dBox<String?>()
             Assert.assertTrue(s.get() == null)
             var a = new R5dFoo()

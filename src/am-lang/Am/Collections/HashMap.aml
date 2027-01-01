@@ -5,7 +5,7 @@ namespace Am.Collections {
      * A hash table mapping keys to values, and the standard Map implementation. Any type works as
      * a key provided its hash() and equals() agree — String and the primitives do, and your own
      * classes do once you override both. Lookups and inserts are constant time on average; the
-     * table grows and rehashes itself when it passes half full. Two things to plan for: get()
+     * table grows and rehashes itself when it passes half full. Nullable keys may be null. get()
      * throws on a missing key rather than returning null, so guard with containsKey() when the key
      * may be absent, and iteration order is unspecified — buildKeys() hands back keys in bucket
      * order, not insertion order. Not synchronised.
@@ -44,11 +44,19 @@ namespace Am.Collections {
         /**
          * Entry keys, indexed by slot.
          */
+        #if K is Object
+        private var keys: K?[] = new K?[0]
+        #else
         private var keys: K[] = new K[0]
+        #endif
         /**
          * Entry values, indexed by slot and aligned with keys.
          */
+        #if V is Object
+        private var values: V?[] = new V?[0]
+        #else
         private var values: V[] = new V[0]
+        #endif
         /**
          * Number of buckets; a key's bucket is its hash modulo this.
          */
@@ -77,8 +85,16 @@ namespace Am.Collections {
             map.bucketSize = initialSize
             map.currentIndex = initialSize
             map.nextIndexes = new Int[initialSize]
-            map.keys = new K[initialSize]
-            map.values = new V[initialSize]
+            if (K is Object) {
+                map.keys = new K?[initialSize]
+            } else {
+                map.keys = new K[initialSize]
+            }
+            if (V is Object) {
+                map.values = new V?[initialSize]
+            } else {
+                map.values = new V[initialSize]
+            }
             map.keyIndexes = new Int[initialSize * 2]
             return map
         }
@@ -100,14 +116,29 @@ namespace Am.Collections {
          */
         fun get(key: K): V {
             if (this.keyIndexes.length() == 0) {
+                if (K is nullable || K is exact Any) {
+                    if (key == null) { throw new KeyNotFoundException("null") }
+                }
                 throw new KeyNotFoundException(key.toString())
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
             if (entryIndex >= 0) {
-                return this.values[entryIndex]
+                if (V is Object) {
+                    var value = this.values[entryIndex]
+                    if (value is Object) {
+                        return value!!
+                    }
+                    // A live entry can hold null when V itself is nullable.
+                    return value
+                } else {
+                    return this.values[entryIndex]
+                }
+            }
+            if (K is nullable || K is exact Any) {
+                if (key == null) { throw new KeyNotFoundException("null") }
             }
             throw new KeyNotFoundException(key.toString())
         }
@@ -143,8 +174,16 @@ namespace Am.Collections {
                 // entries (plus 256 bucket heads) for their first binding.
                 this.bucketSize = 8
                 this.nextIndexes = new Int[this.bucketSize]
-                this.keys = new K[this.bucketSize]
-                this.values = new V[this.bucketSize]
+                if (K is Object) {
+                    this.keys = new K?[this.bucketSize]
+                } else {
+                    this.keys = new K[this.bucketSize]
+                }
+                if (V is Object) {
+                    this.values = new V?[this.bucketSize]
+                } else {
+                    this.values = new V[this.bucketSize]
+                }
                 this.keyIndexes = new Int[this.bucketSize * 2]
                 this.currentIndex = this.bucketSize
             }
@@ -169,8 +208,16 @@ namespace Am.Collections {
                 this.freeHead = 0
 
                 this.nextIndexes = new Int[newBucketSize]
-                this.keys = new K[newBucketSize]
-                this.values = new V[newBucketSize]
+                if (K is Object) {
+                    this.keys = new K?[newBucketSize]
+                } else {
+                    this.keys = new K[newBucketSize]
+                }
+                if (V is Object) {
+                    this.values = new V?[newBucketSize]
+                } else {
+                    this.values = new V[newBucketSize]
+                }
                 this.keyIndexes = new Int[newBucketSize * 2]
 
                 // Re-insert LIVE entries only, by walking the old bucket chains.
@@ -180,7 +227,17 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var ki = oldKeyIndexes[b] - 1
                     while (ki > -1) {
-                        this.privateSetKeyValue(oldKeys[ki], oldValues[ki])
+                        var liveValue = oldValues[ki]
+                        if (K is Object && K is nullable) {
+                            this.privateSetKeyValue(oldKeys[ki], liveValue)
+                            ki = oldNextIndexes[ki] - 1
+                            continue
+                        }
+                        if (K is Object) {
+                            this.privateSetKeyValue(oldKeys[ki]!!, liveValue)
+                        } else {
+                            this.privateSetKeyValue(oldKeys[ki], liveValue)
+                        }
                         ki = oldNextIndexes[ki] - 1
                     }
                     b++
@@ -197,7 +254,7 @@ namespace Am.Collections {
          * @param value The value to store
          */
         private fun privateSetKeyValue(key: K, value: V) {
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
 
             // Update existing value if the key is already present.
@@ -242,7 +299,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return false
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
 
@@ -296,13 +353,16 @@ namespace Am.Collections {
         private fun freeSlot(slot: Int) {
             this.nextIndexes[slot] = this.freeHead
             this.freeHead = slot + 1
-            // Drop the references to the removed key/value now, instead of
-            // leaving them pinned in the backing arrays until this slot is
-            // handed back out. default(K)/default(V) is null for object types
-            // (0 for primitives), and is typed as K/V so it satisfies the
-            // non-nullable arrays. Freed slots are never read before reuse.
-            this.keys[slot] = default(K)
-            this.values[slot] = default(V)
+            if (K is Object) {
+                this.keys[slot] = null
+            } else if (K is exact Any) {
+                this.keys[slot] = null
+            }
+            if (V is Object) {
+                this.values[slot] = null
+            } else if (V is exact Any) {
+                this.values[slot] = null
+            }
         }
 
         /**
@@ -323,7 +383,7 @@ namespace Am.Collections {
             this.freeHead = 0
             if (this.keyIndexes.length() > 0) {
                 var i = 0
-                while(i < this.keyIndexes.length()) {
+                while((i as UInt) < this.keyIndexes.length()) {
                     this.keyIndexes[i] = 0
                     i++
                 }
@@ -340,7 +400,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return null
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
@@ -359,7 +419,7 @@ namespace Am.Collections {
             if (this.keyIndexes.length() == 0) {
                 return false
             }
-            var hash = key.hash()
+            var hash = if (K is nullable || K is exact Any) (if (key == null) 0UI else key.hash()) else key.hash()
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var keyIndex = this.keyIndexes[index] - 1
             var entryIndex = this.findEntry(keyIndex, key)
@@ -416,7 +476,16 @@ namespace Am.Collections {
             while (b < this.bucketSize) {
                 var ki = this.keyIndexes[b] - 1
                 while (ki > -1) {
-                    keyList.add(this.keys[ki])
+                    if (K is Object && K is nullable) {
+                        keyList.add(this.keys[ki])
+                        ki = this.nextIndexes[ki] - 1
+                        continue
+                    }
+                    if (K is Object) {
+                        keyList.add(this.keys[ki]!!)
+                    } else {
+                        keyList.add(this.keys[ki])
+                    }
                     ki = this.nextIndexes[ki] - 1
                 }
                 b++

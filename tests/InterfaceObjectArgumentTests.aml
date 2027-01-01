@@ -1,0 +1,52 @@
+namespace Tests {
+    interface ObjectArgumentProbe {
+        fun value(): Int
+    }
+
+    class ObjectArgumentValue : ObjectArgumentProbe {
+        override fun value(): Int { return 42 }
+    }
+
+    interface CastKey { fun kind(): Int }
+    class CastLead : CastKey {
+        override fun kind(): Int { return 1 }
+        override fun toString(): String { return "lead" }
+        override fun hash(): UInt { return 19UI }
+    }
+    class CastZinc : CastKey {
+        override fun kind(): Int { return 2 }
+        override fun toString(): String { return "zinc" }
+        override fun hash(): UInt { return 31UI }
+    }
+
+    class InterfaceObjectArgumentTests {
+        import Am.Tests
+
+        private static fun readObject(value: Object): Int {
+            return (value as ObjectArgumentValue).value()
+        }
+
+        private static fun describeBox(value: Any): String {
+            return "${value}:${value.toString()}:${value.hash()}"
+        }
+
+        test interfaceToAnyCastBoxesTheImplementation() {
+            var key: CastKey = new CastLead()
+            Assert.assertEquals("lead:lead:19", InterfaceObjectArgumentTests.describeBox(key as Any))
+            key = new CastZinc()
+            Assert.assertEquals("zinc:zinc:31", InterfaceObjectArgumentTests.describeBox(key as Any))
+        }
+
+        test interfaceArgumentsReachObjectParameters() {
+            var concrete = new ObjectArgumentValue()
+            var first: ObjectArgumentProbe = concrete
+            var alias: ObjectArgumentProbe = concrete
+            var other: ObjectArgumentProbe = new ObjectArgumentValue()
+            Assert.assertTrue(first.equals(alias))
+            Assert.assertTrue(!first.equals(other))
+            Assert.assertTrue(ObjectHelper.equals(first, concrete))
+            Assert.assertTrue(ObjectHelper.equals(concrete, alias))
+            Assert.assertTrue(InterfaceObjectArgumentTests.readObject(first) == 42)
+        }
+    }
+}

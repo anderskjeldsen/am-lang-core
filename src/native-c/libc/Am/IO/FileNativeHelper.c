@@ -43,7 +43,11 @@ function_result Am_IO_FileNativeHelper_getSystemTempFolder_0()
 
 	const char * tmp = getenv("TMPDIR");
 	if (tmp == NULL || tmp[0] == 0) {
-		tmp = "/tmp";
+#ifdef AM_PLATFORM_FOCOS
+        tmp = "RAM:";
+#else
+        tmp = "/tmp";
+#endif
 	}
 
 	__result.return_value.value.object_value = __create_string((char *) tmp, &Am_Lang_String);
@@ -59,7 +63,9 @@ function_result Am_IO_FileNativeHelper_getPathStyle_0()
 	function_result __result = { .has_return_value = true };
 	bool __returning = false;
 
-#if defined(_WIN32)
+#if defined(AM_PLATFORM_FOCOS)
+	__result.return_value.value.int_value = 2;
+#elif defined(_WIN32)
 	__result.return_value.value.int_value = 3;
 #else
 	__result.return_value.value.int_value = 1;

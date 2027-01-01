@@ -6,7 +6,7 @@ namespace Am.Collections {
      * this far better than List.contains() when you test membership often. Element types need
      * hash() and equals() that agree. Iteration order is unspecified. Not synchronised.
      * remove() recycles the slot it frees and releases the value it held, so add/remove churn
-     * does not grow the set or keep removed objects alive.
+     * does not grow the set or keep removed objects alive. Nullable element types can hold null.
      */
     class HashSet<T>: Set<T>, Iterable<T> {
         import Am.Lang
@@ -42,7 +42,11 @@ namespace Am.Collections {
         /**
          * The values themselves, indexed by slot.
          */
+        #if T is Object
+        private var values: T?[] = new T?[0]
+        #else
         private var values: T[] = new T[0]
+        #endif
         /**
          * Number of buckets, always a power of two; a value's bucket is its hash masked by (bucketSize - 1).
          */
@@ -65,7 +69,12 @@ namespace Am.Collections {
             if (this.valueIndexes.length() == 0) {
                 return false
             }
-            var hash = value.hash()
+            var hash = 0UI
+            if (T is Object) {
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
+            } else if (value != null) {
+                hash = value.hash()
+            }
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var valueIndex = this.valueIndexes[index] - 1
             var x = this.findEntry(valueIndex, value)
@@ -102,7 +111,11 @@ namespace Am.Collections {
             if (this.nextIndexes.length() == 0) {
                 this.bucketSize = 1024
                 this.nextIndexes = new Int[this.bucketSize]
-                this.values = new T[this.bucketSize]
+                if (T is Object) {
+                    this.values = new T?[this.bucketSize]
+                } else {
+                    this.values = new T[this.bucketSize]
+                }
                 this.valueIndexes = new Int[this.bucketSize]
             }
 
@@ -121,7 +134,11 @@ namespace Am.Collections {
                 this.size = 0
 
                 this.nextIndexes = new Int[newBucketSize]
-                this.values = new T[newBucketSize]
+                if (T is Object) {
+                    this.values = new T?[newBucketSize]
+                } else {
+                    this.values = new T[newBucketSize]
+                }
                 this.valueIndexes = new Int[newBucketSize]
 
                 // Re-insert LIVE values only, by walking the old bucket chains. Freed slots
@@ -131,7 +148,16 @@ namespace Am.Collections {
                 while (b < oldBucketSize) {
                     var vi = oldValueIndexes[b] - 1
                     while (vi > -1) {
-                        this.privateSetValue(oldValues[vi])
+                        if (T is Object && T is nullable) {
+                            this.privateSetValue(oldValues[vi])
+                            vi = oldNextIndexes[vi] - 1
+                            continue
+                        }
+                        if (T is Object) {
+                            this.privateSetValue(oldValues[vi]!!)
+                        } else {
+                            this.privateSetValue(oldValues[vi])
+                        }
                         vi = oldNextIndexes[vi] - 1
                     }
                     b++
@@ -147,7 +173,12 @@ namespace Am.Collections {
          * @param value The value to insert
          */
         private fun privateSetValue(value: T) {
-            var hash = value.hash()
+            var hash = 0UI
+            if (T is Object) {
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
+            } else if (value != null) {
+                hash = value.hash()
+            }
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
 
             var valueIndex = this.valueIndexes[index] - 1 // index of values and next arrays
@@ -205,7 +236,12 @@ namespace Am.Collections {
             if (this.valueIndexes.length() == 0) {
                 return false
             }
-            var hash = value.hash()
+            var hash = 0UI
+            if (T is Object) {
+                hash = if (T is nullable) (if (value == null) 0UI else value.hash()) else value.hash()
+            } else if (value != null) {
+                hash = value.hash()
+            }
             var index = (hash & ((this.bucketSize - 1) as UInt)) as Int
             var valueIndex = this.valueIndexes[index] - 1
             
@@ -260,7 +296,11 @@ namespace Am.Collections {
         private fun freeSlot(slot: Int) {
             this.nextIndexes[slot] = this.freeHead
             this.freeHead = slot + 1
-            this.values[slot] = default(T)
+            if (T is Object) {
+                this.values[slot] = null
+            } else if (T is exact Any) {
+                this.values[slot] = null
+            }
         }
 
         /**
@@ -276,7 +316,7 @@ namespace Am.Collections {
             this.freeHead = 0
             if (this.valueIndexes.length() > 0) {
                 var i = 0
-                while(i < this.valueIndexes.length()) {
+                while((i as UInt) < this.valueIndexes.length()) {
                     this.valueIndexes[i] = 0
                     i++
                 }
@@ -290,9 +330,17 @@ namespace Am.Collections {
          */
         fun iterator(): Iterator<T> {
             if (this.valueIndexes.length() == 0) {
-                return new HashSetIterator<T>(new Int[0], new Int[0], this.values, 0)
+                if (T is Object) {
+                    return new HashSetReferenceIterator<T>(new HashSetIterator<T?>(new Int[0], new Int[0], this.values, 0))
+                } else {
+                    return new HashSetIterator<T>(new Int[0], new Int[0], this.values, 0)
+                }
             }
-            return new HashSetIterator<T>(this.valueIndexes, this.nextIndexes, this.values, this.bucketSize)
+            if (T is Object) {
+                return new HashSetReferenceIterator<T>(new HashSetIterator<T?>(this.valueIndexes, this.nextIndexes, this.values, this.bucketSize))
+            } else {
+                return new HashSetIterator<T>(this.valueIndexes, this.nextIndexes, this.values, this.bucketSize)
+            }
         }
 
         /**
@@ -311,7 +359,17 @@ namespace Am.Collections {
             while(bucketIndex < this.bucketSize && arrIndex < this.size) {
                 var valueIndex = this.valueIndexes[bucketIndex] - 1
                 while((valueIndex > -1) && (arrIndex < this.size)) {
-                    arr[arrIndex] = this.values[valueIndex]
+                    if (T is Object && T is nullable) {
+                        arr[arrIndex] = this.values[valueIndex]
+                        arrIndex++
+                        valueIndex = this.nextIndexes[valueIndex] - 1
+                        continue
+                    }
+                    if (T is Object) {
+                        arr[arrIndex] = this.values[valueIndex]!!
+                    } else {
+                        arr[arrIndex] = this.values[valueIndex]
+                    }
                     arrIndex++
                     valueIndex = this.nextIndexes[valueIndex] - 1
                 }

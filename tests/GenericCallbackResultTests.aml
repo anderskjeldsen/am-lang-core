@@ -1,0 +1,22 @@
+namespace Tests {
+    class GenericCallbackResultTests {
+        import Am.Tests
+
+        static fun invoke<T>(f: () => T): T { return f() }
+        static fun pass(f: () => Int?): Int? { return GenericCallbackResultTests.invoke(f) }
+        static fun nullableResult<T>(f: () => T): Bool { return T is nullable }
+        static fun passType(f: () => Int?): Bool { return GenericCallbackResultTests.nullableResult(f) }
+        static fun make(): () => Int? { return () => null }
+
+        test inferenceKeepsNullableCallbackReturnType() {
+            var missing: () => Int? = () => null
+            var zero: () => Int? = () => 0
+            Assert.assertTrue(GenericCallbackResultTests.invoke(missing) == null)
+            Assert.assertTrue(GenericCallbackResultTests.pass(missing) == null)
+            Assert.assertTrue(GenericCallbackResultTests.nullableResult(missing))
+            Assert.assertTrue(GenericCallbackResultTests.passType(missing))
+            Assert.assertFalse(GenericCallbackResultTests.invoke(zero) == null)
+            Assert.assertTrue(GenericCallbackResultTests.invoke(GenericCallbackResultTests.make()) == null)
+        }
+    }
+}

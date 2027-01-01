@@ -1,0 +1,29 @@
+namespace Tests {
+    interface ClosureCastShape { import Am.Lang  fun area(): Int }
+    interface ClosureCastNamed { import Am.Lang  fun name(): String }
+    class ClosureCastCircle : ClosureCastShape, ClosureCastNamed {
+        import Am.Lang
+        fun area(): Int { return 7 }
+        fun name(): String { return "circle" }
+    }
+    class ClosureCastBox<T>(var v: T) {
+        fun f(): () => ClosureCastShape { return () => this.v as ClosureCastShape }
+        fun fq(): () => ClosureCastNamed? { return () => this.v as ClosureCastNamed? }
+    }
+    class SharedClosureCastTests {
+        import Am.Tests
+        import Am.Lang
+        test castsThroughSharedOuterBody() {
+            var circle = new ClosureCastCircle()
+            var concrete = new ClosureCastBox<ClosureCastCircle>(circle)
+            var boxed: ClosureCastShape = circle
+            var iface = new ClosureCastBox<ClosureCastShape>(boxed)
+            var f = concrete.f()
+            Assert.assertEquals(7, f().area())
+            f = iface.f()
+            Assert.assertEquals(7, f().area())
+            var g = iface.fq()
+            Assert.assertEquals("circle", g()!!.name())
+        }
+    }
+}

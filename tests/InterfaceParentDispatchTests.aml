@@ -1,0 +1,70 @@
+namespace Tests {
+    interface DispatchFirst { fun first(trace: Int[]): Int }
+    interface DispatchSecond { fun second(trace: Int[]): Int }
+    interface DispatchBoth : DispatchFirst, DispatchSecond {}
+
+    class DispatchImpl : DispatchBoth {
+        override fun first(trace: Int[]): Int {
+            trace[0] = 11
+            return 11
+        }
+        override fun second(trace: Int[]): Int {
+            trace[0] = 22
+            return 22
+        }
+    }
+
+    class DispatchOther : DispatchSecond {
+        override fun second(trace: Int[]): Int {
+            trace[0] = 33
+            return 33
+        }
+    }
+
+    class DispatchHolder(var value: DispatchSecond, var trace: Int[]) {
+        fun replace(): Int[] {
+            this.value = new DispatchOther()
+            return this.trace
+        }
+        fun expressionCall(): Int { return this.value.second(this.replace()) }
+        fun statementCall() { this.value.second(this.replace()) }
+    }
+
+    class DispatchFactory {
+        fun make(): DispatchBoth { return new DispatchImpl() }
+    }
+
+    class InterfaceParentDispatchTests {
+        import Am.Tests
+
+        static fun make(): DispatchBoth { return new DispatchImpl() }
+        static fun throughSecond(value: DispatchSecond, trace: Int[]): Int { return value.second(trace) }
+        static fun discardResult(value: DispatchSecond, trace: Int[]) { value.second(trace) }
+
+        test widerWrapperUsesTheRequestedParentTable() {
+            var trace = new Int[1]
+            var child = InterfaceParentDispatchTests.make()
+            var parent: DispatchSecond = child
+            var raw: DispatchBoth = new DispatchImpl()
+            Assert.assertEquals(22, child.second(trace))
+            Assert.assertEquals(22, parent.second(trace))
+            Assert.assertEquals(22, InterfaceParentDispatchTests.throughSecond(child, trace))
+            Assert.assertEquals(22, InterfaceParentDispatchTests.throughSecond(raw, trace))
+            Assert.assertEquals(22, InterfaceParentDispatchTests.throughSecond(new DispatchFactory().make(), trace))
+            trace[0] = 0
+            InterfaceParentDispatchTests.discardResult(child, trace)
+            Assert.assertEquals(22, trace[0])
+        }
+
+        test callUsesTheReceiverEvaluatedBeforeArguments() {
+            var trace = new Int[1]
+            var holder = new DispatchHolder(InterfaceParentDispatchTests.make(), trace)
+            Assert.assertEquals(22, holder.expressionCall())
+            Assert.assertEquals(33, holder.value.second(trace))
+            holder = new DispatchHolder(InterfaceParentDispatchTests.make(), trace)
+            holder.statementCall()
+            Assert.assertEquals(22, trace[0])
+            Assert.assertEquals(33, holder.value.second(trace))
+        }
+    }
+}
