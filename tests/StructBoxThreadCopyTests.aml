@@ -1,0 +1,335 @@
+namespace Tests.StructBoxThreadCopyFar {
+    struct SbcFar { var a: Long var b: Long var c: Long var d: Long }
+}
+
+namespace Tests {
+    // One struct per form: a struct used in two forms would let one form's
+    // class set up the box class for the other.
+    struct SbcA { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcB { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcC { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcD { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcE { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcF { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcG { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcH { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcI { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcJ { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcK { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcL { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcM { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcN { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcO { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcP { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcQ { var a: Long var b: Long var c: Long var d: Long }
+    struct SbcR { var a: Byte var b: Long var c: Short var d: Double }
+    struct SbcS { var p: SbcR var q: SbcR var r: SbcR var last: Long }
+
+    class SbcNullableField(var s: SbcA?, var n: SbcA?) { import Am.Lang }
+    class SbcBoxField(var s: Struct<SbcB>, var t: Struct<SbcB>) { import Am.Lang }
+    class SbcPlainField(var s: SbcC) { import Am.Lang }
+    class SbcAnyField(var s: Any, var t: Any) { import Am.Lang }
+    class SbcArrayField(var s: SbcE?[]) { import Am.Lang }
+    class SbcBoxArrayField(var s: Struct<SbcF>[]) { import Am.Lang }
+    class SbcListField(var s: List<SbcG?>) { import Am.Lang import Am.Collections }
+    class SbcPlainListField(var s: List<SbcH>) { import Am.Lang import Am.Collections }
+    class SbcMapField(var s: HashMap<String, Struct<SbcI>>) { import Am.Lang import Am.Collections }
+    class SbcLambdaField(var s: () => Long) { import Am.Lang }
+    class SbcInner(var s: SbcL?) { import Am.Lang }
+    class SbcOuter(var i: SbcInner, var j: SbcInner) { import Am.Lang }
+    class SbcGeneric<T : struct>(var s: T?, var b: Struct<T>) { import Am.Lang }
+    class SbcGenericAny<T>(var s: T) { import Am.Lang }
+    class SbcFarField(var s: SbcFar?) { import Am.Lang import Tests.StructBoxThreadCopyFar }
+    class SbcWideField(var s: SbcS?, var t: SbcS?) { import Am.Lang }
+
+    class SbcStatics {
+        import Am.Lang
+        static var s: SbcO? = null
+    }
+
+    class SbcSum(var n: Long) { import Am.Lang }
+
+    // Sends back what it was given, so each value is copied twice.
+    class SbcEcho(private var m: Object) : Runnable {
+        import Am.Lang
+        import Am.Threading
+        override fun run() { Thread.getParent().send(this.m) }
+    }
+
+    // The boxes are fields of the Runnable itself, and the worker reads them,
+    // changes them and reports.
+    class SbcReader(private var s: SbcK?, private var b: Struct<SbcK>) : Runnable {
+        import Am.Lang
+        import Am.Threading
+        override fun run() {
+            var l = this.s!!
+            var g = this.b.get()
+            var n = l.a + l.b * 10L + l.c * 100L + l.d * 1000L
+            n = n + (g.a + g.b * 10L + g.c * 100L + g.d * 1000L) * 10000L
+            g.a = 99L
+            this.b.set(g)
+            this.s = null
+            Thread.getParent().send(new SbcSum(n))
+        }
+    }
+
+    // A worker's statics start fresh: they are not copied from the parent.
+    class SbcStaticReader : Runnable {
+        import Am.Lang
+        import Am.Threading
+        override fun run() {
+            var n = 1L
+            if (SbcStatics.s != null) { n = 2L }
+            var v: SbcO = { a: 5L, b: 6L, c: 7L, d: 8L }
+            SbcStatics.s = v
+            Thread.getParent().send(new SbcSum(n))
+        }
+    }
+
+    // Redmine #1804: a struct box copied to another thread was allocated
+    // without room for the struct, so its values were lost and reads and writes
+    // went past the object.
+    class StructBoxThreadCopyTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+        import Am.Threading
+        import Tests.StructBoxThreadCopyFar
+
+        private static fun send(r: Runnable): Object {
+            var t = new Thread(r)
+            t.name = "sbc"
+            t.start()
+            t.join()
+            var m = Thread.tryReceive()
+            if (m == null) { Assert.fail("The worker sent no message") }
+            return m!!
+        }
+
+        private static fun echo(m: Object): Object {
+            return StructBoxThreadCopyTests.send(new SbcEcho(m))
+        }
+
+        private static fun check(n: Long, a: Long, b: Long, c: Long, d: Long) {
+            Assert.assertEquals(n, a)
+            Assert.assertEquals(n + 1L, b)
+            Assert.assertEquals(n + 2L, c)
+            Assert.assertEquals(n + 3L, d)
+        }
+
+        private static fun checkBox(n: Long, b: Struct<SbcF>) {
+            var s = b.get()
+            StructBoxThreadCopyTests.check(n, s.a, s.b, s.c, s.d)
+        }
+
+        test nullableStructField() {
+            var v: SbcA = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var m = new SbcNullableField(v, null)
+            var r = StructBoxThreadCopyTests.echo(m) as SbcNullableField
+            Assert.assertTrue(r.n == null)
+            var s = r.s!!
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            v.a = 50L
+            r.s = v
+            r.n = v
+            StructBoxThreadCopyTests.check(1L, m.s!!.a, m.s!!.b, m.s!!.c, m.s!!.d)
+            Assert.assertEquals(50L, r.n!!.a)
+        }
+
+        test structBoxFieldKeepsSharing() {
+            var v: SbcB = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var b = new Struct<SbcB>()
+            b.set(v)
+            var r = StructBoxThreadCopyTests.echo(new SbcBoxField(b, b)) as SbcBoxField
+            var s = r.s.get()
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            s.d = 40L
+            r.s.set(s)
+            Assert.assertEquals(40L, r.t.get().d)
+            Assert.assertEquals(4L, b.get().d)
+        }
+
+        test plainStructField() {
+            var v: SbcC = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var r = StructBoxThreadCopyTests.echo(new SbcPlainField(v)) as SbcPlainField
+            StructBoxThreadCopyTests.check(1L, r.s.a, r.s.b, r.s.c, r.s.d)
+            r.s.d = 40L
+            Assert.assertEquals(40L, r.s.d)
+            Assert.assertEquals(3L, r.s.c)
+        }
+
+        test anyFieldHoldingAStruct() {
+            var v: SbcD = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var w: SbcD = { a: 5L, b: 6L, c: 7L, d: 8L }
+            var r = StructBoxThreadCopyTests.echo(new SbcAnyField(v as Any, w as Any)) as SbcAnyField
+            var s = r.s as SbcD
+            var t = r.t as SbcD
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            StructBoxThreadCopyTests.check(5L, t.a, t.b, t.c, t.d)
+        }
+
+        test arrayOfNullableStructs() {
+            var v: SbcE = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var w: SbcE = { a: 5L, b: 6L, c: 7L, d: 8L }
+            var a: SbcE?[] = [v, null, w]
+            var r = StructBoxThreadCopyTests.echo(new SbcArrayField(a)) as SbcArrayField
+            var c: SbcE?[] = r.s
+            Assert.assertTrue(c[1] == null)
+            StructBoxThreadCopyTests.check(1L, c[0].a, c[0].b, c[0].c, c[0].d)
+            StructBoxThreadCopyTests.check(5L, c[2].a, c[2].b, c[2].c, c[2].d)
+        }
+
+        test arrayOfStructBoxes() {
+            var a = new Struct<SbcF>[2]
+            for (i = 0 until 2) {
+                var n = (i as Long) * 4L
+                var v: SbcF = { a: n, b: n + 1L, c: n + 2L, d: n + 3L }
+                a[i] = new Struct<SbcF>()
+                a[i].set(v)
+            }
+            var r = StructBoxThreadCopyTests.echo(new SbcBoxArrayField(a)) as SbcBoxArrayField
+            for (i = 0 until 2) {
+                StructBoxThreadCopyTests.checkBox((i as Long) * 4L, r.s[i])
+            }
+        }
+
+        test listOfNullableStructs() {
+            var l = List.newList<SbcG?>()
+            for (i = 0 until 20) {
+                var n = (i as Long)
+                var v: SbcG = { a: n, b: n + 1L, c: n + 2L, d: n + 3L }
+                l.add(v)
+                l.add(null)
+            }
+            var r = StructBoxThreadCopyTests.echo(new SbcListField(l)) as SbcListField
+            Assert.assertEquals(40, r.s.getSize())
+            for (i = 0 until 20) {
+                var s = r.s.get(i * 2)!!
+                StructBoxThreadCopyTests.check((i as Long), s.a, s.b, s.c, s.d)
+                Assert.assertTrue(r.s.get(i * 2 + 1) == null)
+            }
+        }
+
+        test listOfStructs() {
+            var l = List.newList<SbcH>()
+            for (i = 0 until 20) {
+                var n = (i as Long)
+                var v: SbcH = { a: n, b: n + 1L, c: n + 2L, d: n + 3L }
+                l.add(v)
+            }
+            var r = StructBoxThreadCopyTests.echo(new SbcPlainListField(l)) as SbcPlainListField
+            for (i = 0 until 20) {
+                var s = r.s.get(i)
+                StructBoxThreadCopyTests.check((i as Long), s.a, s.b, s.c, s.d)
+            }
+        }
+
+        test mapOfStructBoxes() {
+            var h = new HashMap<String, Struct<SbcI>>()
+            var v: SbcI = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var b = new Struct<SbcI>()
+            b.set(v)
+            h.set("x", b)
+            var r = StructBoxThreadCopyTests.echo(new SbcMapField(h)) as SbcMapField
+            var c: Struct<SbcI> = r.s.get("x")!!
+            var s = c.get()
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+        }
+
+        test capturedStructs() {
+            var v: SbcJ = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var q: SbcJ? = v
+            var f: () => Long = () => v.a + v.b * 10L + v.c * 100L + v.d * 1000L + q!!.d * 10000L
+            var r = StructBoxThreadCopyTests.echo(new SbcLambdaField(f)) as SbcLambdaField
+            var g = r.s
+            Assert.assertEquals(44321L, g())
+        }
+
+        test runnableFields() {
+            var v: SbcK = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var w: SbcK = { a: 5L, b: 6L, c: 7L, d: 8L }
+            var b = new Struct<SbcK>()
+            b.set(w)
+            var r = StructBoxThreadCopyTests.send(new SbcReader(v, b)) as SbcSum
+            Assert.assertEquals(87654321L, r.n)
+            Assert.assertEquals(5L, b.get().a)
+        }
+
+        test nestedObjects() {
+            var v: SbcL = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var i = new SbcInner(v)
+            var r = StructBoxThreadCopyTests.echo(new SbcOuter(i, i)) as SbcOuter
+            var s = r.j.s!!
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            r.i.s = null
+            Assert.assertTrue(r.j.s == null)
+            Assert.assertEquals(4L, i.s!!.d)
+        }
+
+        test genericFields() {
+            var v: SbcM = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var b = new Struct<SbcM>()
+            b.set(v)
+            var r = StructBoxThreadCopyTests.echo(new SbcGeneric<SbcM>(v, b)) as SbcGeneric<SbcM>
+            var s = r.s!!
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            s = r.b.get()
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+        }
+
+        test genericFieldBoundToAStruct() {
+            var v: SbcN = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var r = StructBoxThreadCopyTests.echo(new SbcGenericAny<SbcN>(v)) as SbcGenericAny<SbcN>
+            var s = r.s
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+        }
+
+        test staticsAreNotCopied() {
+            var v: SbcO = { a: 1L, b: 2L, c: 3L, d: 4L }
+            SbcStatics.s = v
+            var r = StructBoxThreadCopyTests.send(new SbcStaticReader()) as SbcSum
+            Assert.assertEquals(1L, r.n)
+            var s = SbcStatics.s!!
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            SbcStatics.s = null
+        }
+
+        test theBoxIsTheMessage() {
+            var v: SbcP = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var b = new Struct<SbcP>()
+            b.set(v)
+            var r = StructBoxThreadCopyTests.echo(b) as Struct<SbcP>
+            var s = r.get()
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+            Assert.assertTrue(r.equals(b))
+        }
+
+        test aStructInAnyIsTheMessage() {
+            var v: SbcQ = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var o = (v as Any) as Object
+            var s = (StructBoxThreadCopyTests.echo(o) as Any) as SbcQ
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+        }
+
+        test structFromAnotherNamespace() {
+            var v: SbcFar = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var r = StructBoxThreadCopyTests.echo(new SbcFarField(v)) as SbcFarField
+            var s = r.s!!
+            StructBoxThreadCopyTests.check(1L, s.a, s.b, s.c, s.d)
+        }
+
+        test structOfStructs() {
+            var p: SbcR = { a: 1B, b: 2L, c: 3S, d: 4.5 }
+            var q: SbcR = { a: 5B, b: 6L, c: 7S, d: 8.5 }
+            var v: SbcS = { p: p, q: q, r: p, last: 77L }
+            var r = StructBoxThreadCopyTests.echo(new SbcWideField(v, v)) as SbcWideField
+            Assert.assertTrue(r.s == r.t)
+            var s = r.t!!
+            Assert.assertEquals(2L, s.p.b)
+            Assert.assertEquals(6L, s.q.b)
+            Assert.assertTrue(s.q.a == 5B && s.q.c == 7S && s.q.d == 8.5)
+            Assert.assertTrue(s.r.d == 4.5)
+            Assert.assertEquals(77L, s.last)
+        }
+    }
+}
