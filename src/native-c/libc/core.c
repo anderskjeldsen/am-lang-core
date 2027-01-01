@@ -615,28 +615,56 @@ void __string_wide_free(string_holder * const holder) {
 // Over the whole length, NUL bytes included: a hash that stopped at the first
 // NUL gave every key that starts with one the same bucket (#1405).
 #ifdef FEATURE_RANDOM_STRING_HASH
-// A start value of the process's own, so that nobody outside it can work out
-// keys that share a bucket. Set by the first string, which the main thread
-// makes before any other thread exists.
-static unsigned int __amlc_hash_start_value = 0;
+// A table of the process's own, so that nobody outside it can work out keys
+// that share a bucket. A random start value alone is not enough: in FNV-1a a
+// byte changes only the low 8 bits before the multiplication, so whether two
+// keys collide depends on 8 bits of the start value. Filled for the first
+// string, which the main thread makes before any other thread exists.
+static unsigned int __amlc_hash_table[256];
+static bool __amlc_hash_table_ready = false;
 
-static unsigned int __amlc_hash_pick_start(void) {
-    unsigned int seed = 0;
+static void __amlc_hash_fill_table(void) {
+#ifndef AMLC_AMIGA_FAMILY
     FILE * const random = fopen("/dev/urandom", "rb");
     if (random != NULL) {
-        if (fread(&seed, sizeof seed, 1, random) != 1) seed = 0;
+        __amlc_hash_table_ready = fread(__amlc_hash_table, sizeof __amlc_hash_table, 1, random) == 1;
         fclose(random);
     }
-    seed ^= (unsigned int) time(NULL) * 2654435761u;
-    seed ^= (unsigned int) clock();
-    seed ^= (unsigned int) (size_t) &seed;
-    seed ^= 2166136261u;
-    __amlc_hash_start_value = seed != 0 ? seed : 2166136261u;
-    return __amlc_hash_start_value;
+#endif
+    if (!__amlc_hash_table_ready) {
+        // No random source: the time and two addresses, which can be guessed
+        // with some effort.
+        unsigned int seed = (unsigned int) time(NULL) * 2654435761u;
+        seed ^= (unsigned int) clock() * 40503u;
+        seed ^= (unsigned int) (size_t) &seed;
+        void * const block = malloc(16);
+        seed ^= (unsigned int) (size_t) block << 7;
+        free(block);
+        for (int i = 0; i < 256; i++) {
+            seed += 2654435769u;
+            unsigned int z = seed;
+            z = (z ^ (z >> 16)) * 2246822507u;
+            z = (z ^ (z >> 13)) * 3266489909u;
+            __amlc_hash_table[i] = z ^ (z >> 16);
+        }
+        __amlc_hash_table_ready = true;
+    }
 }
-#define AMLC_HASH_START (__amlc_hash_start_value != 0 ? __amlc_hash_start_value : __amlc_hash_pick_start())
+
+static inline unsigned int __amlc_hash_start(void) {
+    if (!__amlc_hash_table_ready) __amlc_hash_fill_table();
+    return 2166136261u;
+}
+#define AMLC_HASH_START __amlc_hash_start()
+static inline unsigned int __amlc_hash_step(unsigned int const state, unsigned char const byte) {
+    unsigned int const mixed = (state ^ __amlc_hash_table[byte]) * 16777619u;
+    return (mixed << 5) | (mixed >> 27);
+}
 #else
 #define AMLC_HASH_START 2166136261u
+static inline unsigned int __amlc_hash_step(unsigned int const state, unsigned char const byte) {
+    return (state ^ (unsigned int) byte) * 16777619u;
+}
 #endif
 
 static inline unsigned int __amlc_hash_bytes(const char * const str, size_t const len) {
@@ -644,8 +672,7 @@ static inline unsigned int __amlc_hash_bytes(const char * const str, size_t cons
     const unsigned char *p = (const unsigned char *) str;
     const unsigned char * const end = p + len;
     while (p != end) {
-        hash ^= (unsigned int) *p++;
-        hash *= 16777619u;
+        hash = __amlc_hash_step(hash, *p++);
     }
     hash ^= hash >> 16;
     hash *= 0x85ebca6bu;
@@ -684,8 +711,7 @@ static inline unsigned int __amlc_hash_continue(unsigned int state, const char *
     const unsigned char *p = (const unsigned char *) p0;
     const unsigned char * const end = p + len;
     while (p != end) {
-        state ^= (unsigned int) *p++;
-        state *= 16777619u;
+        state = __amlc_hash_step(state, *p++);
     }
     return state;
 }
@@ -2672,7 +2698,7 @@ aobject * __concatenate_strings(int count, ...) {
 static struct SignalSemaphore __amlc_stdout_semaphore;
 static bool __amlc_stdout_semaphore_ready = false;
 
-void __amlc_stdout_lock(void) {
+static void __amlc_stdout_lock_init(void) {
     if (!__amlc_stdout_semaphore_ready) {
         Forbid();
         if (!__amlc_stdout_semaphore_ready) {
@@ -2681,11 +2707,45 @@ void __amlc_stdout_lock(void) {
         }
         Permit();
     }
+}
+
+void __amlc_stdout_lock(void) {
+    __amlc_stdout_lock_init();
     ObtainSemaphore(&__amlc_stdout_semaphore);
 }
 
 void __amlc_stdout_unlock(void) {
     ReleaseSemaphore(&__amlc_stdout_semaphore);
+}
+
+// For messages on the way out: a thread that is stuck may hold the lock, so
+// wait a second at most and print anyway.
+static bool __amlc_stdout_try_lock(void) {
+    __amlc_stdout_lock_init();
+    for (int i = 0; i < 20; i++) {
+        if (AttemptSemaphore(&__amlc_stdout_semaphore)) return true;
+        Delay(3);
+    }
+    return false;
+}
+
+// Called in Forbid, after RemTask(task): it may have held the lock or waited
+// for it. Its request is on its stack, which is no longer there.
+static void __amlc_stdout_forget_task(struct Task * const task) {
+    if (!__amlc_stdout_semaphore_ready) return;
+    if (__amlc_stdout_semaphore.ss_Owner == task) {
+        InitSemaphore(&__amlc_stdout_semaphore);
+        return;
+    }
+    struct Node * node = (struct Node *) __amlc_stdout_semaphore.ss_WaitQueue.mlh_Head;
+    while (node->ln_Succ != NULL) {
+        struct Node * const next = node->ln_Succ;
+        if (((struct SemaphoreRequest *) node)->sr_Waiter == task) {
+            Remove(node);
+            __amlc_stdout_semaphore.ss_QueueCount--;
+        }
+        node = next;
+    }
 }
 
 #ifdef TRACKOBJECTS
@@ -2701,6 +2761,8 @@ int __amlc_locked_printf(const char * const format, ...) {
 }
 #define printf(...) __amlc_locked_printf(__VA_ARGS__)
 #endif
+#else
+#define __amlc_stdout_try_lock() false
 #endif
 
 // ---- stdout hold (see core.h) ----------------------------------------------
@@ -2709,8 +2771,10 @@ static char  *__amlc_hold_buf = NULL;
 static size_t __amlc_hold_len = 0, __amlc_hold_cap = 0;
 
 void __amlc_stdout_hold(void) {
+    __amlc_stdout_lock();
     fflush(stdout);           // empty stdio while the OS can still take it
     __amlc_hold_depth++;
+    __amlc_stdout_unlock();
 }
 
 int __amlc_stdout_is_held(void) { return __amlc_hold_depth > 0; }
@@ -2740,13 +2804,15 @@ bool __amlc_test_stdout_matches(const unsigned char *expected, size_t length) {
 #endif
 
 void __amlc_stdout_release(void) {
-    if (__amlc_hold_depth <= 0) return;
-    if (--__amlc_hold_depth > 0) return;
-    if (__amlc_hold_len > 0) fwrite(__amlc_hold_buf, 1, __amlc_hold_len, stdout);
-    fflush(stdout);
-    free(__amlc_hold_buf);
-    __amlc_hold_buf = NULL;
-    __amlc_hold_len = __amlc_hold_cap = 0;
+    __amlc_stdout_lock();
+    if (__amlc_hold_depth > 0 && --__amlc_hold_depth == 0) {
+        if (__amlc_hold_len > 0) fwrite(__amlc_hold_buf, 1, __amlc_hold_len, stdout);
+        fflush(stdout);
+        free(__amlc_hold_buf);
+        __amlc_hold_buf = NULL;
+        __amlc_hold_len = __amlc_hold_cap = 0;
+    }
+    __amlc_stdout_unlock();
 }
 
 // ---- global lock ----------------------------------------------------------
@@ -3629,6 +3695,7 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     __amlc_exit_status_override = AMLC_EXIT_FAIL;
     __amlc_global_unlock();
     free(reserve);
+    bool const locked = __amlc_stdout_try_lock();
     fflush(stdout);
     if (site_class != NULL && alloc_class != NULL) {
         // #448: a generated allocation site that carries its line — name
@@ -3646,6 +3713,7 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     }
     fprintf(AMLC_OOM_OUT, "\n");
     fflush(AMLC_OOM_OUT);
+    if (locked) __amlc_stdout_unlock();
     if (exit_now) {
         fprintf(AMLC_OOM_OUT, "Out of memory with no orderly shutdown possible here: exiting\n");
         fflush(AMLC_OOM_OUT);
@@ -3813,10 +3881,7 @@ static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) 
                 mem->lh_TailPred = (struct Node *) &mem->lh_Head;
                 RemTask(task);
                 removed = true;
-                // It may have been printing.
-                if (__amlc_stdout_semaphore_ready && __amlc_stdout_semaphore.ss_Owner == task) {
-                    InitSemaphore(&__amlc_stdout_semaphore);
-                }
+                __amlc_stdout_forget_task(task);
             }
             stuck->mailbox->closed = true;
             stuck->mailbox->owner = NULL;
@@ -3825,9 +3890,11 @@ static void __amlc_remove_stuck_workers(int const timeout_ms, FILE * const out) 
         Permit();
         if (stuck == NULL) break;
         // The task is gone, so its name (freed only with the isolate) is safe to read.
+        bool const locked = __amlc_stdout_try_lock();
         fprintf(out, removed ? "Thread '%s' did not stop within %d s; removed\n" : "Thread '%s' did not stop within %d s; its task has gone\n",
             stuck->name != NULL ? stuck->name : "thread", timeout_ms / 1000);
         fflush(out);
+        if (locked) __amlc_stdout_unlock();
     }
 }
 #endif

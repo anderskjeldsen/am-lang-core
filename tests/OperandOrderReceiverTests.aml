@@ -95,20 +95,20 @@ namespace Tests {
             Assert.assertEquals(before, Arc.getAllocationCount())
         }
 
-        test snapshotsStructMethodReceiver() {
+        test aStructMethodSeesWhatItsArgumentsChange() {
             var probe = new OrderedReceiverProbe()
-            Assert.assertEquals(314, probe.structCall())
+            Assert.assertEquals(7714, probe.structCall())
             Assert.assertEquals(76, probe.arrayMemberUpdate())
         }
 
-        test restoresStructMethodReceiverAfterSuspension() {
+        test aStructMethodKeepsItsPlaceAfterSuspension() {
             var probe = new OrderedReceiverProbe()
             probe.structCallAfterPause()
             var pending = probe.pending
             Assert.assertTrue(pending != null)
             probe.pending = null
             pending!!.resume()
-            Assert.assertEquals(314, probe.result)
+            Assert.assertEquals(7714, probe.result)
         }
     }
 }

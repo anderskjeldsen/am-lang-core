@@ -14,13 +14,13 @@ Needs compiler V1 0.20.0 or V2 2.4.0. Structs are copied by assignments and call
 ### Added
 
 - **focOS on m68k: the `focos-m68k` platform and build target.** (2026-12-29). Programs are built with am-cc and am-ld and the focOS SDK, in one step. focOS does not check stacks, so a program gets 1 MB (`-DAM_FOCOS_STACK=<bytes>` changes it) and a thread 512 KB unless it asks for a size. `examples/FocosHello` shows a program with threads.
-- **The feature `randomStringHash`: strings hash from a random start value, a new one each run** (2026-12-31, Redmine #1405). For programs that take input from a network: nobody can send keys that all land in one bucket of a `HashMap`. Off by default, because the order of a `HashMap`'s keys then differs from run to run. Turn it on with `features: ["randomStringHash"]` on the dependency.
+- **The feature `randomStringHash`: strings hash with a random table, a new one each run** (2026-12-31, Redmine #1405). For programs that take input from a network: a sender can't work out keys that all land in one bucket of a `HashMap`. Without the feature they still can, as the hash is the same in every program. The table comes from `/dev/urandom`; AmigaOS has no such source, so there it is made from the time and memory addresses, which is easier to guess. Off by default, because the order of a `HashMap`'s keys then differs from run to run. Turn it on with `features: ["randomStringHash"]` on the dependency.
 - **Tests for null arrays and lists, for inferred number types and for hashes of strings with a NUL** (2026-12-31, Redmine #1661, #1718, #1714, #1698, #1705, #1700, #1405): `NullArrayIndexTests`, `InferredWidthTests`, `StringHashNulTests`. Both compilers.
 
 ### Fixed
 
 - **A string's hash is over all of its bytes** (2026-12-31, Redmine #1405, security). It stopped at the first NUL, so keys such as `%00a`, `%00b` in a web request all had the same hash, and 40,000 of them kept a server busy for half a minute.
-- **Printing from several threads on AmigaOS and MorphOS** (2026-12-31, Redmine #1710). The C libraries there do not lock `stdout`, so lines came out twice or broken, and test and debug builds could crash the machine. One print at a time now.
+- **Printing from several threads on AmigaOS and MorphOS** (2026-12-31, Redmine #1710). The C libraries there do not lock `stdout`, so lines came out twice or broken, and test and debug builds could crash the machine. One print at a time now, also for the out-of-memory messages, and a thread that is removed at exit while it prints or waits to print does not block the others.
 
 ## [0.19.0] - 2026-12-27
 

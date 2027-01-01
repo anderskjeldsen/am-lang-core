@@ -1,0 +1,167 @@
+namespace Tests {
+
+    struct SacPt {
+        import Am.Lang
+        var x: Int
+        fun inc(): Int {
+            x++
+            return x
+        }
+        fun get(): Int { return x }
+        fun giveThis(h: SacHolder): Int { return SacFns.readAfterHeap(this, h) }
+        fun giveReference(h: SacHolder): Int { return SacFns.passOn(&this, h) }
+        fun addAfter(change: () => void): Int {
+            change()
+            x += 7
+            return x
+        }
+        fun add(n: Int): Int {
+            x += n
+            return x
+        }
+        inline fun addInline(n: Int): Int {
+            x += n
+            return x
+        }
+    }
+
+    struct SacLine {
+        import Am.Lang
+        var a: SacEnd
+        var b: SacEnd
+    }
+
+    struct SacEnd {
+        import Am.Lang
+        var x: Int
+        fun inc(): Int {
+            x++
+            return x
+        }
+    }
+
+    class SacKeep(var p: SacPt, n: Int) { }
+
+    class SacHolder {
+        import Am.Lang
+        var pt: SacPt = { x: 1 }
+        static var spt: SacPt
+        var arr: SacPt[] = new SacPt[2]
+        fun replaced(): Int {
+            pt = { x: 100 }
+            return 7
+        }
+    }
+
+    class SacFns {
+        import Am.Lang
+        static fun two(p: SacPt, n: Int): Int { return p.x * 10 + n }
+        static fun three(n: Int, p: SacPt, m: Int): Int { return n * 100 + p.x * 10 + m }
+        static fun generic<T>(p: T, n: Int): T { return p }
+        static fun set9(p: &SacPt): Int {
+            p.x = 9
+            return 9
+        }
+        static fun readAfterHeap(p: SacPt, h: SacHolder): Int {
+            h.arr[0].x = 400
+            h.pt.x = 400
+            return p.x
+        }
+        static fun passOn(q: &SacPt, h: SacHolder): Int { return SacFns.readAfterHeap(q, h) }
+    }
+
+    class SacLineFns {
+        import Am.Lang
+        static fun change(l: &SacLine, p: SacEnd): Int {
+            l.a.x = 88
+            return p.x
+        }
+        static fun two(p: SacEnd, n: Int): Int { return p.x * 10 + n }
+    }
+
+    // #1445, review of 2027-01-01: a struct argument keeps the value it had
+    // when it was evaluated, whatever later arguments or the function do to the
+    // variable, object or array it came from.
+    class StructArgumentCopyTests {
+        import Am.Lang
+        import Am.Tests
+
+        private fun one(): SacPt { return { x: 1 } }
+
+        test aLaterArgumentChangesTheVariable() {
+            var a = this.one()
+            Assert.assertEquals(12, SacFns.two(a, a.inc()))
+            Assert.assertEquals(2, a.x)
+            a = this.one()
+            Assert.assertEquals(19, SacFns.two(a, SacFns.set9(&a)))
+            a = this.one()
+            Assert.assertEquals(223, SacFns.three(a.inc(), a, a.inc()))
+            a = this.one()
+            Assert.assertEquals(1, SacFns.generic(a, a.inc()).x)
+        }
+
+        test alsoInParenthesesIfAndCoalesce() {
+            var a = this.one()
+            Assert.assertEquals(12, SacFns.two((a), a.inc()))
+            a = this.one()
+            Assert.assertEquals(12, SacFns.two(if (a.x == 1) a else this.one(), a.inc()))
+            var n: SacPt? = null
+            a = this.one()
+            Assert.assertEquals(12, SacFns.two(n ?? a, a.inc()))
+        }
+
+        test aConstructorArgument() {
+            var a = this.one()
+            Assert.assertEquals(1, new SacKeep(a, a.inc()).p.x)
+        }
+
+        test aFunctionValueArgument() {
+            var a = this.one()
+            var f: (p: SacPt, n: Int) => Int = (p, n) => p.x * 10 + n
+            Assert.assertEquals(12, f(a, a.inc()))
+        }
+
+        test aFieldOfAStruct() {
+            var l: SacLine = { a: { x: 1 }, b: { x: 3 } }
+            Assert.assertEquals(1, SacLineFns.change(&l, l.a))
+            Assert.assertEquals(88, l.a.x)
+            Assert.assertEquals(882 + 7, SacLineFns.two(l.a, l.a.inc() - 80))
+        }
+
+        test aStructInAnObjectOrArray() {
+            var h = new SacHolder()
+            Assert.assertEquals(1, SacFns.readAfterHeap(h.pt, h))
+            h.arr[0].x = 1
+            Assert.assertEquals(1, SacFns.readAfterHeap(h.arr[0], h))
+            h.arr[0].x = 1
+            Assert.assertEquals(1, h.arr[0].giveThis(h))
+            h.arr[0].x = 1
+            Assert.assertEquals(1, h.arr[0].giveReference(h))
+            h.pt.x = 1
+            Assert.assertEquals(1, h.pt.giveThis(h))
+            h.pt.x = 1
+            Assert.assertEquals(1, h.pt.giveReference(h))
+            h.arr[0].x = 1
+            each (e in h.arr) {
+                if (e.x == 1) { Assert.assertEquals(1, SacFns.readAfterHeap(e, h)) }
+            }
+        }
+
+        // #1799: a method on a struct in an object changes the struct there. It
+        // changed a copy, which was then written back over newer values.
+        test aMethodOnAStructInAnObjectKeepsOtherChanges() {
+            var h = new SacHolder()
+            Assert.assertEquals(107, h.pt.addAfter(() => { h.pt = { x: 100 } }))
+            Assert.assertEquals(107, h.pt.x)
+            h = new SacHolder()
+            Assert.assertEquals(107, h.pt.add(h.replaced()))
+            Assert.assertEquals(107, h.pt.x)
+            Assert.assertEquals(107, h.pt.get())
+            Assert.assertEquals(109, h.pt.addInline(2))
+            Assert.assertEquals(109, h.pt.x)
+            SacHolder.spt = { x: 1 }
+            Assert.assertEquals(57, SacHolder.spt.addAfter(() => { SacHolder.spt.x = 50 }))
+            Assert.assertEquals(57, SacHolder.spt.x)
+        }
+    }
+}

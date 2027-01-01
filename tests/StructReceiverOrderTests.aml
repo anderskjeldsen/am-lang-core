@@ -106,18 +106,20 @@ namespace Tests {
             Assert.assertEquals(6, probe.arr[0].y)
         }
 
-        test boxedFieldReceiversUseTheEarlierValue() {
+        // #1799: in place, as for a local or an array element. The method ran on
+        // the value from before the arguments and undid what they changed.
+        test boxedFieldReceiversSeeArgumentWrites() {
             var probe = new StructReceiverOrderProbe()
             probe.p.x = 1
-            Assert.assertEquals(200, probe.p.bump(probe.p.g()))
-            Assert.assertEquals(2, probe.p.x)
-            Assert.assertEquals(0, probe.p.y)
+            Assert.assertEquals(5109, probe.p.bump(probe.p.g()))
+            Assert.assertEquals(51, probe.p.x)
+            Assert.assertEquals(9, probe.p.y)
 
             StructReceiverOrderProbe.sharedPoint.x = 1
             StructReceiverOrderProbe.sharedPoint.y = 0
-            Assert.assertEquals(200, StructReceiverOrderProbe.sharedPoint.bump(StructReceiverOrderProbe.sharedPoint.g()))
-            Assert.assertEquals(2, StructReceiverOrderProbe.sharedPoint.x)
-            Assert.assertEquals(0, StructReceiverOrderProbe.sharedPoint.y)
+            Assert.assertEquals(5109, StructReceiverOrderProbe.sharedPoint.bump(StructReceiverOrderProbe.sharedPoint.g()))
+            Assert.assertEquals(51, StructReceiverOrderProbe.sharedPoint.x)
+            Assert.assertEquals(9, StructReceiverOrderProbe.sharedPoint.y)
         }
 
         test localAndStructThisKeepTheirPlaceAfterResume() {
@@ -132,18 +134,18 @@ namespace Tests {
             Assert.assertEquals(9, probe.p.y)
         }
 
-        test boxedFieldReceiversRestoreTheirSnapshot() {
+        test boxedFieldReceiversKeepTheirPlaceAfterResume() {
             var probe = new StructReceiverOrderProbe()
             probe.fieldAfterPause()
             probe.resume()
-            Assert.assertEquals(200, probe.result)
-            Assert.assertEquals(2, probe.p.x)
-            Assert.assertEquals(0, probe.p.y)
+            Assert.assertEquals(5109, probe.result)
+            Assert.assertEquals(51, probe.p.x)
+            Assert.assertEquals(9, probe.p.y)
             probe.staticAfterPause()
             probe.resume()
-            Assert.assertEquals(200, probe.result)
-            Assert.assertEquals(2, StructReceiverOrderProbe.sharedPoint.x)
-            Assert.assertEquals(0, StructReceiverOrderProbe.sharedPoint.y)
+            Assert.assertEquals(5109, probe.result)
+            Assert.assertEquals(51, StructReceiverOrderProbe.sharedPoint.x)
+            Assert.assertEquals(9, StructReceiverOrderProbe.sharedPoint.y)
         }
 
         test resumedFunctionUsesInPlaceArrayReceivers() {
