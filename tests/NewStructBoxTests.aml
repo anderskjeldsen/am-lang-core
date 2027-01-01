@@ -1,0 +1,247 @@
+namespace Tests.NewStructBoxFar {
+    struct NsbFar { var a: Long var b: Long var c: Long var d: Long }
+}
+
+namespace Tests {
+    struct NsbV { var x: Int var y: Int var z: Long var w: Long var u: Long }
+
+    struct NsbBig { var a: NsbV var b: NsbV var c: NsbV var d: NsbV var e: NsbV var f: NsbV var last: Long }
+
+    class NsbFields {
+        import Am.Lang
+        var a: Struct<NsbV> = new Struct<NsbV>()
+        var b: Struct<NsbV> = new Struct<NsbV>()
+        var c: Struct<NsbV>
+        static var sa: Struct<NsbV> = new Struct<NsbV>()
+        static var sb: Struct<NsbV> = new Struct<NsbV>()
+        init { this.c = new Struct<NsbV>() }
+    }
+
+    class NsbGen<T : struct> {
+        import Am.Lang
+        var a: Struct<T> = new Struct<T>()
+        var b: Struct<T> = new Struct<T>()
+        fun make(): Struct<T> { return new Struct<T>() }
+        fun second(v: T): T {
+            var s = new Struct<T>()
+            var t = new Struct<T>()
+            t.set(v)
+            s.set(v)
+            return t.get()
+        }
+    }
+
+    class NsbCtor(var s: Struct<NsbV>) { import Am.Lang }
+
+    // Redmine #1802: `new Struct<V>()` in V2 allocated no room for the struct,
+    // so `set` wrote over whatever came after the box. Each test fills several
+    // boxes and only then reads them.
+    class NewStructBoxTests {
+        import Am.Lang
+        import Am.Collections
+        import Am.Tests
+        import Am.Async
+        import Tests.NewStructBoxFar
+
+        static var suspended: Long = 0L
+
+        private static fun v(n: Int): NsbV {
+            var r: NsbV = { x: n, y: n + 1, z: n.toLong() + 2L, w: n.toLong() + 3L, u: n.toLong() + 4L }
+            return r
+        }
+
+        private static fun check(n: Int, s: Struct<NsbV>) {
+            var g = s.get()
+            Assert.assertEquals(n, g.x)
+            Assert.assertEquals(n + 1, g.y)
+            Assert.assertEquals(n.toLong() + 2L, g.z)
+            Assert.assertEquals(n.toLong() + 3L, g.w)
+            Assert.assertEquals(n.toLong() + 4L, g.u)
+        }
+
+        private static fun fresh(s: Struct<NsbV>) {
+            var g = s.get()
+            Assert.assertEquals(0, g.x)
+            Assert.assertEquals(0, g.y)
+            Assert.assertEquals(0L, g.z + g.w + g.u)
+        }
+
+        private static fun make(): Struct<NsbV> { return new Struct<NsbV>() }
+
+        private static fun fill(s: Struct<NsbV>, n: Int): Struct<NsbV> {
+            NewStructBoxTests.fresh(s)
+            s.set(NewStructBoxTests.v(n))
+            return s
+        }
+
+        private static fun genericBox<T : struct>(v: T): Struct<T> {
+            var s = new Struct<T>()
+            var t = new Struct<T>()
+            t.set(v)
+            s.set(v)
+            return t
+        }
+
+        private static suspend fun inSuspend(n: Int) {
+            var s = new Struct<NsbV>()
+            var t = new Struct<NsbV>()
+            NewStructBoxTests.fresh(t)
+            s.set(NewStructBoxTests.v(n))
+            t.set(NewStructBoxTests.v(n + 10))
+            NewStructBoxTests.check(n, s)
+            NewStructBoxTests.check(n + 10, t)
+            NewStructBoxTests.suspended = t.get().u
+        }
+
+        test fields() {
+            var f = new NsbFields()
+            NewStructBoxTests.fresh(f.a)
+            NewStructBoxTests.fresh(f.b)
+            NewStructBoxTests.fresh(f.c)
+            for (i = 0 until 3) {
+                f.a.set(NewStructBoxTests.v(1))
+                f.b.set(NewStructBoxTests.v(20))
+                f.c.set(NewStructBoxTests.v(30))
+            }
+            NewStructBoxTests.check(1, f.a)
+            NewStructBoxTests.check(20, f.b)
+            NewStructBoxTests.check(30, f.c)
+        }
+
+        test statics() {
+            NsbFields.sa.set(NewStructBoxTests.v(1))
+            NsbFields.sb.set(NewStructBoxTests.v(20))
+            NewStructBoxTests.check(1, NsbFields.sa)
+            NewStructBoxTests.check(20, NsbFields.sb)
+        }
+
+        test locals() {
+            var a = new Struct<NsbV>()
+            var b: Struct<NsbV> = new Struct<NsbV>()
+            var c = new Struct<NsbV>()
+            NewStructBoxTests.fresh(a)
+            NewStructBoxTests.fresh(b)
+            a.set(NewStructBoxTests.v(1))
+            b.set(NewStructBoxTests.v(20))
+            c.set(NewStructBoxTests.v(30))
+            NewStructBoxTests.check(1, a)
+            NewStructBoxTests.check(20, b)
+            NewStructBoxTests.check(30, c)
+            a = new Struct<NsbV>()
+            NewStructBoxTests.fresh(a)
+            a.set(NewStructBoxTests.v(40))
+            NewStructBoxTests.check(40, a)
+            NewStructBoxTests.check(20, b)
+        }
+
+        test argumentsAndReturns() {
+            var a = NewStructBoxTests.fill(new Struct<NsbV>(), 1)
+            var b = NewStructBoxTests.make()
+            var c = new NsbCtor(new Struct<NsbV>())
+            b.set(NewStructBoxTests.v(20))
+            c.s.set(NewStructBoxTests.v(30))
+            NewStructBoxTests.check(1, a)
+            NewStructBoxTests.check(20, b)
+            NewStructBoxTests.check(30, c.s)
+        }
+
+        test arrayElements() {
+            var arr = new Struct<NsbV>[4]
+            for (i = 0 until 4) { arr[i] = new Struct<NsbV>() }
+            for (i = 0 until 4) { arr[i].set(NewStructBoxTests.v(i * 10)) }
+            for (i = 0 until 4) { NewStructBoxTests.check(i * 10, arr[i]) }
+            var lit = [new Struct<NsbV>(), new Struct<NsbV>()]
+            lit[0].set(NewStructBoxTests.v(1))
+            lit[1].set(NewStructBoxTests.v(20))
+            NewStructBoxTests.check(1, lit[0])
+            NewStructBoxTests.check(20, lit[1])
+        }
+
+        test lambdas() {
+            var block: (n: Int) => Struct<NsbV> = (n) => {
+                var s = new Struct<NsbV>()
+                var t = new Struct<NsbV>()
+                s.set(NewStructBoxTests.v(n))
+                t.set(NewStructBoxTests.v(n + 1))
+                NewStructBoxTests.check(n, s)
+                return t
+            }
+            var short: () => Struct<NsbV> = () => new Struct<NsbV>()
+            var a: Struct<NsbV> = block(1)
+            var b: Struct<NsbV> = short()
+            b.set(NewStructBoxTests.v(20))
+            NewStructBoxTests.check(2, a)
+            NewStructBoxTests.check(20, b)
+        }
+
+        test suspendFunction() {
+            NewStructBoxTests.inSuspend(5)
+            Assert.assertEquals(19L, NewStructBoxTests.suspended)
+        }
+
+        test generics() {
+            var g = new NsbGen<NsbV>()
+            NewStructBoxTests.fresh(g.b)
+            g.a.set(NewStructBoxTests.v(1))
+            g.b.set(NewStructBoxTests.v(20))
+            var m = g.make()
+            m.set(NewStructBoxTests.v(30))
+            NewStructBoxTests.check(1, g.a)
+            NewStructBoxTests.check(20, g.b)
+            NewStructBoxTests.check(30, m)
+            Assert.assertEquals(44L, g.second(NewStructBoxTests.v(40)).u)
+            NewStructBoxTests.check(50, NewStructBoxTests.genericBox<NsbV>(NewStructBoxTests.v(50)))
+        }
+
+        test structOfAnotherNamespace() {
+            var p: NsbFar = { a: 1L, b: 2L, c: 3L, d: 4L }
+            var a = new Struct<NsbFar>()
+            var b = new Struct<NsbFar>()
+            a.set(p)
+            p.d = 5L
+            b.set(p)
+            var g = new NsbGen<NsbFar>()
+            g.a.set(p)
+            g.b.set(p)
+            Assert.assertEquals(4L, a.get().d)
+            Assert.assertEquals(5L, b.get().d)
+            Assert.assertEquals(5L, g.b.get().d)
+        }
+
+        test largeStruct() {
+            var a = new Struct<NsbBig>()
+            var b = new Struct<NsbBig>()
+            var v = b.get()
+            Assert.assertEquals(0L, v.last + v.f.u)
+            v.last = 7L
+            v.f = NewStructBoxTests.v(1)
+            a.set(v)
+            v.last = 8L
+            b.set(v)
+            Assert.assertEquals(7L, a.get().last)
+            Assert.assertEquals(8L, b.get().last)
+            Assert.assertEquals(5L, a.get().f.u)
+        }
+
+        test inAny() {
+            var a: Any = new Struct<NsbV>()
+            var b: Any = new Struct<NsbV>()
+            (a as Struct<NsbV>).set(NewStructBoxTests.v(1))
+            (b as Struct<NsbV>).set(NewStructBoxTests.v(20))
+            NewStructBoxTests.check(1, a as Struct<NsbV>)
+            NewStructBoxTests.check(20, b as Struct<NsbV>)
+        }
+
+        test scratchBoxes() {
+            scratch {
+                var a = new Struct<NsbV>()
+                var b = new Struct<NsbV>()
+                NewStructBoxTests.fresh(b)
+                b.set(NewStructBoxTests.v(20))
+                a.set(NewStructBoxTests.v(1))
+                NewStructBoxTests.check(1, a)
+                NewStructBoxTests.check(20, b)
+            }
+        }
+    }
+}
