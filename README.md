@@ -147,3 +147,6 @@ The following code fills up a HashSet and times it.
 # Try AmLang for yourself
 We've made a web-based playground (IDE) that you can try here: https://www.kelson.no/tools/amlangide
 
+## License
+
+Copyright 2020-2026 Anders Kjeldsen. Licensed under the Apache License, Version 2.0; see [LICENSE](LICENSE).
