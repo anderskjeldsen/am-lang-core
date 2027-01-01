@@ -1,0 +1,597 @@
+namespace Tests.EnumStructFieldFar {
+    enum EsfFar<UShort> {
+        import Am.Lang
+
+        near = 1
+        far = 60000
+    }
+
+    struct EsfFarRow {
+        var id: Byte
+        var e: EsfFar
+    }
+}
+
+namespace Tests {
+
+    // #1814: an enum stored as a number can be a struct field. The field has the
+    // enum's base type, is copied with the struct and reads as the enum.
+
+    // The enums come after the structs that use them.
+    struct EsfRow {
+        var n: Int
+        var c: EsfColor
+        const k: EsfTiny
+        private var hidden: EsfColor
+
+        fun color(): EsfColor { return this.c }
+        fun bare(): EsfColor { return c }
+        fun isRed(): Bool { return c == EsfColor.red }
+        fun paint(to: EsfColor) { c = to }
+        fun paintThis(to: EsfColor) { this.c = to }
+        fun hide() { hidden = c }
+        fun shown(): EsfColor { return hidden }
+        fun label(): String {
+            return when (c) {
+                EsfColor.red -> "r"
+                EsfColor.blue -> "b"
+                EsfColor.hex -> "h"
+                EsfColor.minus -> "m"
+            }
+        }
+    }
+
+    // Every width, with neighbours that show a field of the wrong size.
+    struct EsfWide {
+        var a: Byte
+        var ub: EsfTiny
+        var b: EsfSmall
+        var c: Byte
+        var us: EsfUShort
+        var s: EsfShort
+        var d: Byte
+        var i: EsfColor
+        var ui: EsfUInt
+        var l: EsfLong
+        var e: Byte
+        var ul: EsfULong
+        var f: Byte
+    }
+
+    struct EsfNullable {
+        var a: Byte
+        var c: EsfColor?
+        var t: EsfTiny?
+        var l: EsfLong?
+        var b: Byte
+    }
+
+    struct EsfInner { var t: EsfTiny var c: EsfColor }
+    struct EsfOuter { var a: EsfInner var c: EsfColor var b: EsfInner }
+    struct EsfInferred { var c = EsfColor.blue var n = 3 }
+    struct EsfOfFar { var t: Byte var e: Tests.EnumStructFieldFar.EsfFar var r: Tests.EnumStructFieldFar.EsfFarRow }
+
+    enum EsfColor {
+        red = 1
+        blue = 2
+        hex = 0x7FFFFFF0
+        minus = -5
+    }
+
+    enum EsfTiny<UByte> {
+        import Am.Lang
+
+        low = 1
+        high = 200
+        top = 0xFF
+    }
+
+    enum EsfSmall<Byte> {
+        import Am.Lang
+
+        minus = -128
+        one = 1
+        ones = 0xFF
+    }
+
+    enum EsfUShort<UShort> {
+        import Am.Lang
+
+        one = 1
+        top = 0xFFFF
+    }
+
+    enum EsfShort<Short> {
+        import Am.Lang
+
+        minus = -32768
+        two = 2
+    }
+
+    enum EsfUInt<UInt> {
+        import Am.Lang
+
+        one = 1
+        top = 0xFFFFFFFE
+    }
+
+    enum EsfLong<Long> {
+        import Am.Lang
+
+        minus = -5000000000L
+        big = 0x7FFFFFFFFFFFFFF0
+    }
+
+    enum EsfULong<ULong> {
+        import Am.Lang
+
+        tag = 0x80423661
+        top = 0xF000000000000001
+    }
+
+    class EsfHolder {
+        import Am.Lang
+
+        var r: EsfRow
+        var q: EsfRow?
+        const fixed: EsfRow = { n: 9, c: EsfColor.blue }
+        static var shared: EsfRow
+        static var sharedNullable: EsfRow? = null
+        static const origin: EsfRow = { n: 8, c: EsfColor.minus }
+    }
+
+    class EsfBox<T>(var v: T) { import Am.Lang }
+    class EsfMessage(var r: EsfRow, var q: EsfRow?, var any: Any, var w: EsfWide, var n: EsfNullable) { import Am.Lang }
+
+    class EsfEcho(private var m: Object) : Runnable {
+        import Am.Lang
+        import Am.Threading
+        override fun run() { Thread.getParent().send(this.m) }
+    }
+
+    class EnumStructFieldTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Collections
+        import Am.Threading
+        import Am.Tests
+        import Tests.EnumStructFieldFar
+
+        static var pending: Continuation? = null
+        var finished: Bool = false
+
+        private static fun row(n: Int, c: EsfColor): EsfRow { return { n: n, c: c } }
+        private static fun number(c: EsfColor): Int { return c as Int }
+        private static fun over(c: EsfColor): String { return "color" }
+        private static fun over(c: EsfTiny): String { return "tiny" }
+        private static fun over(c: String): String { return "string" }
+        private static fun ofAny(c: Any): String {
+            if (c is EsfColor) { return "color " + (c as EsfColor).toString() }
+            if (c is EsfTiny) { return "tiny " + (c as EsfTiny).toString() }
+            return "other"
+        }
+        private static fun same<T>(v: T): T { return v }
+        private static fun first<T>(a: T, b: T): T { return a }
+        private static fun paint(r: &EsfRow, c: EsfColor) { r.c = c }
+        private static fun read(r: EsfRow): EsfColor { return r.c }
+
+        test readAndStore() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.high }
+            Assert.assertTrue(r.c == EsfColor.blue)
+            Assert.assertTrue(EsfColor.blue == r.c)
+            Assert.assertTrue(r.c != EsfColor.red)
+            Assert.assertTrue(r.k == EsfTiny.high)
+            r.c = EsfColor.minus
+            Assert.assertTrue(r.c == EsfColor.minus)
+            var c = r.c
+            Assert.assertTrue(c == EsfColor.minus)
+            Assert.assertEquals(-5, c as Int)
+            r.c = EsfColor.hex
+            Assert.assertEquals(2147483632, r.c as Int)
+            Assert.assertTrue(c == EsfColor.minus)
+            Assert.assertEquals(1, r.n)
+        }
+
+        test everyBaseType() {
+            var w: EsfWide = {
+                a: 1B, ub: EsfTiny.high, b: EsfSmall.minus, c: 2B, us: EsfUShort.top, s: EsfShort.minus, d: 3B,
+                i: EsfColor.hex, ui: EsfUInt.top, l: EsfLong.minus, e: 4B, ul: EsfULong.top, f: 5B
+            }
+            EnumStructFieldTests.checkWide(w)
+            var copy = w
+            w.ub = EsfTiny.top
+            w.b = EsfSmall.ones
+            w.us = EsfUShort.one
+            w.s = EsfShort.two
+            w.i = EsfColor.minus
+            w.ui = EsfUInt.one
+            w.l = EsfLong.big
+            w.ul = EsfULong.tag
+            Assert.assertTrue(w.a == 1B && w.c == 2B && w.d == 3B && w.e == 4B && w.f == 5B)
+            Assert.assertEquals("255", w.ub.toString())
+            Assert.assertEquals("-1", w.b.toString())
+            Assert.assertEquals("1", w.us.toString())
+            Assert.assertEquals("2", w.s.toString())
+            Assert.assertEquals("-5", w.i.toString())
+            Assert.assertEquals("1", w.ui.toString())
+            Assert.assertEquals("9223372036854775792", w.l.toString())
+            Assert.assertEquals("2151822945", w.ul.toString())
+            EnumStructFieldTests.checkWide(copy)
+            Assert.assertTrue(copy != w)
+        }
+
+        private static fun checkWide(w: EsfWide) {
+            Assert.assertTrue(w.a == 1B && w.c == 2B && w.d == 3B && w.e == 4B && w.f == 5B)
+            Assert.assertTrue(w.ub == EsfTiny.high && w.b == EsfSmall.minus && w.us == EsfUShort.top && w.s == EsfShort.minus)
+            Assert.assertTrue(w.i == EsfColor.hex && w.ui == EsfUInt.top && w.l == EsfLong.minus && w.ul == EsfULong.top)
+            Assert.assertEquals("200 -128 65535 -32768", "${w.ub} ${w.b} ${w.us} ${w.s}")
+            Assert.assertEquals("2147483632 4294967294 -5000000000 17293822569102704641", "${w.i} ${w.ui} ${w.l} ${w.ul}")
+            Assert.assertTrue((w.ub as UByte) == 200UB)
+            Assert.assertTrue((w.b as Byte) == EsfSmall.minus.getValue())
+            Assert.assertTrue((w.us as UShort) == 65535US)
+            Assert.assertTrue((w.l as Long) == -5000000000L)
+            Assert.assertTrue((w.ul as ULong) == EsfULong.top.getValue())
+        }
+
+        test conditions() {
+            var r: EsfRow = { n: 1, c: EsfColor.red }
+            var hits = 0
+            if (r.c == EsfColor.red) { hits++ }
+            if (r.c != EsfColor.red) { hits = hits + 100 }
+            if (!(r.c == EsfColor.blue) && r.n == 1) { hits++ }
+            Assert.assertEquals(2, hits)
+            var s = when (r.c) {
+                EsfColor.blue -> "blue"
+                EsfColor.red -> "red"
+                else -> "other"
+            }
+            Assert.assertEquals("red", s)
+            r.c = EsfColor.hex
+            when (r.c) {
+                EsfColor.red -> { hits = 10 }
+                EsfColor.hex -> { hits = 20 }
+            }
+            Assert.assertEquals(20, hits)
+            Assert.assertEquals("h", r.label())
+            r.c = if (r.n == 1) EsfColor.blue else EsfColor.red
+            Assert.assertTrue(r.c == EsfColor.blue)
+            r.c = when (r.n) {
+                1 -> EsfColor.minus
+                else -> EsfColor.red
+            }
+            Assert.assertEquals("m", r.label())
+            Assert.assertTrue((if (r.n == 2) EsfColor.red else r.c) == EsfColor.minus)
+        }
+
+        test castsAndStrings() {
+            var r: EsfRow = { n: 1, c: EsfColor.minus, k: EsfTiny.top }
+            var plain = EsfColor.minus
+            Assert.assertEquals(plain.toString(), r.c.toString())
+            Assert.assertEquals("${plain}", "${r.c}")
+            Assert.assertEquals("c=-5 k=255", "c=${r.c} k=${r.k}")
+            Assert.assertEquals("x-5", "x" + r.c.toString())
+            Assert.assertEquals(-5, r.c.getValue())
+            Assert.assertEquals(-5, r.c as Int)
+            r.c = 2 as EsfColor
+            Assert.assertTrue(r.c == EsfColor.blue)
+            var n: Int = r.c as Int
+            r.c = (n - 1) as EsfColor
+            Assert.assertTrue(r.isRed())
+            Assert.assertEquals(7, (r.c as Int) + (r.k as Int) - 249)
+            r.c = 77 as EsfColor
+            Assert.assertEquals("77", r.c.toString())
+        }
+
+        test argumentsAndGenerics() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.low }
+            Assert.assertEquals(2, EnumStructFieldTests.number(r.c))
+            Assert.assertEquals("color", EnumStructFieldTests.over(r.c))
+            Assert.assertEquals("tiny", EnumStructFieldTests.over(r.k))
+            Assert.assertEquals("color 2", EnumStructFieldTests.ofAny(r.c))
+            Assert.assertEquals("tiny 1", EnumStructFieldTests.ofAny(r.k))
+            Assert.assertTrue(EnumStructFieldTests.same<EsfColor>(r.c) == EsfColor.blue)
+            Assert.assertTrue(EnumStructFieldTests.same(r.k) == EsfTiny.low)
+            Assert.assertTrue(EnumStructFieldTests.first(r.c, EsfColor.red) == EsfColor.blue)
+            var copied = EnumStructFieldTests.same<EsfRow>(r)
+            Assert.assertTrue(copied.c == EsfColor.blue)
+            var b = new EsfBox<EsfColor>(r.c)
+            Assert.assertTrue(b.v == EsfColor.blue)
+            b.v = EsfColor.minus
+            r.c = b.v
+            Assert.assertTrue(r.c == EsfColor.minus)
+            var l = new List<EsfColor>()
+            l.add(r.c)
+            r.c = EsfColor.red
+            l.add(r.c)
+            Assert.assertTrue(l.get(0) == EsfColor.minus && l.get(1) == EsfColor.red)
+            var nul: EsfColor? = r.c
+            Assert.assertTrue(nul == EsfColor.red)
+            r.c = nul!!
+            r.c = nul ?? EsfColor.blue
+            Assert.assertTrue(r.c == EsfColor.red)
+        }
+
+        // A field left out of a literal is 0, also when no member is.
+        test fieldsLeftOut() {
+            var r: EsfRow = { n: 4 }
+            Assert.assertEquals(0, r.c as Int)
+            Assert.assertEquals("0", r.c.toString())
+            Assert.assertTrue(r.c != EsfColor.red && r.c != EsfColor.blue && r.c != EsfColor.minus)
+            Assert.assertTrue((r.k as UByte) == 0UB)
+            var none: EsfRow
+            Assert.assertEquals(0, none.c as Int)
+            var s = when (none.c) {
+                EsfColor.red -> "red"
+                else -> "none"
+            }
+            Assert.assertEquals("none", s)
+            var w: EsfWide
+            Assert.assertEquals("0 0 0 0", "${w.ub} ${w.b} ${w.l} ${w.ul}")
+            var h = new EsfHolder()
+            Assert.assertEquals(0, h.r.c as Int)
+            var a = new EsfRow[2]
+            Assert.assertEquals(0, a[1].c as Int)
+            var i: EsfInferred = { c: EsfColor.minus }
+            Assert.assertTrue(i.c == EsfColor.minus)
+        }
+
+        test equality() {
+            var a: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.low }
+            var b: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.low }
+            Assert.assertTrue(a == b)
+            b.c = EsfColor.red
+            Assert.assertTrue(a != b)
+            b.c = a.c
+            Assert.assertTrue(a == b)
+            var p: EsfWide = { ul: EsfULong.top }
+            var q: EsfWide = { ul: EsfULong.tag }
+            Assert.assertTrue(p != q)
+            q.ul = EsfULong.top
+            Assert.assertTrue(p == q)
+            var x: EsfRow? = a
+            var y: EsfRow? = b
+            Assert.assertTrue(x == y)
+            y!!.c = EsfColor.hex
+            Assert.assertTrue(x != y)
+        }
+
+        test nestedStructs() {
+            var i: EsfInner = { t: EsfTiny.high, c: EsfColor.red }
+            var o: EsfOuter = { a: i, c: EsfColor.blue, b: { t: EsfTiny.top, c: EsfColor.minus } }
+            i.c = EsfColor.hex
+            Assert.assertTrue(o.a.c == EsfColor.red && o.a.t == EsfTiny.high)
+            Assert.assertTrue(o.b.c == EsfColor.minus && o.b.t == EsfTiny.top && o.c == EsfColor.blue)
+            o.b.c = o.a.c
+            o.b.t = EsfTiny.low
+            Assert.assertEquals("200 1 2 1 1", "${o.a.t} ${o.a.c} ${o.c} ${o.b.t} ${o.b.c}")
+            var p = o
+            Assert.assertTrue(p == o)
+            p.a = i
+            Assert.assertTrue(p != o)
+            Assert.assertTrue(p.a.c == EsfColor.hex && o.a.c == EsfColor.red)
+        }
+
+        test arraysAndLists() {
+            var a = new EsfRow[3]
+            a[0] = { n: 1, c: EsfColor.red }
+            a[1].c = EsfColor.minus
+            a[2] = a[1]
+            a[1].paint(EsfColor.hex)
+            Assert.assertEquals("1 2147483632 -5", "${a[0].c} ${a[1].c} ${a[2].c}")
+            var total = 0L
+            each (r in a) { total = total + (r.c as Int) }
+            Assert.assertEquals(2147483628L, total)
+            var l = new List<EsfRow>()
+            for (i = 0 until 3) { l.add(a[i]) }
+            a[0].c = EsfColor.blue
+            Assert.assertTrue(l.get(0).c == EsfColor.red && l.get(1).c == EsfColor.hex)
+            var first = l.get(0)
+            first.c = EsfColor.blue
+            Assert.assertTrue(l.get(0).c == EsfColor.red)
+            l.set(0, first)
+            Assert.assertTrue(l.get(0).c == EsfColor.blue)
+            var w = new EsfWide[2]
+            w[1].us = EsfUShort.top
+            w[1].ul = EsfULong.top
+            Assert.assertTrue((w[0].us as UShort) == 0US && w[1].us == EsfUShort.top && w[1].ul == EsfULong.top)
+            var q = new List<EsfRow?>()
+            q.add(first)
+            q.add(null)
+            Assert.assertTrue(q.get(0)!!.c == EsfColor.blue && q.get(1) == null)
+            var literal: EsfRow[] = [{ n: 1, c: EsfColor.hex }, { n: 2, c: EsfColor.minus }]
+            Assert.assertTrue(literal[0].c == EsfColor.hex && literal[1].c == EsfColor.minus)
+        }
+
+        test boxes() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.high }
+            var q: EsfRow? = r
+            r.c = EsfColor.red
+            Assert.assertTrue(q!!.c == EsfColor.blue)
+            Assert.assertTrue(q?.c == EsfColor.blue)
+            q!!.c = EsfColor.minus
+            Assert.assertTrue((q?.c ?? EsfColor.red) == EsfColor.minus)
+            q = null
+            Assert.assertTrue(q?.c == null)
+            Assert.assertTrue((q?.c ?? EsfColor.hex) == EsfColor.hex)
+            var b = new Struct<EsfRow>()
+            b.set(r)
+            Assert.assertTrue(b.get().c == EsfColor.red && b.get().k == EsfTiny.high)
+            var any = r as Any
+            r.c = EsfColor.hex
+            Assert.assertTrue(any is EsfRow)
+            Assert.assertTrue((any as EsfRow).c == EsfColor.red)
+            var c: Any = r.c
+            Assert.assertTrue(c is EsfColor && !(c is EsfTiny))
+            Assert.assertTrue((c as EsfColor) == EsfColor.hex)
+            Assert.assertEquals("2147483632", "${c}")
+            Assert.assertEquals(r.c, EsfColor.hex)
+        }
+
+        test lambdas() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.high }
+            var f: () => EsfColor = () => r.c
+            var g: () => String = () => "${r.c} ${r.k}"
+            var h: (x: EsfColor) => Bool = (x: EsfColor) => x == r.c
+            r.c = EsfColor.red
+            Assert.assertTrue(f() == EsfColor.blue)
+            Assert.assertEquals("2 200", g())
+            Assert.assertTrue(h(EsfColor.blue) && !h(r.c))
+            var c = r.c
+            var k: () => EsfRow = () => { return { n: 2, c: c } }
+            Assert.assertTrue(k().c == EsfColor.red)
+        }
+
+        test methods() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue }
+            Assert.assertTrue(r.color() == EsfColor.blue && r.bare() == EsfColor.blue && !r.isRed())
+            r.paint(EsfColor.red)
+            Assert.assertTrue(r.isRed())
+            Assert.assertEquals("r", r.label())
+            r.hide()
+            r.paintThis(EsfColor.hex)
+            Assert.assertTrue(r.shown() == EsfColor.red && r.color() == EsfColor.hex)
+            Assert.assertEquals("1", r.shown().toString())
+            var h = new EsfHolder()
+            h.r.paint(EsfColor.minus)
+            Assert.assertTrue(h.r.c == EsfColor.minus)
+        }
+
+        test constStructsAndReferences() {
+            const k: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.top }
+            Assert.assertTrue(k.c == EsfColor.blue && k.k == EsfTiny.top)
+            Assert.assertEquals("b", k.label())
+            var r = k
+            EnumStructFieldTests.paint(&r, EsfColor.minus)
+            Assert.assertTrue(r.c == EsfColor.minus && k.c == EsfColor.blue)
+            EnumStructFieldTests.paint(c = r.c, r = &r)
+            Assert.assertTrue(EnumStructFieldTests.read(r) == EsfColor.minus)
+            Assert.assertTrue(EnumStructFieldTests.read(k) == EsfColor.blue)
+            Assert.assertTrue(EnumStructFieldTests.row(3, r.c).c == EsfColor.minus)
+        }
+
+        test fieldsAndStatics() {
+            var h = new EsfHolder()
+            h.r.c = EsfColor.red
+            h.q = h.r
+            h.r.c = EsfColor.hex
+            Assert.assertTrue(h.q!!.c == EsfColor.red && h.fixed.c == EsfColor.blue)
+            Assert.assertTrue(EsfHolder.origin.c == EsfColor.minus)
+            EsfHolder.shared = h.r
+            EsfHolder.shared.n = 5
+            Assert.assertTrue(EsfHolder.shared.c == EsfColor.hex)
+            EsfHolder.shared.c = EsfColor.blue
+            EsfHolder.sharedNullable = EsfHolder.shared
+            Assert.assertTrue(EsfHolder.sharedNullable!!.c == EsfColor.blue && h.r.c == EsfColor.hex)
+            EsfHolder.sharedNullable = null
+        }
+
+        // `E?` is laid out as `Int?`: null is no value, and 0 isn't null.
+        test nullableFields() {
+            var n: EsfNullable = { a: 1B, c: EsfColor.blue, t: null, l: null, b: 2B }
+            Assert.assertTrue(n.c == EsfColor.blue && n.c != null && n.t == null && n.l == null)
+            n.t = EsfTiny.high
+            n.l = EsfLong.minus
+            Assert.assertTrue(n.a == 1B && n.b == 2B)
+            Assert.assertTrue(n.t!! == EsfTiny.high && n.l == EsfLong.minus)
+            Assert.assertEquals("2 200 -5000000000", "${n.c!!} ${n.t!!} ${n.l!!}")
+            var m = n
+            Assert.assertTrue(m == n)
+            m.t = null
+            Assert.assertTrue(m != n && n.t != null)
+            Assert.assertTrue((m.t ?? EsfTiny.top) == EsfTiny.top)
+            var c: EsfColor? = m.c
+            m.c = null
+            Assert.assertTrue(c == EsfColor.blue && m.c == null)
+            m.c = c
+            Assert.assertTrue(m.c == n.c)
+            m.c = 0 as EsfColor
+            Assert.assertTrue(m.c != null)
+            var s = when (n.c) {
+                EsfColor.blue -> "blue"
+                null -> "null"
+                else -> "other"
+            }
+            Assert.assertEquals("blue", s)
+        }
+
+        test fromAnotherNamespace() {
+            var f: EsfFarRow = { id: 7B, e: EsfFar.far }
+            var o: EsfOfFar = { t: 1B, e: EsfFar.near, r: f }
+            f.e = EsfFar.near
+            Assert.assertTrue(o.r.e == EsfFar.far && o.r.id == 7B && o.e == EsfFar.near && o.t == 1B)
+            Assert.assertEquals("60000 1", "${o.r.e} ${o.e}")
+        }
+
+        private static fun echo(m: Object): Object {
+            var t = new Thread(new EsfEcho(m))
+            t.name = "esf"
+            t.start()
+            t.join()
+            var r = Thread.tryReceive()
+            if (r == null) { Assert.fail("The worker sent no message") }
+            return r!!
+        }
+
+        test copiesToAnotherThread() {
+            var r: EsfRow = { n: 1, c: EsfColor.minus, k: EsfTiny.top }
+            var w: EsfWide = {
+                a: 1B, ub: EsfTiny.high, b: EsfSmall.minus, c: 2B, us: EsfUShort.top, s: EsfShort.minus, d: 3B,
+                i: EsfColor.hex, ui: EsfUInt.top, l: EsfLong.minus, e: 4B, ul: EsfULong.top, f: 5B
+            }
+            var n: EsfNullable = { c: EsfColor.hex, t: null, l: EsfLong.big }
+            var g = EnumStructFieldTests.echo(new EsfMessage(r, r, r as Any, w, n)) as EsfMessage
+            Assert.assertTrue(g.r.c == EsfColor.minus && g.r.k == EsfTiny.top)
+            Assert.assertTrue(g.q!!.c == EsfColor.minus && (g.any as EsfRow).c == EsfColor.minus)
+            EnumStructFieldTests.checkWide(g.w)
+            Assert.assertTrue(g.n.c == EsfColor.hex && g.n.t == null && g.n.l == EsfLong.big)
+        }
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                EnumStructFieldTests.pending = cont
+            }
+            return 1
+        }
+
+        suspend fun parkColor(c: EsfColor): EsfColor {
+            this.park()
+            return c
+        }
+
+        suspend fun parkRow(r: EsfRow): EsfRow {
+            this.park()
+            return r
+        }
+
+        suspend fun run() {
+            var r: EsfRow = { n: 1, c: EsfColor.blue, k: EsfTiny.high }
+            var n: EsfNullable = { c: EsfColor.minus, t: null }
+            var c = r.c
+            this.park()
+            Assert.assertTrue(r.c == EsfColor.blue && r.k == EsfTiny.high && c == EsfColor.blue)
+            Assert.assertTrue(n.c == EsfColor.minus && n.t == null)
+            r.c = this.parkColor(EsfColor.minus)
+            Assert.assertTrue(r.c == EsfColor.minus)
+            if (r.c == this.parkColor(r.c)) { c = r.c }
+            Assert.assertTrue(c == EsfColor.minus)
+            var s = this.parkRow(r)
+            r.c = EsfColor.red
+            Assert.assertEquals("-5 200", "${s.c} ${s.k}")
+            var l: EsfRow = { n: this.park(), c: this.parkColor(EsfColor.hex) }
+            Assert.assertTrue(l.c == EsfColor.hex && l.n == 1)
+            this.finished = true
+        }
+
+        test suspendFunctions() {
+            this.run()
+            var turns = 0
+            while (!this.finished && turns < 50) {
+                var p = EnumStructFieldTests.pending
+                EnumStructFieldTests.pending = null
+                if (p != null) { p.resume() }
+                turns++
+            }
+            Assert.assertTrue(this.finished)
+        }
+    }
+}

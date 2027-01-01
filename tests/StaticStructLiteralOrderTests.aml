@@ -1,0 +1,38 @@
+namespace Tests {
+
+    // Found with #1814: v1 didn't look into a struct literal when it ordered
+    // the static initializers, so a static read there could still be 0.
+    struct SloPoint { var x: Int var c: SloColor }
+    struct SloLine { var a: SloPoint var n: Int }
+
+    class SloFirst {
+        import Am.Lang
+
+        static const point: SloPoint = { x: later, c: SloColor.blue }
+        static const line: SloLine = { a: { x: later, c: SloColor.red }, n: 1 }
+        static const list: SloPoint[] = [{ x: SloLast.seven, c: SloColor.blue }]
+        static var later: Int = SloLast.seven + 1
+    }
+
+    class StaticStructLiteralOrderTests {
+        import Am.Lang
+        import Am.Tests
+
+        test literalsReadStaticsThatAreSet() {
+            Assert.assertEquals(8, SloFirst.point.x)
+            Assert.assertTrue(SloFirst.point.c == SloColor.blue)
+            Assert.assertEquals(8, SloFirst.line.a.x)
+            Assert.assertTrue(SloFirst.line.a.c == SloColor.red)
+            Assert.assertEquals(7, SloFirst.list[0].x)
+            Assert.assertTrue(SloFirst.list[0].c == SloColor.blue)
+        }
+    }
+
+    class SloLast {
+        import Am.Lang
+
+        static var seven: Int = 7
+    }
+
+    enum SloColor { red = 1 blue = 2 }
+}
