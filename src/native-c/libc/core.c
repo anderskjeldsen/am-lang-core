@@ -632,8 +632,8 @@ static void __amlc_hash_fill_table(void) {
     }
 #endif
     if (!__amlc_hash_table_ready) {
-        // No random source: the time and two addresses, which can be guessed
-        // with some effort.
+        // No random source (AmigaOS, MorphOS, AROS, Windows, the consoles): the
+        // time and two addresses, which can be guessed with some effort.
         unsigned int seed = (unsigned int) time(NULL) * 2654435761u;
         seed ^= (unsigned int) clock() * 40503u;
         seed ^= (unsigned int) (size_t) &seed;
@@ -3676,6 +3676,15 @@ void __amlc_oom_fatal(void * const site_class, unsigned int const line_kind, con
     __amlc_oom_fatal_at(site_class, line_kind, text, NULL);
 }
 
+#ifdef AMLC_OOM_SHUTDOWN
+static void __amlc_oom_line(const char * const text) {
+    bool const locked = __amlc_stdout_try_lock();
+    fputs(text, AMLC_OOM_OUT);
+    fflush(AMLC_OOM_OUT);
+    if (locked) __amlc_stdout_unlock();
+}
+#endif
+
 static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line_kind, const char * const text, aclass * const alloc_class) {
 #ifdef AMLC_OOM_SHUTDOWN
     aisolate * const iso = __amlc_isolate();
@@ -3715,8 +3724,7 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
     fflush(AMLC_OOM_OUT);
     if (locked) __amlc_stdout_unlock();
     if (exit_now) {
-        fprintf(AMLC_OOM_OUT, "Out of memory with no orderly shutdown possible here: exiting\n");
-        fflush(AMLC_OOM_OUT);
+        __amlc_oom_line("Out of memory with no orderly shutdown possible here: exiting\n");
         exit(AMLC_EXIT_FAIL);
     }
     if (iso == __amlc_main_isolate) {
@@ -3726,12 +3734,10 @@ static void __amlc_oom_fatal_at(void * const site_class, unsigned int const line
         }
         if (__amlc_shutdown_phase == 1) {
             __amlc_shutdown_phase = 2;
-            fprintf(AMLC_OOM_OUT, "Out of memory during shutdown: skipping the remaining exit handlers\n");
-            fflush(AMLC_OOM_OUT);
+            __amlc_oom_line("Out of memory during shutdown: skipping the remaining exit handlers\n");
             __amlc_jump(iso, AMLC_JUMP_EMERGENCY);
         }
-        fprintf(AMLC_OOM_OUT, "Out of memory during emergency shutdown: exiting\n");
-        fflush(AMLC_OOM_OUT);
+        __amlc_oom_line("Out of memory during emergency shutdown: exiting\n");
         exit(AMLC_EXIT_FAIL);
     }
     __amlc_request_shutdown();

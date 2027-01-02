@@ -1,0 +1,239 @@
+namespace Tests {
+
+    struct SrvVec {
+        import Am.Lang
+        var x: Int
+        op + (o: SrvVec): SrvVec { return { x: this.x + o.x } }
+        fun bump(): Int {
+            x += 50
+            return x
+        }
+        fun viaExtension(p: SrvVec): Int {
+            SrvExt.zero()
+            this.srvAdd(69)
+            return p.x
+        }
+        fun viaMethod(p: SrvVec): Int { return this.deeper(p) }
+        fun deeper(p: SrvVec): Int {
+            this.srvAddTwice(5)
+            return p.x
+        }
+        fun clearing(h: SrvHolder): Int {
+            h.opt = null
+            h.arr[0] = null
+            SrvHolder.sopt = null
+            return x
+        }
+    }
+
+    struct SrvEnd {
+        import Am.Lang
+        var x: Int
+        op + (o: SrvEnd): SrvEnd { return { x: this.x + o.x } }
+    }
+
+    struct SrvLine {
+        import Am.Lang
+        var a: SrvEnd
+        var b: SrvEnd
+        fun changeFirst(p: SrvEnd): Int {
+            SrvEndExt.zero()
+            this.a.srvEndAdd(69)
+            return p.x
+        }
+    }
+
+    class SrvExt {
+        import Am.Lang
+        static fun zero(): Int { return 0 }
+        ext fun srvAdd(v: SrvVec, n: Int): Int {
+            v.x += n
+            return v.x
+        }
+        ext fun srvAddTwice(v: SrvVec, n: Int) {
+            v.srvAdd(n)
+            v.srvAdd(n)
+        }
+        ext fun srvPut(v: SrvVec, q: SrvVec) { v = q }
+    }
+
+    class SrvEndExt {
+        import Am.Lang
+        static fun zero(): Int { return 0 }
+        ext fun srvEndAdd(v: SrvEnd, n: Int) { v.x += n }
+    }
+
+    class SrvHolder {
+        import Am.Lang
+        var pos: SrvVec = { x: 1 }
+        var line: SrvLine = { a: { x: 1 }, b: { x: 2 } }
+        var opt: SrvVec? = null
+        var arr: SrvVec?[] = new SrvVec?[1]
+        static var spos: SrvVec
+        static var sopt: SrvVec?
+
+        fun fill() {
+            opt = { x: 7 }
+            arr[0] = { x: 7 }
+            SrvHolder.sopt = { x: 7 }
+        }
+        fun change(): SrvVec {
+            pos = { x: 5000 }
+            SrvHolder.spos = { x: 5000 }
+            return { x: 100 }
+        }
+        fun changeLine(): SrvEnd {
+            line.a.x = 5000
+            return { x: 100 }
+        }
+        fun bare(v: SrvVec, w: SrvVec): Int {
+            pos = pos + v + w
+            return pos.x
+        }
+    }
+
+    // Second review of #1445 and #1799 (2027-01-02): what a struct operator, a
+    // method on a nullable struct, an extension function and a suspend call
+    // see of a struct that changes meanwhile. Also under AddressSanitizer.
+    class StructReceiverValueTests {
+        import Am.Lang
+        import Am.Async
+        import Am.Tests
+
+        static var pending: Continuation? = null
+        private var finished: Bool = false
+        private var holder: SrvHolder = new SrvHolder()
+
+        static fun vec(n: Int): SrvVec { return { x: n } }
+        static fun two(p: SrvVec, n: Int): Int { return p.x * 10 + n }
+        static fun set9(p: &SrvVec): Int {
+            p.x = 9
+            return 2
+        }
+
+        // #1841
+        test operatorsInARowOnAStructInAnObject() {
+            var v: SrvVec = { x: 10 }
+            var w: SrvVec = { x: 100 }
+            var e: SrvEnd = { x: 10 }
+            var h = new SrvHolder()
+            h.pos = h.pos + v + w
+            Assert.assertEquals(111, h.pos.x)
+            Assert.assertEquals(221, h.bare(v, w))
+            h.line.a = h.line.a + e + e
+            Assert.assertEquals(21, h.line.a.x)
+            SrvHolder.spos = { x: 1 }
+            SrvHolder.spos = SrvHolder.spos + v + w
+            Assert.assertEquals(111, SrvHolder.spos.x)
+            var arr = new SrvVec[1]
+            arr[0] = { x: 1 }
+            arr[0] = arr[0] + v + w
+            Assert.assertEquals(111, arr[0].x)
+            h.pos = { x: 1 }
+            Assert.assertEquals(61, (h.pos + v).bump())
+            Assert.assertEquals(1, h.pos.x)
+        }
+
+        // #1841: as with numbers, the left side is read first.
+        test theRightSideOfAnOperatorDoesNotChangeTheLeft() {
+            var h = new SrvHolder()
+            Assert.assertEquals(101, (h.pos + h.change()).x)
+            Assert.assertEquals(5000, h.pos.x)
+            SrvHolder.spos = { x: 1 }
+            Assert.assertEquals(101, (SrvHolder.spos + h.change()).x)
+            h.pos = { x: 1 }
+            h.pos += h.change()
+            Assert.assertEquals(101, h.pos.x)
+            Assert.assertEquals(101, (h.line.a + h.changeLine()).x)
+            var l: SrvVec = { x: 1 }
+            Assert.assertEquals(52, (l + StructReceiverValueTests.vec(l.bump())).x)
+            Assert.assertEquals(51, l.x)
+        }
+
+        test aMethodOnAStructInParentheses() {
+            var h = new SrvHolder()
+            Assert.assertEquals(51, (h.pos).bump())
+            Assert.assertEquals(51, h.pos.x)
+            var arr = new SrvVec[1]
+            Assert.assertEquals(50, (arr[0]).bump())
+            Assert.assertEquals(50, arr[0].x)
+        }
+
+        // #1843: the struct goes while its method runs.
+        test aMethodThatClearsTheNullableItWasCalledOn() {
+            var h = new SrvHolder()
+            h.fill()
+            Assert.assertEquals(7, h.opt!!.clearing(h))
+            Assert.assertTrue(h.opt == null)
+            h.fill()
+            Assert.assertEquals(7, h.arr[0]!!.clearing(h))
+            h.fill()
+            Assert.assertEquals(7, SrvHolder.sopt!!.clearing(h))
+            h.fill()
+            Assert.assertEquals(7, h.opt?.clearing(h) ?? -1)
+            h.fill()
+            Assert.assertEquals(7, h.arr[0]?.clearing(h) ?? -1)
+        }
+
+        // #1844: an extension function can change the struct, like a method.
+        test anExtensionFunctionThatChangesTheStruct() {
+            var l: SrvVec = { x: 1 }
+            Assert.assertEquals(1, l.viaExtension(l))
+            Assert.assertEquals(70, l.x)
+            l = { x: 1 }
+            Assert.assertEquals(1, l.viaMethod(l))
+            Assert.assertEquals(11, l.x)
+            var line: SrvLine = { a: { x: 1 }, b: { x: 2 } }
+            Assert.assertEquals(1, line.changeFirst(line.a))
+            Assert.assertEquals(70, line.a.x)
+            l.srvPut(StructReceiverValueTests.vec(100))
+            Assert.assertEquals(100, l.x)
+        }
+
+        suspend fun park(): Int {
+            suspend(cont) {
+                StructReceiverValueTests.pending = cont
+            }
+            return 2
+        }
+
+        suspend fun later(p: SrvVec, n: Int): Int {
+            this.park()
+            return p.x * 10 + n
+        }
+
+        // #1842
+        suspend fun run() {
+            var a: SrvVec = { x: 1 }
+            Assert.assertEquals(12, this.later(a, StructReceiverValueTests.set9(&a)))
+            a = { x: 1 }
+            Assert.assertEquals(61, this.later(a, a.bump()))
+            a = { x: 1 }
+            Assert.assertEquals(12, this.later(a, this.park()))
+            this.holder.pos = { x: 1 }
+            Assert.assertEquals(110, this.later(this.holder.pos, this.holder.change().x))
+            a = { x: 1 }
+            Assert.assertEquals(3, (a + StructReceiverValueTests.vec(this.park())).x)
+            this.finished = true
+        }
+
+        test aSuspendCallGetsTheValueTheArgumentHad() {
+            this.run()
+            var turns = 0
+            while (!this.finished && turns < 50) {
+                var p = StructReceiverValueTests.pending
+                StructReceiverValueTests.pending = null
+                if (p != null) { p.resume() }
+                turns++
+            }
+            Assert.assertTrue(this.finished)
+        }
+
+        test aPlainSumAfterAStruct() {
+            var l: SrvVec = { x: 1 }
+            var n = 1
+            Assert.assertEquals(12, StructReceiverValueTests.two(l, n + 1))
+            Assert.assertEquals(16, StructReceiverValueTests.two(l, n * 2 + 4))
+        }
+    }
+}
